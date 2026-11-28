@@ -56,7 +56,15 @@ captures/
 # Never commit release signing credentials or Google Firebase config
 *.jks
 *.keystore
+*.pfx
+*.p12
+*.pepk
+*.jks.b64
+*.keystore.b64
 keystore.properties
+app/keystore.properties
+signing.properties
+app/signing.properties
 
 # External native build folder generated in Android Studio 2.2 and later
 .externalNativeBuild

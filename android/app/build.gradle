@@ -7,10 +7,11 @@ if (keystorePropsFile.exists()) {
 }
 
 def releaseKeystorePath = System.getenv('PING_KEYSTORE_PATH') ?: keystoreProps['storeFile']
+def releaseKeystoreFile = releaseKeystorePath ? (new File(releaseKeystorePath.toString()).isAbsolute() ? new File(releaseKeystorePath.toString()) : rootProject.file(releaseKeystorePath)) : null
 def releaseKeystorePassword = System.getenv('PING_KEYSTORE_PASSWORD') ?: keystoreProps['storePassword']
 def releaseKeyAlias = System.getenv('PING_KEY_ALIAS') ?: keystoreProps['keyAlias']
 def releaseKeyPassword = System.getenv('PING_KEY_PASSWORD') ?: keystoreProps['keyPassword']
-def hasReleaseSigning = releaseKeystorePath && releaseKeystorePassword && releaseKeyAlias && releaseKeyPassword && file(releaseKeystorePath).exists()
+def hasReleaseSigning = releaseKeystoreFile != null && releaseKeystorePassword && releaseKeyAlias && releaseKeyPassword && releaseKeystoreFile.exists()
 
 def resolvedVersionCode = (project.findProperty('PING_VERSION_CODE') ?: System.getenv('PING_VERSION_CODE') ?: '1').toString().toInteger()
 def resolvedVersionName = (project.findProperty('PING_VERSION_NAME') ?: System.getenv('PING_VERSION_NAME') ?: '1.0.0').toString()
@@ -35,7 +36,7 @@ android {
     signingConfigs {
         if (hasReleaseSigning) {
             release {
-                storeFile file(releaseKeystorePath)
+                storeFile releaseKeystoreFile
                 storePassword releaseKeystorePassword
                 keyAlias releaseKeyAlias
                 keyPassword releaseKeyPassword

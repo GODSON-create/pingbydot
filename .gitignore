@@ -31,17 +31,26 @@ dist-ssr
 *.sln
 *.sw?
 
-# Capacitor / Mobile builds
+# Capacitor / Mobile builds & Signing Credentials (NEVER commit)
 android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
 android/keystore.properties
+keystore.properties
+**/keystore.properties
+signing.properties
+**/signing.properties
 android/app/google-services.json
 *.keystore
 *.jks
+*.pfx
 *.p8
 *.p12
+*.pepk
+*.jks.b64
+*.keystore.b64
+*keystore*.b64
 *.mobileprovision
 .output/mobile/
 .output-mobile/
