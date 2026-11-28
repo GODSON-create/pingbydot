@@ -22,6 +22,7 @@
     "android:assemble:release": "node scripts/android-build.mjs release-apk",
     "android:release:signed": "node scripts/android-build.mjs release-apk --require-signed",
     "android:bundle:release": "node scripts/android-build.mjs release-aab",
+    "android:bundle:signed": "node scripts/android-build.mjs release-aab --require-signed",
     "db:migrate": "node scripts/migrate-remote.mjs",
     "db:verify": "node scripts/migrate-remote.mjs --verify-only",
     "storage:check": "node scripts/provision-storage-buckets.mjs --check-only"

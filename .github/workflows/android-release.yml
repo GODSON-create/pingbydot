@@ -1,0 +1,195 @@
+name: Android Signed Release Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Marketing versionName (e.g. 1.0.0)"
+        required: false
+        default: "1.0.0"
+        type: string
+      version_code:
+        description: "Monotonic integer versionCode (leave empty to use GitHub run_number)"
+        required: false
+        default: ""
+        type: string
+      build_aab:
+        description: "Also build signed Google Play App Bundle (app-release.aab)"
+        required: false
+        default: true
+        type: boolean
+  push:
+    tags:
+      - "v*.*.*"
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-signed-android:
+    name: Build & Verify Signed Android Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Java 21 (Microsoft OpenJDK)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "microsoft"
+          java-version: "21"
+          cache: "gradle"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Resolve release version metadata
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          if [[ "${REF_NAME}" == v* ]]; then
+            RESOLVED_NAME="${REF_NAME#v}"
+          else
+            RESOLVED_NAME="${INPUT_VERSION_NAME:-1.0.0}"
+          fi
+
+          if [[ -n "${INPUT_VERSION_CODE}" ]]; then
+            if ! [[ "${INPUT_VERSION_CODE}" =~ ^[0-9]+$ ]] || [[ "${INPUT_VERSION_CODE}" -lt 1 ]]; then
+              echo "::error::version_code must be a positive integer."
+              exit 1
+            fi
+            RESOLVED_CODE="${INPUT_VERSION_CODE}"
+          else
+            RESOLVED_CODE="${RUN_NUMBER}"
+          fi
+
+          echo "version_name=${RESOLVED_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${RESOLVED_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Resolved Android versionName=${RESOLVED_NAME}, versionCode=${RESOLVED_CODE}"
+
+      - name: Validate & materialize release keystore in ephemeral runner temp
+        shell: bash
+        env:
+          PING_KEYSTORE_BASE64: ${{ secrets.PING_KEYSTORE_BASE64 }}
+          PING_KEYSTORE_PASSWORD: ${{ secrets.PING_KEYSTORE_PASSWORD }}
+          PING_KEY_ALIAS: ${{ secrets.PING_KEY_ALIAS }}
+          PING_KEY_PASSWORD: ${{ secrets.PING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [[ -z "${PING_KEYSTORE_BASE64}" ]] && missing+=("PING_KEYSTORE_BASE64")
+          [[ -z "${PING_KEYSTORE_PASSWORD}" ]] && missing+=("PING_KEYSTORE_PASSWORD")
+          [[ -z "${PING_KEY_ALIAS}" ]] && missing+=("PING_KEY_ALIAS")
+          [[ -z "${PING_KEY_PASSWORD}" ]] && missing+=("PING_KEY_PASSWORD")
+
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::Missing required GitHub Actions signing secret(s): ${missing[*]}"
+            exit 2
+          fi
+
+          KEYSTORE_FILE="${RUNNER_TEMP}/ping-release-key.jks"
+          printf '%s' "${PING_KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 --decode > "${KEYSTORE_FILE}"
+          chmod 600 "${KEYSTORE_FILE}"
+
+          if [[ ! -s "${KEYSTORE_FILE}" ]]; then
+            echo "::error::Decoded keystore file is empty."
+            exit 2
+          fi
+
+          echo "PING_KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build offline-capable Capacitor web bundle & sync Android
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || '' }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || '' }}
+        run: |
+          set -euo pipefail
+          # Fall back to repository .env values when Actions vars are not overridden
+          if [[ -z "${VITE_SUPABASE_URL}" ]]; then
+            unset VITE_SUPABASE_URL
+          fi
+          if [[ -z "${VITE_SUPABASE_PUBLISHABLE_KEY}" ]]; then
+            unset VITE_SUPABASE_PUBLISHABLE_KEY
+          fi
+          npm run android:sync
+
+      - name: Build signed production APK (fail-closed)
+        env:
+          PING_REQUIRE_SIGNED: "1"
+          PING_KEYSTORE_PASSWORD: ${{ secrets.PING_KEYSTORE_PASSWORD }}
+          PING_KEY_ALIAS: ${{ secrets.PING_KEY_ALIAS }}
+          PING_KEY_PASSWORD: ${{ secrets.PING_KEY_PASSWORD }}
+          PING_VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          PING_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: npm run android:release:signed
+
+      - name: Verify APK signature & certificate SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)"
+          if [[ -z "${APKSIGNER}" ]]; then
+            echo "::error::apksigner not found under ${ANDROID_HOME}/build-tools"
+            exit 1
+          fi
+          "${APKSIGNER}" verify --verbose --print-certs android/app/build/outputs/apk/release/app-release.apk
+
+      - name: Build signed Google Play App Bundle (AAB)
+        if: ${{ github.event_name == 'push' || inputs.build_aab == true }}
+        env:
+          PING_REQUIRE_SIGNED: "1"
+          PING_KEYSTORE_PASSWORD: ${{ secrets.PING_KEYSTORE_PASSWORD }}
+          PING_KEY_ALIAS: ${{ secrets.PING_KEY_ALIAS }}
+          PING_KEY_PASSWORD: ${{ secrets.PING_KEY_PASSWORD }}
+          PING_VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          PING_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: npm run android:bundle:signed
+
+      - name: Upload signed Android artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ping-android-release-${{ steps.version.outputs.version_name }}-b${{ steps.version.outputs.version_code }}
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/apk/release/app-release.apk.sha256
+            android/app/build/outputs/bundle/release/app-release.aab
+            android/app/build/outputs/bundle/release/app-release.aab.sha256
+
+      - name: Attach signed APK & AAB to GitHub Release (on tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/apk/release/app-release.apk.sha256
+            android/app/build/outputs/bundle/release/app-release.aab
+            android/app/build/outputs/bundle/release/app-release.aab.sha256
+
+      - name: Wipe ephemeral keystore from runner
+        if: always()
+        shell: bash
+        run: rm -f "${RUNNER_TEMP}/ping-release-key.jks"
