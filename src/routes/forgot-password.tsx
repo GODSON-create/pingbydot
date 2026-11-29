@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthShell } from "@/components/AuthShell";
+import { appUrl } from "@/lib/site";
 
 export const Route = createFileRoute("/forgot-password")({
   staticData: { sitemap: false },
@@ -31,7 +32,7 @@ function Forgot() {
     e.preventDefault();
     setPending(true);
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: `${window.location.origin}/reset-password`,
+      redirectTo: appUrl("/reset-password"),
     });
     setPending(false);
     if (error) return setErr(error.message);

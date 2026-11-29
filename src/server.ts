@@ -2,6 +2,7 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { classifyServerRequest, rewriteRequestPathname } from "./lib/server-routing";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -47,8 +48,25 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      const url = new URL(request.url);
+      const decision = classifyServerRequest(url.pathname, url.search, request.method);
+      if (decision.type === "redirect") {
+        return new Response(null, {
+          status: decision.status,
+          headers: {
+            Location: decision.location,
+            "Cache-Control": "no-store",
+          },
+        });
+      }
+
+      const forwardedRequest =
+        decision.type === "rewrite"
+          ? rewriteRequestPathname(request, decision.targetPathname)
+          : request;
+
       const handler = await getServerEntry();
-      const response = await handler.fetch(request, env, ctx);
+      const response = await handler.fetch(forwardedRequest, env, ctx);
       return await normalizeCatastrophicSsrResponse(response);
     } catch (error) {
       console.error(error);

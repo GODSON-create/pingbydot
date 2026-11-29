@@ -20,12 +20,14 @@ export const Route = createFileRoute("/explore")({
         "launch",
         "milestone",
       ])
-      .optional(),
+      .optional()
+      .catch(undefined),
     filter: z
       .enum(["all", "pings", "people", "moments", "communities", "signals", "opportunities"])
-      .optional(),
-    q: z.string().trim().max(120).optional(),
-    page: z.coerce.number().int().min(0).max(10000).optional(),
+      .optional()
+      .catch(undefined),
+    q: z.string().trim().max(120).optional().catch(undefined),
+    page: z.coerce.number().int().min(0).max(10000).optional().catch(undefined),
   }),
   loaderDeps: ({ search: { c, page } }) => ({ cat: c ?? null, page: page ?? 0 }),
   loader: ({ context, deps }) =>

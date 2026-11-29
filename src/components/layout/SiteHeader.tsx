@@ -35,6 +35,7 @@ import { QueryErrorCard } from "@/components/QueryErrorCard";
 import { markIntentionalSignOut, useAuth } from "@/lib/auth";
 import { useFocusedWorkspace } from "@/lib/draft-store";
 import { isNative } from "@/lib/native";
+import { buildInternalNavigateOptions } from "@/lib/site";
 import { markWelcomeSeen } from "@/lib/pathways";
 import { useNavOverlay } from "@/lib/nav-overlay";
 import { useTheme } from "@/lib/theme";
@@ -557,7 +558,7 @@ export function SiteHeader() {
               notifications.map((n) => (
                 <Link
                   key={n.id}
-                  to={n.href as any}
+                  {...(buildInternalNavigateOptions(n.href) as any)}
                   onClick={closeOverlays}
                   className="flex items-start gap-3 rounded-2xl border border-border/60 bg-card/60 p-3.5 transition-colors hover:bg-secondary/70"
                 >

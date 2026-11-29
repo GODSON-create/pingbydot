@@ -20,7 +20,13 @@ import {
   captureVideoWithCamera,
   pickMediaFromGallery,
 } from "@/lib/media-picker";
-import { SITE_ORIGIN } from "@/lib/site";
+import {
+  APP_BASE_PATH,
+  PUBLIC_WEB_APP_BASE_PATH,
+  SITE_ORIGIN,
+  appPath,
+  stripAppBasePath,
+} from "@/lib/site";
 
 /**
  * Checks if running inside native Android or iOS application wrapper.
@@ -36,37 +42,44 @@ const PUSH_TOKEN_KEY = "ping_native_push_token_v1";
 /* -------------------------------------------------------------------------- */
 
 /**
- * Normalizes both HTTPS App Links (`https://host/login?code=...`) and custom-scheme
+ * Normalizes both HTTPS App Links (`https://www.justping.cv/app/login?code=...`) and custom-scheme
  * deep links (`pingbydot://login?code=...`) into an internal app route path.
  */
 export function normalizeDeepLinkPath(rawUrl: string): string | null {
   try {
     const url = new URL(rawUrl);
     if (url.protocol === "http:" || url.protocol === "https:") {
-      return `${url.pathname || "/"}${url.search}${url.hash}`;
+      const internalPath = stripAppBasePath(url.pathname || "/");
+      return `${internalPath}${url.search}${url.hash}`;
     }
     const routeSegment = [url.host, url.pathname.replace(/^\/+/, "")].filter(Boolean).join("/");
-    const normalizedPath = routeSegment ? `/${routeSegment}` : "/";
+    const normalizedPath = stripAppBasePath(routeSegment ? `/${routeSegment}` : "/");
     return `${normalizedPath}${url.search}${url.hash}`;
   } catch {
     return null;
   }
 }
 
+function getWebAuthOriginBase(): string {
+  const origin = typeof window !== "undefined" ? window.location.origin : SITE_ORIGIN;
+  return APP_BASE_PATH === "/" ? origin : `${origin}${APP_BASE_PATH}`;
+}
+
 export function getAuthRedirectUri(nextPath: string): string {
   if (isNative) {
     return buildAuthRedirectUri(nextPath, NATIVE_APP_SCHEME);
   }
-  const origin = typeof window !== "undefined" ? window.location.origin : SITE_ORIGIN;
-  return buildAuthRedirectUri(nextPath, origin);
+  return buildAuthRedirectUri(nextPath, getWebAuthOriginBase());
 }
 
 export function getSignupConfirmationRedirectUri(nextPath: string): string {
   if (isNative) {
-    return buildSignupConfirmationRedirect(nextPath, SITE_ORIGIN);
+    return buildSignupConfirmationRedirect(
+      nextPath,
+      `${SITE_ORIGIN}${PUBLIC_WEB_APP_BASE_PATH}`,
+    );
   }
-  const origin = typeof window !== "undefined" ? window.location.origin : SITE_ORIGIN;
-  return buildSignupConfirmationRedirect(nextPath, origin);
+  return buildSignupConfirmationRedirect(nextPath, getWebAuthOriginBase());
 }
 
 export async function openNativeAuthBrowser(url: string): Promise<void> {
@@ -246,15 +259,16 @@ export async function initializeNativeApp(
               return;
             }
           }
-          if (window.location.pathname === "/" && !canGoBack) {
+          const atRoot = stripAppBasePath(window.location.pathname) === "/";
+          if (atRoot && !canGoBack) {
             App.exitApp();
-          } else if (canGoBack || window.location.pathname !== "/") {
+          } else if (canGoBack || !atRoot) {
             if (canGoBack) {
               window.history.back();
             } else if (latestNavigate) {
               latestNavigate("/");
             } else {
-              window.location.href = "/";
+              window.location.href = appPath("/");
             }
           } else {
             App.exitApp();
@@ -277,7 +291,7 @@ export async function initializeNativeApp(
         if (latestNavigate) {
           latestNavigate(path);
         } else {
-          window.location.href = path;
+          window.location.href = appPath(path);
         }
       }),
     );
@@ -492,7 +506,7 @@ function bindPushListeners(navigate?: (path: string) => void): void {
       if (navigate) {
         navigate(route);
       } else if (typeof window !== "undefined") {
-        window.location.href = route;
+        window.location.href = appPath(route);
       }
     },
   );

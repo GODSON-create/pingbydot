@@ -13,7 +13,7 @@ import {
   useToggleFollowDotTag,
   validateDotTag,
 } from "@/lib/dot-tags";
-import { pageHead } from "@/lib/site";
+import { appPath, pageHead } from "@/lib/site";
 import { PingCard } from "@/components/ping/PingCard";
 import { EmptyStateCard, LoadingSkeletonStack } from "@/components/ui/state-views";
 import { Button } from "@/components/ui/button";
@@ -48,7 +48,7 @@ function DotTagDiscoveryPage() {
   const handleToggleFollow = () => {
     if (!user) {
       toast("Sign in to follow DOT Tags", {
-        action: { label: "Log in", onClick: () => (window.location.href = "/login") },
+        action: { label: "Log in", onClick: () => (window.location.href = appPath("/login")) },
       });
       return;
     }

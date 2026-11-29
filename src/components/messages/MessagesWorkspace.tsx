@@ -209,12 +209,18 @@ export function MessagesWorkspace({
     }
   }, [userIdParam, user, getOrCreateConversation, navigate, basePath]);
 
+  const loginNext = conversationId
+    ? `${basePath}?conversationId=${encodeURIComponent(conversationId)}`
+    : userIdParam
+      ? `${basePath}?userId=${encodeURIComponent(userIdParam)}`
+      : basePath;
+
   // Optional redirect for dedicated /messages route
   useEffect(() => {
     if (redirectUnauthenticated && ready && !user) {
-      navigate({ to: "/login", search: { next: basePath } });
+      navigate({ to: "/login", search: { next: loginNext } });
     }
-  }, [redirectUnauthenticated, ready, user, navigate, basePath]);
+  }, [redirectUnauthenticated, ready, user, navigate, loginNext]);
 
   // Sync URL search param with active state cleanly
   useEffect(() => {
@@ -320,7 +326,7 @@ export function MessagesWorkspace({
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Button asChild variant="hero" className="rounded-full px-6">
-              <Link to="/login" search={{ next: basePath }}>
+              <Link to="/login" search={{ next: loginNext }}>
                 Sign in to open Chats
               </Link>
             </Button>

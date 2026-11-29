@@ -1,5 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
+import { APP_BASE_PATH } from "./lib/site";
 import { routeTree } from "./routeTree.gen";
 import { ErrorComponent } from "./routes/__root";
 
@@ -31,6 +32,7 @@ export const getRouter = () => {
 
   const router = createRouter({
     routeTree,
+    basepath: APP_BASE_PATH,
     context: { queryClient },
     scrollRestoration: true,
     defaultPreloadStaleTime: 0,

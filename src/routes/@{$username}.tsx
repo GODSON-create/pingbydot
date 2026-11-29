@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { pageHead, siteUrl, NOINDEX } from "@/lib/site";
+import { appPath, pageHead, siteUrl, NOINDEX } from "@/lib/site";
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
 import { useSuspenseQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { format, formatDistanceToNowStrict } from "date-fns";
@@ -207,7 +207,7 @@ function FollowButton({
       onClick={() => {
         if (!currentUserId) {
           toast("Sign in to follow people", {
-            action: { label: "Log in", onClick: () => (window.location.href = "/login") },
+            action: { label: "Log in", onClick: () => (window.location.href = appPath("/login")) },
           });
           return;
         }

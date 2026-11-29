@@ -1,3 +1,5 @@
+import { stripAppBasePath } from "./site";
+
 export interface AuthCallbackParams {
   code: string | null;
   accessToken: string | null;
@@ -11,7 +13,8 @@ export function authDestination(value: unknown): string {
   if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
     return "/explore";
   }
-  const pathOnly = trimmed.split(/[?#]/)[0] || "/";
+  const normalized = stripAppBasePath(trimmed);
+  const pathOnly = normalized.split(/[?#]/)[0] || "/";
   if (
     pathOnly === "/login" ||
     pathOnly === "/signup" ||
@@ -21,7 +24,7 @@ export function authDestination(value: unknown): string {
   ) {
     return "/explore";
   }
-  return trimmed;
+  return normalized;
 }
 
 /**

@@ -19,6 +19,7 @@ import {
   type ParticipationPathwayId,
 } from "@/lib/pathways";
 import { trackEvent, trackSessionRestoredOnce } from "@/lib/telemetry";
+import { buildInternalNavigateOptions } from "@/lib/site";
 import { profileSchema, usernameSchema } from "@/lib/validation";
 import { PingMark } from "@/components/BrandLogo";
 import {
@@ -34,8 +35,9 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/_authenticated/onboarding")({
   staticData: { sitemap: false },
   validateSearch: (search: SearchSchemaInput & { next?: unknown }) => ({
-    next:
-      typeof search.next === "string" && search.next.trim() ? authDestination(search.next) : "/",
+    ...(typeof search.next === "string" && search.next.trim()
+      ? { next: authDestination(search.next) }
+      : {}),
   }),
   head: () => ({
     meta: [
@@ -55,7 +57,8 @@ const STEP_LABELS: Record<OnboardingStepNumber, string> = {
 
 function OnboardingPage() {
   const { user, ready, profile, profileLoading, refreshProfile } = useAuth();
-  const { next } = Route.useSearch();
+  const { next: rawNext } = Route.useSearch();
+  const next = rawNext ?? "/";
   const navigate = useNavigate();
   const qc = useQueryClient();
 
@@ -86,7 +89,7 @@ function OnboardingPage() {
     if (profile && !needsOnboarding(profile)) {
       clearOnboardingDraft(user.id);
       trackSessionRestoredOnce(false);
-      navigate({ to: next, replace: true });
+      navigate(buildInternalNavigateOptions(next, { replace: true }) as any);
     }
   }, [ready, user, profile, profileLoading, next, navigate]);
 
@@ -357,7 +360,7 @@ function OnboardingPage() {
           skip ? "You're all set — welcome to Ping!" : "Profile saved — welcome to Ping!",
         );
         const targetRoute = destination ?? (next !== "/" ? next : "/");
-        navigate({ to: targetRoute as any, replace: true });
+        navigate(buildInternalNavigateOptions(targetRoute, { replace: true }) as any);
       } else if (nextStep) {
         trackEvent("onboarding_step_saved", { step });
         await qc.invalidateQueries({ queryKey: ["my-profile", user.id] });

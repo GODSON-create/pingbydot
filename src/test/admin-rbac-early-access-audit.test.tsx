@@ -366,7 +366,7 @@ describe("Workstream 2: PWA Hardening, Android Release Guard & Official Download
     const manifestRaw = fs.readFileSync(path.join(ROOT, "public/manifest.webmanifest"), "utf8");
     const manifest = JSON.parse(manifestRaw);
     expect(manifest.display).toBe("standalone");
-    expect(manifest.share_target?.action).toBe("/share-target");
+    expect(manifest.share_target?.action).toBe("/app/share-target");
     expect(manifest.icons.some((i: any) => i.sizes === "192x192")).toBe(true);
     expect(manifest.icons.some((i: any) => i.sizes === "512x512" && i.purpose === "maskable")).toBe(
       true,

@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDistanceToNowStrict } from "date-fns";
+import { appUrl } from "@/lib/site";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -320,7 +321,7 @@ export function MomentViewerModal({
   };
 
   const handleShare = async () => {
-    const url = `${window.location.origin}/@${currentMoment.author?.username}`;
+    const url = appUrl(`/@${currentMoment.author?.username}`);
     try {
       await navigator.clipboard.writeText(url);
       toast.success("Moment link copied to clipboard");

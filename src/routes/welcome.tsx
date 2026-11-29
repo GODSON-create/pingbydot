@@ -6,13 +6,14 @@ import { useAuth } from "@/lib/auth";
 import { authDestination, unwrapOnboardingDestination } from "@/lib/auth-return";
 import { markWelcomeSeen, needsOnboarding } from "@/lib/pathways";
 import { trackSessionRestoredOnce } from "@/lib/telemetry";
-import { pageHead } from "@/lib/site";
+import { buildInternalNavigateOptions, pageHead } from "@/lib/site";
 
 export const Route = createFileRoute("/welcome")({
   staticData: { sitemap: true },
   validateSearch: (search: SearchSchemaInput & { next?: unknown }) => ({
-    next:
-      typeof search.next === "string" && search.next.trim() ? authDestination(search.next) : "/",
+    ...(typeof search.next === "string" && search.next.trim()
+      ? { next: authDestination(search.next) }
+      : {}),
   }),
   head: () =>
     pageHead({
@@ -26,7 +27,8 @@ export const Route = createFileRoute("/welcome")({
 
 function WelcomePage() {
   const { ready, user, profile, profileLoading } = useAuth();
-  const { next } = Route.useSearch();
+  const { next: rawNext } = Route.useSearch();
+  const next = rawNext ?? "/";
   const navigate = useNavigate();
 
   // Restore valid authenticated sessions directly into Ping without flashing logged-out slides
@@ -39,7 +41,7 @@ function WelcomePage() {
     if (isNew) {
       navigate({ to: "/onboarding", search: { next: resolvedNext }, replace: true });
     } else {
-      navigate({ to: resolvedNext, replace: true });
+      navigate(buildInternalNavigateOptions(resolvedNext, { replace: true }) as any);
     }
   }, [ready, user, profile, profileLoading, next, navigate]);
 

@@ -14,7 +14,7 @@
 
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { SITE_ORIGIN } from "@/lib/site";
+import { SITE_ORIGIN, siteUrl } from "@/lib/site";
 
 export const DEVELOPER_SCOPES = [
   {
@@ -416,7 +416,7 @@ export function buildWebsiteEnquiryEmbedSnippet(
 ): string {
   const safeSlug = businessSlug.replace(/[^a-z0-9-]/gi, "");
   const safeName = businessName.replace(/["<>]/g, "").trim() || "our team";
-  const href = `${SITE_ORIGIN}/b/${safeSlug}?source=website_embed`;
+  const href = siteUrl(`/b/${safeSlug}?source=website_embed`);
   return `<a href="${href}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:9999px;background:#C7F36B;color:#090B0A;font-family:system-ui,sans-serif;font-weight:700;font-size:14px;text-decoration:none;">Message ${safeName} on Ping</a>`;
 }
 

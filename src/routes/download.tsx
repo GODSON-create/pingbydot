@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { generateQrSvgPath } from "@/lib/qr-svg";
-import { siteUrl } from "@/lib/site";
+import { appUrl, siteUrl } from "@/lib/site";
 import {
   FALLBACK_EARLY_ACCESS_MANIFEST,
   fetchEarlyAccessManifest,
@@ -85,7 +85,7 @@ function DownloadCentrePage() {
 
   const downloadPageUrl = useMemo(() => {
     if (typeof window !== "undefined" && /^https?:$/i.test(window.location.protocol)) {
-      return `${window.location.origin}/download`;
+      return appUrl("/download", window.location.origin);
     }
     return siteUrl("/download");
   }, []);
@@ -94,7 +94,7 @@ function DownloadCentrePage() {
     try {
       return generateQrSvgPath(downloadPageUrl);
     } catch {
-      return generateQrSvgPath("https://justping.cv/download");
+      return generateQrSvgPath(siteUrl("/download"));
     }
   }, [downloadPageUrl]);
 

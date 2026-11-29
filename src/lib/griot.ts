@@ -16,6 +16,7 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 import { supabase } from "@/integrations/supabase/client";
 import { extractHashtags } from "@/lib/social";
 import { sanitizeUserText } from "@/lib/shield";
+import { appPath } from "@/lib/site";
 import type { Category } from "@/lib/validation";
 
 export type GriotTone = "concise" | "professional" | "warm" | "structured";
@@ -399,7 +400,7 @@ export async function executeGriotAssist(
       const { data: sessionData } = await supabase.auth.getSession();
       const accessToken = sessionData?.session?.access_token;
       if (accessToken) {
-        const resp = await fetch("/api/griot/assist", {
+        const resp = await fetch(appPath("/api/griot/assist"), {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

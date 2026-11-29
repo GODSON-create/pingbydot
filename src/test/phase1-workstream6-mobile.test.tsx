@@ -166,7 +166,7 @@ describe("Phase 1 Workstream 6: Native Mobile Application & Distribution Readine
 
     expect(native.getAuthRedirectUri("/explore")).toBe("pingbydot://login?next=%2Fexplore");
     expect(native.getSignupConfirmationRedirectUri("/hubs")).toBe(
-      "https://pingbydot.lovable.app/login?next=%2Fonboarding%3Fnext%3D%252Fhubs",
+      "https://www.justping.cv/app/login?next=%2Fonboarding%3Fnext%3D%252Fhubs",
     );
 
     await native.openNativeAuthBrowser("https://accounts.google.com/o/oauth2/auth");

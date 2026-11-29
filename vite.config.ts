@@ -7,8 +7,14 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 const isMobileBuild = process.env["PING_MOBILE_BUILD"] === "1";
+const appBasePath = isMobileBuild ? "/" : process.env["VITE_APP_BASE_PATH"] || "/app";
 
 export default defineConfig({
+  vite: {
+    define: {
+      "import.meta.env.VITE_APP_BASE_PATH": JSON.stringify(appBasePath),
+    },
+  },
   ...(isMobileBuild
     ? {
         nitro: {
@@ -21,9 +27,10 @@ export default defineConfig({
       }
     : {}),
   tanstackStart: {
-    // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
+    // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error & /app routing wrapper).
     // nitro/vite builds from this
     server: { entry: "server" },
+    router: { basepath: appBasePath },
     ...(isMobileBuild ? { spa: { enabled: true } } : {}),
   },
 });

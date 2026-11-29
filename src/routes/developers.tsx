@@ -36,7 +36,7 @@ import {
   type WebhookEventType,
 } from "@/lib/developer";
 import { getSearchEngineStatus } from "@/lib/scale";
-import { pageHead, SITE_ORIGIN } from "@/lib/site";
+import { appPath, pageHead, SITE_ORIGIN } from "@/lib/site";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -171,12 +171,12 @@ const valid = await ping.webhooks.verifySignature(rawBody, signatureHeader, webh
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button asChild variant="outline" size="sm" className="rounded-full text-xs gap-1.5">
-              <a href="/api/v1/openapi.json" target="_blank" rel="noopener noreferrer">
+              <a href={appPath("/api/v1/openapi.json")} target="_blank" rel="noopener noreferrer">
                 OpenAPI 3.1 JSON <ExternalLink className="size-3.5" />
               </a>
             </Button>
             <Button asChild variant="outline" size="sm" className="rounded-full text-xs gap-1.5">
-              <a href="/api/v1/health" target="_blank" rel="noopener noreferrer">
+              <a href={appPath("/api/v1/health")} target="_blank" rel="noopener noreferrer">
                 <Activity className="size-3.5 text-primary" /> API Health
               </a>
             </Button>

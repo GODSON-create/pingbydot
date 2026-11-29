@@ -4,6 +4,10 @@ Disallow: /admin
 Disallow: /settings
 Disallow: /create
 Disallow: /edit/
+Disallow: /app/admin
+Disallow: /app/settings
+Disallow: /app/create
+Disallow: /app/edit/
 
 User-agent: Bingbot
 Allow: /
@@ -11,6 +15,10 @@ Disallow: /admin
 Disallow: /settings
 Disallow: /create
 Disallow: /edit/
+Disallow: /app/admin
+Disallow: /app/settings
+Disallow: /app/create
+Disallow: /app/edit/
 
 User-agent: Twitterbot
 Allow: /
@@ -24,5 +32,9 @@ Disallow: /admin
 Disallow: /settings
 Disallow: /create
 Disallow: /edit/
+Disallow: /app/admin
+Disallow: /app/settings
+Disallow: /app/create
+Disallow: /app/edit/
 
-Sitemap: https://pingbydot.lovable.app/sitemap.xml
+Sitemap: https://www.justping.cv/sitemap.xml

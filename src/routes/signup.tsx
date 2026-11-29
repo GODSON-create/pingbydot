@@ -11,14 +11,16 @@ import { useAuth } from "@/lib/auth";
 import { authDestination, unwrapOnboardingDestination } from "@/lib/auth-return";
 import { getSignupConfirmationRedirectUri } from "@/lib/native";
 import { markWelcomeSeen, needsOnboarding } from "@/lib/pathways";
+import { buildInternalNavigateOptions } from "@/lib/site";
 import { trackEvent, trackSessionRestoredOnce } from "@/lib/telemetry";
 import { usernameSchema } from "@/lib/validation";
 
 export const Route = createFileRoute("/signup")({
   staticData: { sitemap: false },
   validateSearch: (search: SearchSchemaInput & { next?: unknown }) => ({
-    next:
-      typeof search.next === "string" && search.next.trim() ? authDestination(search.next) : "/",
+    ...(typeof search.next === "string" && search.next.trim()
+      ? { next: authDestination(search.next) }
+      : {}),
   }),
   head: () => ({
     meta: [
@@ -42,7 +44,8 @@ export const Route = createFileRoute("/signup")({
 
 function Signup() {
   const navigate = useNavigate();
-  const { next } = Route.useSearch();
+  const { next: rawNext } = Route.useSearch();
+  const next = rawNext ?? "/";
   const { ready, user, profile, profileLoading } = useAuth();
   const [f, setF] = useState({ name: "", username: "", email: "", password: "" });
   const [err, setErr] = useState<string | null>(null);
@@ -59,7 +62,7 @@ function Signup() {
     if (isNew) {
       navigate({ to: "/onboarding", search: { next: resolvedNext }, replace: true });
     } else {
-      navigate({ to: resolvedNext, replace: true });
+      navigate(buildInternalNavigateOptions(resolvedNext, { replace: true }) as any);
     }
   }, [ready, user, profile, profileLoading, next, navigate]);
 

@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/lib/auth";
 import { myHubsQuery } from "@/lib/hub-queries";
+import { appUrl } from "@/lib/site";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -86,7 +87,7 @@ export function GoLiveDialog({ open, onOpenChange }: GoLiveDialogProps) {
             roomUrl.trim() && /^https?:\/\//i.test(roomUrl.trim())
               ? roomUrl.trim()
               : selectedHub
-                ? `${window.location.origin}/hubs/${selectedHub.slug}?tab=chat`
+                ? appUrl(`/hubs/${selectedHub.slug}?tab=chat`)
                 : null,
           cta_label: mode === "schedule" ? "RSVP / Join Room" : "Join Live Room",
         })

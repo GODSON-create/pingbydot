@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate, type SearchSchemaInput } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,14 +14,29 @@ import {
 } from "@/lib/auth-return";
 import { sanitizeErrorMessage } from "@/lib/error-diagnostics";
 import { markWelcomeSeen, needsOnboarding } from "@/lib/pathways";
+import { buildInternalNavigateOptions } from "@/lib/site";
 import { trackEvent, trackSessionRestoredOnce } from "@/lib/telemetry";
 
 export const Route = createFileRoute("/login")({
   staticData: { sitemap: false },
-  validateSearch: (search: SearchSchemaInput & { next?: unknown; reason?: unknown }) => ({
-    next:
-      typeof search.next === "string" && search.next.trim() ? authDestination(search.next) : "/",
-    reason: search.reason === "expired" ? ("expired" as const) : undefined,
+  validateSearch: (
+    search: SearchSchemaInput & {
+      next?: unknown;
+      reason?: unknown;
+      code?: unknown;
+      error?: unknown;
+      error_description?: unknown;
+    },
+  ) => ({
+    ...(typeof search.next === "string" && search.next.trim()
+      ? { next: authDestination(search.next) }
+      : {}),
+    ...(search.reason === "expired" ? { reason: "expired" as const } : {}),
+    ...(typeof search.code === "string" ? { code: search.code } : {}),
+    ...(typeof search.error === "string" ? { error: search.error } : {}),
+    ...(typeof search.error_description === "string"
+      ? { error_description: search.error_description }
+      : {}),
   }),
   head: () => ({
     meta: [
@@ -39,25 +54,33 @@ export const Route = createFileRoute("/login")({
 
 function Login() {
   const navigate = useNavigate();
-  const { next, reason } = Route.useSearch();
+  const search = Route.useSearch() as {
+    next?: string | undefined;
+    reason?: "expired" | undefined;
+    code?: string | undefined;
+    error?: string | undefined;
+    error_description?: string | undefined;
+  };
+  const next = search.next ?? "/";
+  const { reason, code: routeCode, error: routeError, error_description: routeErrorDesc } = search;
   const { ready, user, profile, profileLoading, sessionExpired, clearSessionExpired } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [callbackPending, setCallbackPending] = useState(false);
+  const processedCodesRef = useRef<Set<string>>(new Set());
   const isExpiredNotice = reason === "expired" || sessionExpired;
 
   // Handle OAuth redirect tokens (both PKCE ?code= and hash #access_token=) or URL errors cleanly
   useEffect(() => {
     if (typeof window === "undefined") return;
     let active = true;
-    const {
-      code,
-      accessToken,
-      refreshToken,
-      error: oauthError,
-    } = extractAuthCallbackParams(window.location.search, window.location.hash);
+    const urlParams = extractAuthCallbackParams(window.location.search, window.location.hash);
+    const code = urlParams.code ?? routeCode ?? null;
+    const accessToken = urlParams.accessToken;
+    const refreshToken = urlParams.refreshToken;
+    const oauthError = urlParams.error ?? routeErrorDesc ?? routeError ?? null;
 
     if (oauthError) {
       trackEvent("auth_failed", { method: "oauth_callback" });
@@ -98,7 +121,8 @@ function Login() {
       };
     }
 
-    if (code) {
+    if (code && !processedCodesRef.current.has(code)) {
+      processedCodesRef.current.add(code);
       setCallbackPending(true);
       void (async () => {
         try {
@@ -129,7 +153,7 @@ function Login() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [routeCode, routeError, routeErrorDesc]);
 
   useEffect(() => {
     if (!ready || !user || profileLoading || callbackPending) return;
@@ -140,7 +164,7 @@ function Login() {
     if (isNew) {
       navigate({ to: "/onboarding", search: { next: resolvedNext }, replace: true });
     } else {
-      navigate({ to: resolvedNext, replace: true });
+      navigate(buildInternalNavigateOptions(resolvedNext, { replace: true }) as any);
     }
   }, [ready, user, profile, profileLoading, callbackPending, next, navigate]);
 

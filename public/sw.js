@@ -11,7 +11,7 @@
  *    (`CLEAR_ALL_CACHES`).
  */
 
-const CACHE_VERSION = "ping-static-v1";
+const CACHE_VERSION = "ping-static-v2";
 const STATIC_PRECACHE = [
   "/offline.html",
   "/manifest.webmanifest",
@@ -31,10 +31,20 @@ const NEVER_CACHE_PATH_PREFIXES = [
   "/_server",
   "/admin",
   "/messages",
+  "/inbox",
   "/settings",
   "/wallet",
   "/oauth/",
   "/spotlight/editorial",
+  "/app/api/",
+  "/app/_server",
+  "/app/admin",
+  "/app/messages",
+  "/app/inbox",
+  "/app/settings",
+  "/app/wallet",
+  "/app/oauth/",
+  "/app/spotlight/editorial",
 ];
 
 function isNeverCacheRequest(request, url) {

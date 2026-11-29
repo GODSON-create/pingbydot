@@ -37,7 +37,13 @@ import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Keyboard } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { SITE_NAME, siteJsonLd, siteUrl } from "@/lib/site";
+import {
+  SITE_NAME,
+  appPath,
+  buildInternalNavigateOptions,
+  siteJsonLd,
+  siteUrl,
+} from "@/lib/site";
 
 function NotFoundComponent() {
   return (
@@ -94,7 +100,7 @@ export function ErrorComponent({ error, reset }: ErrorComponentProps) {
             Try again
           </Button>
           <Button asChild variant="outline">
-            <a href="/">Go home</a>
+            <a href={appPath("/")}>Go home</a>
           </Button>
         </div>
       </div>
@@ -209,7 +215,7 @@ function RootShellContent() {
 
   useEffect(() => {
     void initializeNativeApp(
-      (path) => navigate({ to: path as any }),
+      (path) => navigate(buildInternalNavigateOptions(path) as any),
       () => {
         if (helpOpen) {
           setHelpOpen(false);

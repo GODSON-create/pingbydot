@@ -26,6 +26,7 @@ import {
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { appPath } from "@/lib/site";
 import {
   HUB_CATEGORIES,
   HUB_INTENTS,
@@ -143,7 +144,7 @@ function MemberRow({
   const toggleFollow = async () => {
     if (!currentUserId || !profile?.id) {
       toast("Sign in to follow people", {
-        action: { label: "Log in", onClick: () => (window.location.href = "/login") },
+        action: { label: "Log in", onClick: () => (window.location.href = appPath("/login")) },
       });
       return;
     }
