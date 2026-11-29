@@ -2,6 +2,12 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useUserPrivacy } from "@/lib/privacy";
+import {
+  acquireInboxRealtimeSubscription,
+  acquireSharedPresenceChannel,
+  subscribePostgresChanges,
+  type SharedPresenceHandle,
+} from "@/lib/realtime";
 import type { Profile } from "@/lib/pings";
 
 export type MessageMediaType = "image" | "video" | "audio" | "document";
@@ -634,84 +640,65 @@ export function useUnblockUser() {
 
 /**
  * Real-time message listener for active conversation (INSERT + UPDATE for read receipts & deletes).
+ * Registers all postgres_changes callbacks before subscribe() on a unique channel instance,
+ * stores `onNewMessage` in a ref so re-renders never churn the subscription, and catches up
+ * cleanly on reconnect.
  */
 export function useConversationRealtime(
   conversationId: string | undefined,
   onNewMessage?: (msg: PrivateMessage) => void,
 ) {
   const qc = useQueryClient();
+  const onNewMessageRef = useRef(onNewMessage);
+  onNewMessageRef.current = onNewMessage;
 
   useEffect(() => {
     if (!conversationId) return;
 
-    const channel = supabase
-      .channel(`direct_messages:${conversationId}`)
-      .on(
-        "postgres_changes",
+    const invalidateConversation = () => {
+      void qc.invalidateQueries({
+        queryKey: ["conversation-messages", conversationId],
+      });
+      void qc.invalidateQueries({ queryKey: ["user-conversations"] });
+    };
+
+    const handle = subscribePostgresChanges({
+      topicPrefix: `direct_messages:${conversationId}`,
+      bindings: [
         {
           event: "*",
           schema: "public",
           table: "private_messages",
           filter: `conversation_id=eq.${conversationId}`,
+          callback: (payload) => {
+            if (payload["eventType"] === "INSERT") {
+              const newMsg = payload["new"] as unknown as PrivateMessage;
+              onNewMessageRef.current?.(newMsg);
+            }
+            invalidateConversation();
+          },
         },
-        (payload) => {
-          if (payload.eventType === "INSERT") {
-            const newMsg = payload.new as unknown as PrivateMessage;
-            onNewMessage?.(newMsg);
-          }
-          qc.invalidateQueries({
-            queryKey: ["conversation-messages", conversationId],
-          });
-          qc.invalidateQueries({ queryKey: ["user-conversations"] });
-        },
-      )
-      .subscribe();
+      ],
+      onReconnect: invalidateConversation,
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      handle.unsubscribe();
     };
-  }, [conversationId, qc, onNewMessage]);
+  }, [conversationId, qc]);
 }
 
 /**
  * Global inbox realtime subscription keeping unread counts synced across header, sidebar & lists.
+ * Backed by a single ref-counted manager per user so multiple mounts, React Strict Mode,
+ * navigation in/out of Inbox, or auth transitions never register callbacks after subscribe().
  */
 export function useInboxRealtime(currentUserId?: string) {
   const qc = useQueryClient();
 
   useEffect(() => {
     if (!currentUserId) return;
-
-    const channel = supabase
-      .channel(`dm_inbox:${currentUserId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "private_messages",
-        },
-        () => {
-          qc.invalidateQueries({ queryKey: ["user-conversations"] });
-        },
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "conversation_members",
-          filter: `user_id=eq.${currentUserId}`,
-        },
-        () => {
-          qc.invalidateQueries({ queryKey: ["user-conversations"] });
-        },
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return acquireInboxRealtimeSubscription(currentUserId, qc);
   }, [currentUserId, qc]);
 }
 
@@ -726,7 +713,7 @@ export function useConversationPresence(
   const { preferences } = useUserPrivacy(currentUserId);
   const [otherOnline, setOtherOnline] = useState(false);
   const [otherTyping, setOtherTyping] = useState(false);
-  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const handleRef = useRef<SharedPresenceHandle | null>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const canBroadcast = Boolean(currentUserId && preferences.active_presence_enabled);
@@ -738,50 +725,40 @@ export function useConversationPresence(
       return;
     }
 
-    const channel = supabase.channel(`dm-presence:${conversationId}`, {
-      config: { presence: { key: currentUserId } },
-    });
-    channelRef.current = channel;
-
-    const syncState = () => {
-      const state = channel.presenceState() as Record<
-        string,
-        Array<{ user_id?: string; typing?: boolean }>
-      >;
-      const otherPresences = state[otherUserId] ?? [];
-      setOtherOnline(otherPresences.length > 0);
-      setOtherTyping(otherPresences.some((p) => p.typing === true));
-    };
-
-    channel
-      .on("presence", { event: "sync" }, syncState)
-      .on("presence", { event: "join" }, syncState)
-      .on("presence", { event: "leave" }, syncState)
-      .subscribe(async (status) => {
-        if (status === "SUBSCRIBED" && canBroadcast) {
-          try {
-            await channel.track({ user_id: currentUserId, typing: false });
-          } catch {
-            // ignore transient presence errors
-          }
+    const handle = acquireSharedPresenceChannel({
+      roomName: `dm-presence:${conversationId}`,
+      presenceKey: currentUserId,
+      onSync: (state) => {
+        const otherPresences = (state[otherUserId] ?? []) as Array<{
+          user_id?: string;
+          typing?: boolean;
+        }>;
+        setOtherOnline(otherPresences.length > 0);
+        setOtherTyping(otherPresences.some((p) => p.typing === true));
+      },
+      onSubscribed: (room) => {
+        if (canBroadcast) {
+          void room.track({ user_id: currentUserId, typing: false });
         }
-      });
+      },
+    });
+    handleRef.current = handle;
 
     return () => {
       if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
-      channelRef.current = null;
-      supabase.removeChannel(channel);
+      handleRef.current = null;
+      handle.release();
     };
   }, [conversationId, currentUserId, otherUserId, canBroadcast]);
 
   const notifyTyping = useCallback(
     (isTyping: boolean) => {
-      if (!canBroadcast || !channelRef.current || !currentUserId) return;
-      void channelRef.current.track({ user_id: currentUserId, typing: isTyping });
+      if (!canBroadcast || !handleRef.current || !currentUserId) return;
+      void handleRef.current.track({ user_id: currentUserId, typing: isTyping });
       if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
       if (isTyping) {
         typingTimerRef.current = setTimeout(() => {
-          void channelRef.current?.track({ user_id: currentUserId, typing: false });
+          void handleRef.current?.track({ user_id: currentUserId, typing: false });
         }, 2500);
       }
     },

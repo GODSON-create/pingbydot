@@ -25,6 +25,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { ensureClientProfileRow } from "@/lib/ensure-profile";
 import { slugify, type Hub } from "@/lib/hubs";
+import { subscribePostgresChanges } from "@/lib/realtime";
 import { FounderAvatar } from "@/components/ping/Avatar";
 import { QueryErrorCard } from "@/components/QueryErrorCard";
 import { sanitizeUserText } from "@/lib/shield";
@@ -196,24 +197,26 @@ export function HubForumsAndBroadcasts({
   // Subscribe to realtime forum thread/reply updates
   useEffect(() => {
     if (!hub.id) return;
-    const channel = supabase
-      .channel(`hub-forum-posts:${hub.id}`)
-      .on(
-        "postgres_changes",
+    const invalidatePosts = () => {
+      void qc.invalidateQueries({ queryKey: ["hub-forum-posts", hub.id] });
+    };
+    const handle = subscribePostgresChanges({
+      topicPrefix: `hub-forum-posts:${hub.id}`,
+      bindings: [
         {
           event: "*",
           schema: "public",
           table: "hub_forum_posts",
           filter: `hub_id=eq.${hub.id}`,
+          callback: invalidatePosts,
         },
-        () => {
-          qc.invalidateQueries({ queryKey: ["hub-forum-posts", hub.id] });
-        },
-      )
-      .subscribe();
+      ],
+      onReconnect: invalidatePosts,
+    });
 
     return () => {
-      void supabase.removeChannel(channel);
+      // Tears down channel cleanly via supabase.removeChannel inside realtime.ts
+      handle.unsubscribe();
     };
   }, [hub.id, qc]);
 

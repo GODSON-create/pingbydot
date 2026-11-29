@@ -29,7 +29,6 @@ import {
   conversationMembersQuery,
   conversationMessagesQuery,
   useGetOrCreateDirectConversation,
-  useInboxRealtime,
   useRemoveGroupMember,
   useUpdateConversationPrefs,
   userConversationsQuery,
@@ -240,7 +239,8 @@ export function MessagesWorkspace({
     refetch: refetchConversations,
   } = useQuery(userConversationsQuery(user?.id));
 
-  useInboxRealtime(user?.id);
+  // Global inbox Realtime sync is owned once at the root shell (SiteHeader.tsx -> useInboxRealtime),
+  // preventing duplicate channel ownership when entering/leaving Inbox.
 
   // If user opens page with no selected conversation on desktop, default to the first one
   useEffect(() => {

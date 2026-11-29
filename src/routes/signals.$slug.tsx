@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { subscribePostgresChanges } from "@/lib/realtime";
 import { ImageUploadField } from "@/components/media/ImageUploadField";
 import { ResolvedMomentThumb } from "@/components/media/ResolvedPrivateMedia";
 import {
@@ -805,45 +806,47 @@ function SignalDetailPage() {
   useEffect(() => {
     if (!signal?.id) return;
 
-    const channel = supabase
-      .channel(`signal-live:${signal.id}`)
-      .on(
-        "postgres_changes",
+    const signalId = signal.id;
+    const invalidateSignal = () => {
+      void qc.invalidateQueries({ queryKey: ["signal-posts", signalId] });
+      void qc.invalidateQueries({ queryKey: ["signal", slug] });
+    };
+
+    const handle = subscribePostgresChanges({
+      topicPrefix: `signal-live:${signalId}`,
+      bindings: [
         {
           event: "*",
           schema: "public",
           table: "signal_posts",
-          filter: `signal_id=eq.${signal.id}`,
+          filter: `signal_id=eq.${signalId}`,
+          callback: (payload) => {
+            invalidateSignal();
+            if (payload["eventType"] === "INSERT") {
+              const newPost = payload["new"] as { title?: string } | undefined;
+              toast.info(
+                newPost?.title
+                  ? `New official broadcast: ${newPost.title}`
+                  : "New official broadcast received!",
+              );
+            }
+          },
         },
-        (payload) => {
-          qc.invalidateQueries({ queryKey: ["signal-posts", signal.id] });
-          qc.invalidateQueries({ queryKey: ["signal", slug] });
-          if (payload.eventType === "INSERT") {
-            const newPost = payload.new as { title?: string };
-            toast.info(
-              newPost?.title
-                ? `New official broadcast: ${newPost.title}`
-                : "New official broadcast received!",
-            );
-          }
-        },
-      )
-      .on(
-        "postgres_changes",
         {
           event: "*",
           schema: "public",
           table: "signal_followers",
-          filter: `signal_id=eq.${signal.id}`,
+          filter: `signal_id=eq.${signalId}`,
+          callback: () => {
+            void qc.invalidateQueries({ queryKey: ["signal", slug] });
+          },
         },
-        () => {
-          qc.invalidateQueries({ queryKey: ["signal", slug] });
-        },
-      )
-      .subscribe();
+      ],
+      onReconnect: invalidateSignal,
+    });
 
     return () => {
-      void supabase.removeChannel(channel);
+      handle.unsubscribe();
     };
   }, [signal?.id, slug, qc]);
 

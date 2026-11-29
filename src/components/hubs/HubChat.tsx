@@ -18,6 +18,7 @@ import { useAuth } from "@/lib/auth";
 import { useChatDraft } from "@/lib/draft-store";
 import { ensureClientProfileRow } from "@/lib/ensure-profile";
 import { useHubPresence } from "@/lib/presence";
+import { subscribePostgresChanges } from "@/lib/realtime";
 import { useMarkMessagesRead } from "@/lib/read-receipts";
 import { ReadReceiptDot } from "@/components/ping/ReadReceiptDot";
 import { QueryErrorCard } from "@/components/QueryErrorCard";
@@ -123,46 +124,57 @@ export function HubChat({ hubId, isMember, isPrivate, isStaff = false }: HubChat
 
   const messageById = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
 
+  const userIdRef = useRef<string | undefined>(user?.id);
+  userIdRef.current = user?.id;
+  const markMessagesReadRef = useRef(markMessagesRead);
+  markMessagesReadRef.current = markMessagesRead;
+
   // Realtime subscription for incoming messages, edits, reactions & deletes
   useEffect(() => {
     if (!hubId) return;
 
-    const channel = supabase
-      .channel(`hub-messages-live:${hubId}`)
-      .on(
-        "postgres_changes",
+    const invalidateHubMessages = () => {
+      void qc.invalidateQueries({ queryKey: ["hub-messages", hubId] });
+    };
+
+    const handle = subscribePostgresChanges({
+      topicPrefix: `hub-messages-live:${hubId}`,
+      bindings: [
         {
           event: "*",
           schema: "public",
           table: "hub_messages",
           filter: `hub_id=eq.${hubId}`,
-        },
-        (payload) => {
-          qc.invalidateQueries({ queryKey: ["hub-messages", hubId] });
+          callback: (payload) => {
+            invalidateHubMessages();
 
-          if (payload.eventType === "INSERT") {
-            const msg = payload.new as Record<string, unknown> | null;
-            if (
-              user &&
-              msg &&
-              typeof msg["sender_id"] === "string" &&
-              msg["sender_id"] !== user.id &&
-              document.visibilityState === "visible" &&
-              typeof msg["id"] === "string" &&
-              !markedIdsRef.current.has(msg["id"])
-            ) {
-              markedIdsRef.current.add(msg["id"]);
-              markMessagesRead([msg["id"]]);
+            if (payload["eventType"] === "INSERT") {
+              const msg = payload["new"] as Record<string, unknown> | null;
+              const currentUid = userIdRef.current;
+              if (
+                currentUid &&
+                msg &&
+                typeof msg["sender_id"] === "string" &&
+                msg["sender_id"] !== currentUid &&
+                document.visibilityState === "visible" &&
+                typeof msg["id"] === "string" &&
+                !markedIdsRef.current.has(msg["id"])
+              ) {
+                markedIdsRef.current.add(msg["id"]);
+                markMessagesReadRef.current([msg["id"]]);
+              }
             }
-          }
+          },
         },
-      )
-      .subscribe();
+      ],
+      onReconnect: invalidateHubMessages,
+    });
 
     return () => {
-      void supabase.removeChannel(channel);
+      // Tears down channel cleanly via supabase.removeChannel inside realtime.ts
+      handle.unsubscribe();
     };
-  }, [hubId, user, qc, markMessagesRead]);
+  }, [hubId, qc]);
 
   // Mark unread messages once per message ID
   useEffect(() => {
