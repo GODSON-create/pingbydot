@@ -23,14 +23,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Verified HTTPS App Links -->
+            <!-- Verified HTTPS App Links (canonical host only; scoped to /app routes) -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="justping.cv" />
-                <data android:scheme="https" android:host="www.justping.cv" />
-                <data android:scheme="https" android:host="pingbydot.lovable.app" />
+                <data
+                    android:scheme="https"
+                    android:host="www.justping.cv"
+                    android:path="/app" />
+                <data
+                    android:scheme="https"
+                    android:host="www.justping.cv"
+                    android:pathPrefix="/app/" />
             </intent-filter>
 
             <!-- Custom URL Scheme for Native OAuth Callbacks & Deep Links -->

@@ -1,0 +1,297 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  APP_BASE_PATH,
+  PUBLIC_WEB_APP_BASE_PATH,
+  SITE_ORIGIN,
+  appPath,
+  appUrl,
+  buildInternalNavigateOptions,
+  isRootStaticPath,
+  normalizeAppBasePath,
+  siteUrl,
+  stripAppBasePath,
+} from "@/lib/site";
+import { authDestination, buildAuthRedirectUri, buildSignupConfirmationRedirect } from "@/lib/auth-return";
+import {
+  getAuthRedirectUri,
+  getSignupConfirmationRedirectUri,
+  normalizeDeepLinkPath,
+} from "@/lib/native";
+import { classifyServerRequest } from "@/lib/server-routing";
+
+const VERIFIED_UPLOAD_SHA256 =
+  "30:0E:9C:6A:38:F6:A8:83:B0:95:71:A5:2F:5E:D3:65:F3:50:AB:55:68:B6:AA:14:B7:7B:84:5F:E8:19:B5:E5";
+
+describe("Phase 2 & 3 — /app Base Path Routing, Auth Callbacks & Canonical Android App Links", () => {
+  describe("Canonical origin and /app path helpers", () => {
+    it("defaults SITE_ORIGIN to https://www.justping.cv and APP_BASE_PATH to /app", () => {
+      expect(SITE_ORIGIN).toBe("https://www.justping.cv");
+      expect(PUBLIC_WEB_APP_BASE_PATH).toBe("/app");
+      expect(APP_BASE_PATH).toBe("/app");
+      expect(normalizeAppBasePath(undefined)).toBe("/app");
+      expect(normalizeAppBasePath("/")).toBe("/");
+      expect(normalizeAppBasePath("app/")).toBe("/app");
+    });
+
+    it("prefixes app routes cleanly while keeping static root assets unprefixed", () => {
+      expect(appPath("/")).toBe("/app");
+      expect(appPath("/inbox")).toBe("/app/inbox");
+      expect(appPath("/inbox?section=hubs")).toBe("/app/inbox?section=hubs");
+      expect(appPath("/app/inbox")).toBe("/app/inbox");
+      expect(appPath("/app")).toBe("/app");
+      expect(appPath("/login", "/")).toBe("/login");
+
+      expect(isRootStaticPath("/.well-known/assetlinks.json")).toBe(true);
+      expect(isRootStaticPath("/brand/ping-logo.svg")).toBe(true);
+      expect(isRootStaticPath("/icons/icon-192.png")).toBe(true);
+      expect(isRootStaticPath("/assets/app.js")).toBe(true);
+      expect(isRootStaticPath("/manifest.webmanifest")).toBe(true);
+      expect(isRootStaticPath("/sw.js")).toBe(true);
+      expect(isRootStaticPath("/inbox")).toBe(false);
+
+      expect(appPath("/brand/ping-logo.svg")).toBe("/brand/ping-logo.svg");
+      expect(appPath("/.well-known/assetlinks.json")).toBe("/.well-known/assetlinks.json");
+
+      expect(siteUrl("/")).toBe("https://www.justping.cv/app");
+      expect(siteUrl("/inbox?section=hubs")).toBe("https://www.justping.cv/app/inbox?section=hubs");
+      expect(siteUrl("/p/abc123")).toBe("https://www.justping.cv/app/p/abc123");
+      expect(siteUrl("/brand/ping-logo.svg")).toBe("https://www.justping.cv/brand/ping-logo.svg");
+      expect(appUrl("/reset-password", "https://www.justping.cv")).toBe(
+        "https://www.justping.cv/app/reset-password",
+      );
+    });
+
+    it("strips /app safely without corrupting similarly prefixed segments", () => {
+      expect(stripAppBasePath("/app")).toBe("/");
+      expect(stripAppBasePath("/app/")).toBe("/");
+      expect(stripAppBasePath("/app?tab=trending")).toBe("/?tab=trending");
+      expect(stripAppBasePath("/app/inbox?section=hubs#top")).toBe("/inbox?section=hubs#top");
+      expect(stripAppBasePath("/app/login?code=123")).toBe("/login?code=123");
+      expect(stripAppBasePath("/apple")).toBe("/apple");
+      expect(stripAppBasePath("/inbox")).toBe("/inbox");
+    });
+
+    it("preserves query parameters and hashes in TanStack Router navigation options", () => {
+      expect(buildInternalNavigateOptions("/hubs", { replace: true })).toEqual({
+        to: "/hubs",
+        replace: true,
+      });
+      expect(buildInternalNavigateOptions("/app/hubs", { replace: true })).toEqual({
+        to: "/hubs",
+        replace: true,
+      });
+      expect(buildInternalNavigateOptions("/inbox?section=hubs", { replace: true })).toEqual({
+        href: "/app/inbox?section=hubs",
+        replace: true,
+      });
+      expect(buildInternalNavigateOptions("/app/p/123?ref=wa#replies-title")).toEqual({
+        href: "/app/p/123?ref=wa#replies-title",
+      });
+    });
+  });
+
+  describe("Auth callbacks and deep link normalization under /app", () => {
+    it("normalizes /app prefixes inside authDestination and blocks auth redirect loops", () => {
+      expect(authDestination("/app/inbox?section=hubs")).toBe("/inbox?section=hubs");
+      expect(authDestination("/app")).toBe("/");
+      expect(authDestination("/app/login")).toBe("/explore");
+      expect(authDestination("/app/signup")).toBe("/explore");
+      expect(authDestination("https://evil.example/phish")).toBe("/explore");
+      expect(authDestination("//evil.example")).toBe("/explore");
+    });
+
+    it("generates /app-prefixed web OAuth and signup confirmation redirect URIs", () => {
+      expect(buildAuthRedirectUri("/inbox?section=hubs", "https://www.justping.cv/app")).toBe(
+        "https://www.justping.cv/app/login?next=%2Finbox%3Fsection%3Dhubs",
+      );
+      expect(buildSignupConfirmationRedirect("/hubs", "https://www.justping.cv/app")).toBe(
+        "https://www.justping.cv/app/login?next=%2Fonboarding%3Fnext%3D%252Fhubs",
+      );
+      // In jsdom web mode, getAuthRedirectUri / getSignupConfirmationRedirectUri include /app
+      expect(getAuthRedirectUri("/inbox?section=hubs")).toContain(
+        "/app/login?next=%2Finbox%3Fsection%3Dhubs",
+      );
+      expect(getSignupConfirmationRedirectUri("/hubs")).toContain(
+        "/app/login?next=%2Fonboarding%3Fnext%3D%252Fhubs",
+      );
+    });
+
+    it("strips /app from HTTPS App Links and custom-scheme links for in-app navigation", () => {
+      expect(normalizeDeepLinkPath("https://www.justping.cv/app")).toBe("/");
+      expect(normalizeDeepLinkPath("https://www.justping.cv/app/")).toBe("/");
+      expect(normalizeDeepLinkPath("https://www.justping.cv/app/inbox?section=hubs#chat")).toBe(
+        "/inbox?section=hubs#chat",
+      );
+      expect(normalizeDeepLinkPath("https://www.justping.cv/app/login?code=pkce_123&next=%2Fexplore")).toBe(
+        "/login?code=pkce_123&next=%2Fexplore",
+      );
+      expect(normalizeDeepLinkPath("pingbydot://login?code=abc&next=%2Finbox%3Fsection%3Dhubs")).toBe(
+        "/login?code=abc&next=%2Finbox%3Fsection%3Dhubs",
+      );
+      expect(normalizeDeepLinkPath("pingbydot://app/inbox?section=signals")).toBe(
+        "/inbox?section=signals",
+      );
+    });
+  });
+
+  describe("Server request classification (src/lib/server-routing.ts)", () => {
+    it("rewrites exact /app to /app/ internally for direct HTTP 200 without redirect loops", () => {
+      expect(classifyServerRequest("/app", "", "GET", "/app")).toEqual({
+        type: "rewrite",
+        targetPathname: "/app/",
+      });
+      expect(classifyServerRequest("/app", "?tab=trending", "GET", "/app")).toEqual({
+        type: "rewrite",
+        targetPathname: "/app/",
+      });
+      expect(classifyServerRequest("/app/", "", "GET", "/app")).toEqual({ type: "pass" });
+      expect(classifyServerRequest("/app/inbox", "?section=hubs", "GET", "/app")).toEqual({
+        type: "pass",
+      });
+      expect(classifyServerRequest("/app/login", "?code=abc", "GET", "/app")).toEqual({
+        type: "pass",
+      });
+    });
+
+    it("never redirects static root assets or /.well-known/assetlinks.json", () => {
+      expect(classifyServerRequest("/.well-known/assetlinks.json", "", "GET", "/app")).toEqual({
+        type: "pass",
+      });
+      expect(classifyServerRequest("/assets/index.js", "", "GET", "/app")).toEqual({
+        type: "pass",
+      });
+      expect(classifyServerRequest("/brand/ping-logo.svg", "", "GET", "/app")).toEqual({
+        type: "pass",
+      });
+      expect(classifyServerRequest("/manifest.webmanifest", "", "GET", "/app")).toEqual({
+        type: "pass",
+      });
+      expect(classifyServerRequest("/sw.js", "", "GET", "/app")).toEqual({ type: "pass" });
+    });
+
+    it("internally rewrites /api/*, /_serverFn/*, and /sitemap.xml without redirecting webhooks", () => {
+      expect(classifyServerRequest("/api/v1/health", "", "GET", "/app")).toEqual({
+        type: "rewrite",
+        targetPathname: "/app/api/v1/health",
+      });
+      expect(classifyServerRequest("/api/webhooks/paystack", "", "POST", "/app")).toEqual({
+        type: "rewrite",
+        targetPathname: "/app/api/webhooks/paystack",
+      });
+      expect(classifyServerRequest("/sitemap.xml", "", "GET", "/app")).toEqual({
+        type: "rewrite",
+        targetPathname: "/app/sitemap.xml",
+      });
+    });
+
+    it("redirects / and legacy unprefixed app routes into /app while preserving query strings", () => {
+      expect(classifyServerRequest("/", "", "GET", "/app")).toEqual({
+        type: "redirect",
+        location: "/app",
+        status: 302,
+      });
+      expect(classifyServerRequest("/", "?tab=trending", "GET", "/app")).toEqual({
+        type: "redirect",
+        location: "/app?tab=trending",
+        status: 302,
+      });
+      expect(classifyServerRequest("/inbox", "?section=hubs", "GET", "/app")).toEqual({
+        type: "redirect",
+        location: "/app/inbox?section=hubs",
+        status: 302,
+      });
+      expect(classifyServerRequest("/login", "?code=abc&next=%2Fexplore", "GET", "/app")).toEqual({
+        type: "redirect",
+        location: "/app/login?code=abc&next=%2Fexplore",
+        status: 302,
+      });
+      expect(classifyServerRequest("/p/123", "?ref=wa", "GET", "/app")).toEqual({
+        type: "redirect",
+        location: "/app/p/123?ref=wa",
+        status: 302,
+      });
+      expect(classifyServerRequest("/@alice", "", "GET", "/app")).toEqual({
+        type: "redirect",
+        location: "/app/@alice",
+        status: 302,
+      });
+      // Non-app unknown paths pass through to 404 rather than blind redirecting
+      expect(classifyServerRequest("/wp-login.php", "", "GET", "/app")).toEqual({ type: "pass" });
+    });
+
+    it("is a complete pass-through when basePath is / (mobile SPA builds)", () => {
+      expect(classifyServerRequest("/", "", "GET", "/")).toEqual({ type: "pass" });
+      expect(classifyServerRequest("/inbox", "", "GET", "/")).toEqual({ type: "pass" });
+    });
+  });
+
+  describe("Canonical Android App Links & Digital Asset Links integrity", () => {
+    it("declares only www.justping.cv scoped to /app in autoVerify and preserves custom OAuth scheme", () => {
+      const manifestXml = readFileSync(
+        resolve(process.cwd(), "android/app/src/main/AndroidManifest.xml"),
+        "utf8",
+      );
+
+      // Extract the autoVerify intent-filter block
+      const autoVerifyMatch = manifestXml.match(
+        /<intent-filter\s+android:autoVerify="true">([\s\S]*?)<\/intent-filter>/,
+      );
+      expect(autoVerifyMatch).not.toBeNull();
+      const autoVerifyBlock = autoVerifyMatch![1]!;
+
+      expect(autoVerifyBlock).toContain('android:scheme="https"');
+      expect(autoVerifyBlock).toContain('android:host="www.justping.cv"');
+      expect(autoVerifyBlock).toContain('android:path="/app"');
+      expect(autoVerifyBlock).toContain('android:pathPrefix="/app/"');
+      expect(autoVerifyBlock).not.toContain('android:host="justping.cv"');
+      expect(autoVerifyBlock).not.toContain('android:host="pingbydot.lovable.app"');
+
+      // Custom OAuth URL scheme remains intact
+      expect(manifestXml).toContain('android:scheme="@string/custom_url_scheme"');
+    });
+
+    it("keeps public/.well-known/assetlinks.json valid with app.lovable.pingbydot and verified upload SHA-256", () => {
+      const raw = readFileSync(resolve(process.cwd(), "public/.well-known/assetlinks.json"), "utf8");
+      const parsed = JSON.parse(raw) as Array<{
+        relation: string[];
+        target: {
+          namespace: string;
+          package_name: string;
+          sha256_cert_fingerprints: string[];
+        };
+      }>;
+
+      expect(Array.isArray(parsed)).toBe(true);
+      expect(parsed.length).toBeGreaterThanOrEqual(1);
+      expect(parsed[0]!.relation).toContain("delegate_permission/common.handle_all_urls");
+      expect(parsed[0]!.target.namespace).toBe("android_app");
+      expect(parsed[0]!.target.package_name).toBe("app.lovable.pingbydot");
+      expect(parsed[0]!.target.sha256_cert_fingerprints).toContain(VERIFIED_UPLOAD_SHA256);
+    });
+
+    it("configures manifest.webmanifest and sw.js for /app navigation and private route hygiene", () => {
+      const manifest = JSON.parse(
+        readFileSync(resolve(process.cwd(), "public/manifest.webmanifest"), "utf8"),
+      ) as {
+        id: string;
+        start_url: string;
+        shortcuts: Array<{ url: string }>;
+        share_target: { action: string };
+      };
+      expect(manifest.id).toBe("/app");
+      expect(manifest.start_url).toBe("/app?source=pwa");
+      expect(manifest.share_target.action).toBe("/app/share-target");
+      for (const shortcut of manifest.shortcuts) {
+        expect(shortcut.url.startsWith("/app/")).toBe(true);
+      }
+
+      const sw = readFileSync(resolve(process.cwd(), "public/sw.js"), "utf8");
+      expect(sw).toContain('"/app/inbox"');
+      expect(sw).toContain('"/app/messages"');
+      expect(sw).toContain('"/app/api/"');
+      expect(sw).toContain('"/app/admin"');
+    });
+  });
+});
