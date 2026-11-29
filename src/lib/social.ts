@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { withOptionalSchemaFallback } from "@/lib/optional-schema";
 import type { Profile } from "@/lib/pings";
 import { validateDotTag } from "@/lib/dot-tags";
 
@@ -168,13 +169,7 @@ export function pingReactionsQuery(pingId: string, viewerId?: string) {
     queryKey: ["ping-reactions", pingId, viewerId ?? "anon"],
     staleTime: 30_000,
     queryFn: async (): Promise<PingReactionSummary> => {
-      const { data, error } = await (supabase as any)
-        .from("ping_reactions")
-        .select("reaction, user_id")
-        .eq("ping_id", pingId);
-
-      if (error) {
-        if (!isMissingPhase2Relation(error)) throw error;
+      const readLocalSummary = (): PingReactionSummary => {
         const local = readLocalJson<Record<string, Record<string, PingReactionKey[]>>>(
           LOCAL_REACTIONS_KEY,
           {},
@@ -193,19 +188,38 @@ export function pingReactionsQuery(pingId: string, viewerId?: string) {
           }
         }
         return { counts, viewerReactions, total };
-      }
+      };
 
-      const counts = emptyCounts();
-      const viewerReactions: PingReactionKey[] = [];
-      let total = 0;
-      for (const row of (data ?? []) as Array<{ reaction: PingReactionKey; user_id: string }>) {
-        if (row.reaction in counts) {
-          counts[row.reaction] += 1;
-          total += 1;
-          if (viewerId && row.user_id === viewerId) viewerReactions.push(row.reaction);
-        }
-      }
-      return { counts, viewerReactions, total };
+      return withOptionalSchemaFallback(
+        "table:ping_reactions",
+        async () => {
+          const { data, error } = await (supabase as any)
+            .from("ping_reactions")
+            .select("reaction, user_id")
+            .eq("ping_id", pingId);
+
+          if (error) {
+            if (!isMissingPhase2Relation(error)) throw error;
+            return { missing: true as const };
+          }
+
+          const counts = emptyCounts();
+          const viewerReactions: PingReactionKey[] = [];
+          let total = 0;
+          for (const row of (data ?? []) as Array<{
+            reaction: PingReactionKey;
+            user_id: string;
+          }>) {
+            if (row.reaction in counts) {
+              counts[row.reaction] += 1;
+              total += 1;
+              if (viewerId && row.user_id === viewerId) viewerReactions.push(row.reaction);
+            }
+          }
+          return { missing: false as const, data: { counts, viewerReactions, total } };
+        },
+        readLocalSummary,
+      );
     },
   };
 }
@@ -340,14 +354,7 @@ export function pingPollQuery(pingId: string, viewerId?: string) {
     queryKey: ["ping-poll", pingId, viewerId ?? "anon"],
     staleTime: 30_000,
     queryFn: async (): Promise<PingPoll | null> => {
-      const { data: poll, error } = await (supabase as any)
-        .from("ping_polls")
-        .select("id, ping_id, question, expires_at")
-        .eq("ping_id", pingId)
-        .maybeSingle();
-
-      if (error) {
-        if (!isMissingPhase2Relation(error)) throw error;
+      const readLocalPoll = (): PingPoll | null => {
         const localPolls = readLocalJson<Record<string, LocalPollRecord>>(LOCAL_POLLS_KEY, {});
         const rec = localPolls[pingId];
         if (!rec) return null;
@@ -365,43 +372,63 @@ export function pingPollQuery(pingId: string, viewerId?: string) {
           total_votes: total,
           viewer_option_id: viewerId ? (rec.votes[viewerId] ?? null) : null,
         };
-      }
-
-      if (!poll) return null;
-
-      const [{ data: opts }, { data: votes }] = await Promise.all([
-        (supabase as any)
-          .from("ping_poll_options")
-          .select("id, label, position")
-          .eq("poll_id", poll.id)
-          .order("position", { ascending: true }),
-        (supabase as any)
-          .from("ping_poll_votes")
-          .select("option_id, user_id")
-          .eq("poll_id", poll.id),
-      ]);
-
-      const tally = new Map<string, number>();
-      let viewerOptionId: string | null = null;
-      for (const v of (votes ?? []) as Array<{ option_id: string; user_id: string }>) {
-        tally.set(v.option_id, (tally.get(v.option_id) ?? 0) + 1);
-        if (viewerId && v.user_id === viewerId) viewerOptionId = v.option_id;
-      }
-
-      return {
-        id: poll.id,
-        ping_id: poll.ping_id,
-        question: poll.question,
-        expires_at: poll.expires_at,
-        options: ((opts ?? []) as Array<{ id: string; label: string; position: number }>).map(
-          (o) => ({
-            ...o,
-            votes: tally.get(o.id) ?? 0,
-          }),
-        ),
-        total_votes: (votes ?? []).length,
-        viewer_option_id: viewerOptionId,
       };
+
+      return withOptionalSchemaFallback(
+        "table:ping_polls",
+        async () => {
+          const { data: poll, error } = await (supabase as any)
+            .from("ping_polls")
+            .select("id, ping_id, question, expires_at")
+            .eq("ping_id", pingId)
+            .maybeSingle();
+
+          if (error) {
+            if (!isMissingPhase2Relation(error)) throw error;
+            return { missing: true as const };
+          }
+
+          if (!poll) return { missing: false as const, data: null };
+
+          const [{ data: opts }, { data: votes }] = await Promise.all([
+            (supabase as any)
+              .from("ping_poll_options")
+              .select("id, label, position")
+              .eq("poll_id", poll.id)
+              .order("position", { ascending: true }),
+            (supabase as any)
+              .from("ping_poll_votes")
+              .select("option_id, user_id")
+              .eq("poll_id", poll.id),
+          ]);
+
+          const tally = new Map<string, number>();
+          let viewerOptionId: string | null = null;
+          for (const v of (votes ?? []) as Array<{ option_id: string; user_id: string }>) {
+            tally.set(v.option_id, (tally.get(v.option_id) ?? 0) + 1);
+            if (viewerId && v.user_id === viewerId) viewerOptionId = v.option_id;
+          }
+
+          return {
+            missing: false as const,
+            data: {
+              id: poll.id,
+              ping_id: poll.ping_id,
+              question: poll.question,
+              expires_at: poll.expires_at,
+              options: ((opts ?? []) as Array<{ id: string; label: string; position: number }>).map(
+                (o) => ({
+                  ...o,
+                  votes: tally.get(o.id) ?? 0,
+                }),
+              ),
+              total_votes: (votes ?? []).length,
+              viewer_option_id: viewerOptionId,
+            },
+          };
+        },
+        readLocalPoll,
+      );
     },
   };
 }

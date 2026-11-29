@@ -14,6 +14,7 @@
 
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { withOptionalSchemaFallback } from "@/lib/optional-schema";
 
 export type BoostContentType = "ping" | "moment";
 export type BoostDurationHours = 6 | 12 | 24 | 48 | 72 | 168;
@@ -250,24 +251,30 @@ export function activeBoostsMapQuery() {
     queryKey: ["active-boosts-map"],
     staleTime: 60_000,
     queryFn: async (): Promise<Record<string, BoostCampaign>> => {
-      const nowIso = new Date().toISOString();
-      const { data, error } = await (supabase as any)
-        .from("boost_campaigns")
-        .select("id,user_id,content_type,content_id,status,ends_at,receipt_number")
-        .eq("status", "active")
-        .gt("ends_at", nowIso)
-        .limit(100);
+      return withOptionalSchemaFallback(
+        "table:boost_campaigns",
+        async () => {
+          const nowIso = new Date().toISOString();
+          const { data, error } = await (supabase as any)
+            .from("boost_campaigns")
+            .select("id,user_id,content_type,content_id,status,ends_at,receipt_number")
+            .eq("status", "active")
+            .gt("ends_at", nowIso)
+            .limit(100);
 
-      if (error) {
-        if (!isMissingBoostSchema(error)) throw error;
-        return {};
-      }
+          if (error) {
+            if (!isMissingBoostSchema(error)) throw error;
+            return { missing: true as const };
+          }
 
-      const map: Record<string, BoostCampaign> = {};
-      for (const row of (data ?? []) as BoostCampaign[]) {
-        map[`${row.content_type}:${row.content_id}`] = row;
-      }
-      return map;
+          const map: Record<string, BoostCampaign> = {};
+          for (const row of (data ?? []) as BoostCampaign[]) {
+            map[`${row.content_type}:${row.content_id}`] = row;
+          }
+          return { missing: false as const, data: map };
+        },
+        () => ({}),
+      );
     },
   });
 }

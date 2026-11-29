@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
+import { withOptionalSchemaFallback } from "@/lib/optional-schema";
 
 export const VERIFICATION_DOMAINS = ["identity", "professional"] as const;
 export type VerificationDomain = (typeof VERIFICATION_DOMAINS)[number];
@@ -246,49 +247,62 @@ export function publicVerificationQuery(userId?: string) {
       };
       if (!userId || typeof supabase?.rpc !== "function") return empty;
 
-      const { data, error } = await supabase.rpc("get_public_verification_badges", {
-        _user_id: userId,
-      });
+      return withOptionalSchemaFallback(
+        "rpc:get_public_verification_badges",
+        async () => {
+          const { data, error } = await supabase.rpc("get_public_verification_badges", {
+            _user_id: userId,
+          });
 
-      if (error) {
-        if (isMissingMigrationError(error)) return empty;
-        throw error;
-      }
-      if (!data || typeof data !== "object") return empty;
+          if (error) {
+            if (isMissingMigrationError(error)) return { missing: true as const };
+            throw error;
+          }
+          if (!data || typeof data !== "object") return { missing: false as const, data: empty };
 
-      const raw = data as Record<string, unknown>;
-      const rawPathway =
-        typeof raw["professional_pathway"] === "string" ? raw["professional_pathway"] : null;
-      const pathway = PROFESSIONAL_VERIFICATION_PATHWAYS.some((p) => p.id === rawPathway)
-        ? (rawPathway as ProfessionalVerificationPathway)
-        : null;
+          const raw = data as Record<string, unknown>;
+          const rawPathway =
+            typeof raw["professional_pathway"] === "string" ? raw["professional_pathway"] : null;
+          const pathway = PROFESSIONAL_VERIFICATION_PATHWAYS.some((p) => p.id === rawPathway)
+            ? (rawPathway as ProfessionalVerificationPathway)
+            : null;
 
-      const identityExpiresAt =
-        typeof raw["identity_expires_at"] === "string" ? raw["identity_expires_at"] : null;
-      const profExpiresAt =
-        typeof raw["professional_expires_at"] === "string" ? raw["professional_expires_at"] : null;
-      const identityValid =
-        raw["identity_verified"] === true && !isVerificationExpired(identityExpiresAt);
-      const profValid =
-        raw["professional_verified"] === true &&
-        pathway !== null &&
-        !isVerificationExpired(profExpiresAt);
+          const identityExpiresAt =
+            typeof raw["identity_expires_at"] === "string" ? raw["identity_expires_at"] : null;
+          const profExpiresAt =
+            typeof raw["professional_expires_at"] === "string"
+              ? raw["professional_expires_at"]
+              : null;
+          const identityValid =
+            raw["identity_verified"] === true && !isVerificationExpired(identityExpiresAt);
+          const profValid =
+            raw["professional_verified"] === true &&
+            pathway !== null &&
+            !isVerificationExpired(profExpiresAt);
 
-      return {
-        identity_verified: identityValid,
-        professional_verified: profValid,
-        professional_pathway: profValid ? pathway : null,
-        identity_verified_at:
-          typeof raw["identity_verified_at"] === "string" ? raw["identity_verified_at"] : null,
-        identity_expires_at: identityExpiresAt,
-        professional_verified_at:
-          typeof raw["professional_verified_at"] === "string"
-            ? raw["professional_verified_at"]
-            : null,
-        professional_expires_at: profExpiresAt,
-        organization_name:
-          typeof raw["organization_name"] === "string" ? raw["organization_name"] : null,
-      };
+          return {
+            missing: false as const,
+            data: {
+              identity_verified: identityValid,
+              professional_verified: profValid,
+              professional_pathway: profValid ? pathway : null,
+              identity_verified_at:
+                typeof raw["identity_verified_at"] === "string"
+                  ? raw["identity_verified_at"]
+                  : null,
+              identity_expires_at: identityExpiresAt,
+              professional_verified_at:
+                typeof raw["professional_verified_at"] === "string"
+                  ? raw["professional_verified_at"]
+                  : null,
+              professional_expires_at: profExpiresAt,
+              organization_name:
+                typeof raw["organization_name"] === "string" ? raw["organization_name"] : null,
+            },
+          };
+        },
+        () => empty,
+      );
     },
   });
 }

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { withOptionalSchemaFallback } from "@/lib/optional-schema";
 
 export type MusicLicenseStatus =
   "original_user" | "licensed_catalog" | "rights_pending" | "taken_down";
@@ -293,21 +294,30 @@ export function contentMusicAttachmentQuery(targetType: "ping" | "moment", targe
     staleTime: 60_000,
     queryFn: async (): Promise<ContentMusicAttachment | null> => {
       if (!targetId) return null;
-      const { data, error } = await (supabase as any)
-        .from("content_music_attachments")
-        .select(
-          "id, target_type, target_id, track_id, track_title, track_artist, preview_url, clip_start_sec, clip_duration_sec, attribution_text, license_status, available_regions",
-        )
-        .eq("target_type", targetType)
-        .eq("target_id", targetId)
-        .maybeSingle();
+      return withOptionalSchemaFallback(
+        "table:content_music_attachments",
+        async () => {
+          const { data, error } = await (supabase as any)
+            .from("content_music_attachments")
+            .select(
+              "id, target_type, target_id, track_id, track_title, track_artist, preview_url, clip_start_sec, clip_duration_sec, attribution_text, license_status, available_regions",
+            )
+            .eq("target_type", targetType)
+            .eq("target_id", targetId)
+            .maybeSingle();
 
-      if (error) {
-        if (!isMissingMusicSchema(error)) throw error;
-        return readLocalAttachments()[`${targetType}:${targetId}`] ?? null;
-      }
+          if (error) {
+            if (!isMissingMusicSchema(error)) throw error;
+            return { missing: true as const };
+          }
 
-      return (data as ContentMusicAttachment | null) ?? null;
+          return {
+            missing: false as const,
+            data: (data as ContentMusicAttachment | null) ?? null,
+          };
+        },
+        () => readLocalAttachments()[`${targetType}:${targetId}`] ?? null,
+      );
     },
   };
 }

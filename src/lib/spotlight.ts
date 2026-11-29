@@ -14,6 +14,7 @@
 
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { withOptionalSchemaFallback } from "@/lib/optional-schema";
 import type { NotificationPreferences } from "@/lib/notifications";
 
 export const PING_OFFICIAL_ACCOUNT = {
@@ -291,23 +292,35 @@ export function spotlightPublicationsQuery() {
     queryKey: ["spotlight-publications"],
     staleTime: 30_000,
     queryFn: async (): Promise<{ migrated: boolean; publications: SpotlightPublication[] }> => {
-      const { data, error } = await (supabase as any)
-        .from("spotlight_publications")
-        .select(
-          `*,
+      return withOptionalSchemaFallback<{
+        migrated: boolean;
+        publications: SpotlightPublication[];
+      }>(
+        "table:spotlight_publications",
+        async () => {
+          const { data, error } = await (supabase as any)
+            .from("spotlight_publications")
+            .select(
+              `*,
            founder:profiles!spotlight_publications_founder_id_fkey(id,username,display_name,avatar_url),
            business:business_profiles!spotlight_publications_business_id_fkey(id,name,slug,verified_status),
            distribution:spotlight_distribution_records(channel,impressions_count,views_count,clicks_count,shares_count,notifications_sent)`,
-        )
-        .in("status", ["published", "corrected"])
-        .order("published_at", { ascending: false })
-        .limit(30);
+            )
+            .in("status", ["published", "corrected"])
+            .order("published_at", { ascending: false })
+            .limit(30);
 
-      if (error) {
-        if (!isMissingSpotlightSchema(error)) throw error;
-        return { migrated: false, publications: readLocalSpotlightPubs() };
-      }
-      return { migrated: true, publications: (data ?? []) as SpotlightPublication[] };
+          if (error) {
+            if (!isMissingSpotlightSchema(error)) throw error;
+            return { missing: true as const };
+          }
+          return {
+            missing: false as const,
+            data: { migrated: true, publications: (data ?? []) as SpotlightPublication[] },
+          };
+        },
+        () => ({ migrated: false, publications: readLocalSpotlightPubs() }),
+      );
     },
   });
 }
