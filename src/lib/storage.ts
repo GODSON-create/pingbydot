@@ -7,7 +7,12 @@ import {
   optimizeImageForUpload,
   type ImageOptimizeOptions,
 } from "@/lib/media-optimizer";
-import { RESUMABLE_UPLOAD_THRESHOLD_BYTES, uploadViaTusResumable } from "@/lib/resumable-upload";
+import {
+  isUploadCancelledError,
+  RESUMABLE_UPLOAD_THRESHOLD_BYTES,
+  UploadCancelledError,
+  uploadViaTusResumable,
+} from "@/lib/resumable-upload";
 import {
   CloudflareR2MediaProvider,
   extractSupabasePublicMediaPath,
@@ -289,8 +294,12 @@ async function uploadToSupabaseBucket(
     upsert?: boolean;
     maxAttempts?: number;
     onProgress?: (percent: number) => void;
+    signal?: AbortSignal;
   } = {},
 ): Promise<{ path: string; usedResumable: boolean }> {
+  if (options.signal?.aborted) {
+    throw new UploadCancelledError();
+  }
   const contentType = options.contentType || "application/octet-stream";
   const cacheControl = options.cacheControl ?? "3600";
 
@@ -316,9 +325,13 @@ async function uploadToSupabaseBucket(
           cacheControl,
           upsert: Boolean(options.upsert),
           ...(options.onProgress ? { onProgress: options.onProgress } : {}),
+          ...(options.signal ? { signal: options.signal } : {}),
         });
         return { path: uploadedPath, usedResumable: true };
       } catch (tusErr) {
+        if (options.signal?.aborted || isUploadCancelledError(tusErr)) {
+          throw new UploadCancelledError();
+        }
         // Never fall back on auth/RLS/4xx errors; rethrow immediately
         if (!isTransientStorageError(tusErr) && /HTTP 4\d\d/i.test(String(tusErr))) {
           throw tusErr;
@@ -330,11 +343,24 @@ async function uploadToSupabaseBucket(
 
   const uploadedPath = await withTransientRetry(
     async (attempt) => {
+      if (options.signal?.aborted) {
+        throw new UploadCancelledError();
+      }
       const { data, error } = await supabase.storage.from(bucket).upload(objectPath, file, {
         cacheControl,
         upsert: options.upsert ?? attempt > 1,
         contentType,
       });
+      if (options.signal?.aborted) {
+        // Best-effort remove object if user cancelled while standard upload was in flight
+        if (data?.path) {
+          await supabase.storage
+            .from(bucket)
+            .remove([data.path])
+            .catch(() => {});
+        }
+        throw new UploadCancelledError();
+      }
       if (error || !data) {
         throw error ?? new Error("Media upload failed.");
       }
@@ -416,8 +442,10 @@ export class LovableCloudMediaProvider implements MediaStorageProvider {
           (request.visibility === "public" ? IMMUTABLE_PUBLIC_CACHE_CONTROL : "3600"),
         ...(request.upsert !== undefined ? { upsert: request.upsert } : {}),
         ...(request.onProgress ? { onProgress: request.onProgress } : {}),
+        ...(request.signal ? { signal: request.signal } : {}),
       },
     ).catch((err) => {
+      if (isUploadCancelledError(err)) throw err;
       throw new Error(formatStorageUploadError(err, "Media upload failed.", request.bucket));
     });
 
@@ -565,9 +593,13 @@ export async function uploadUserMedia(
     maxAttempts?: number;
     optimizeImage?: boolean | ImageOptimizeOptions;
     onProgress?: (percent: number) => void;
+    signal?: AbortSignal;
     ownerId?: string;
   } = {},
 ): Promise<string> {
+  if (options.signal?.aborted) {
+    throw new UploadCancelledError();
+  }
   let finalFile = file;
   let finalPath = path;
 
@@ -595,6 +627,7 @@ export async function uploadUserMedia(
     cacheControl: options.cacheControl ?? IMMUTABLE_PUBLIC_CACHE_CONTROL,
     ...(options.upsert !== undefined ? { upsert: options.upsert } : {}),
     ...(options.onProgress ? { onProgress: options.onProgress } : {}),
+    ...(options.signal ? { signal: options.signal } : {}),
   });
 
   if (options.ownerId) {
@@ -612,6 +645,35 @@ export async function uploadUserMedia(
   }
 
   return result.storedRef;
+}
+
+/**
+ * Safely deletes an uploaded public `media` object strictly when its path starts with
+ * `{ownerId}/` so cancelled drafts or deleted Clips never leave orphaned storage files.
+ */
+export async function deleteOwnedPublicMedia(
+  urlOrPath: string | null | undefined,
+  ownerId: string | null | undefined,
+): Promise<boolean> {
+  if (!urlOrPath || !ownerId) return false;
+  const safeOwner = ownerId.trim().replace(/[^a-zA-Z0-9_-]/g, "");
+  if (!safeOwner) return false;
+
+  const objectKey =
+    extractSupabasePublicMediaPath(urlOrPath) ??
+    (!/^https?:\/\//i.test(urlOrPath) && !urlOrPath.includes("..") ? urlOrPath.trim() : null);
+
+  if (!objectKey || !objectKey.startsWith(`${safeOwner}/`)) {
+    return false;
+  }
+
+  try {
+    const provider = getActiveMediaStorageProvider();
+    const res = await provider.deleteObjects(MEDIA_BUCKET, [objectKey]);
+    return res.deleted.includes(objectKey);
+  } catch {
+    return false;
+  }
 }
 
 /**

@@ -34,6 +34,7 @@ export interface MediaUploadRequest {
   hubId?: string;
   momentAudience?: "public" | "followers" | "close_circle" | "hub";
   onProgress?: (percent: number) => void;
+  signal?: AbortSignal;
 }
 
 export interface MediaUploadResult {
@@ -235,6 +236,7 @@ export class CloudflareR2MediaProvider implements MediaStorageProvider {
         hubId: request.hubId,
         momentAudience: request.momentAudience,
       }),
+      ...(request.signal ? { signal: request.signal } : {}),
     });
 
     // If R2 is disabled or unconfigured on the server, fall back cleanly to Lovable Cloud
@@ -272,6 +274,7 @@ export class CloudflareR2MediaProvider implements MediaStorageProvider {
           partUrls: plan.partUrls,
           ...(plan.chunkSizeBytes ? { chunkSizeBytes: plan.chunkSizeBytes } : {}),
           ...(request.onProgress ? { onProgress: request.onProgress } : {}),
+          ...(request.signal ? { signal: request.signal } : {}),
           fetchImpl: this.fetchImpl,
         });
 
@@ -314,6 +317,7 @@ export class CloudflareR2MediaProvider implements MediaStorageProvider {
         method: "PUT",
         headers: putHeaders,
         body: request.file,
+        ...(request.signal ? { signal: request.signal } : {}),
       });
       if (!putRes.ok) {
         throw new Error(`Direct R2 upload failed (HTTP ${putRes.status}).`);

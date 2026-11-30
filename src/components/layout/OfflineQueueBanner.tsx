@@ -3,11 +3,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { CloudOff, RefreshCw, Trash2, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { fireHaptic } from "@/lib/haptics";
 import { useLocale } from "@/lib/i18n";
 import { useNetworkStatus } from "@/lib/native";
 import {
   clearOfflineQueue,
   flushOfflineQueue,
+  hydrateOfflineQueueFromIndexedDb,
   resetFailedOfflineActions,
   useOfflineQueue,
 } from "@/lib/offline-queue";
@@ -20,6 +22,10 @@ export function OfflineQueueBanner() {
   const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
+    void hydrateOfflineQueueFromIndexedDb();
+  }, []);
+
+  useEffect(() => {
     if (!connected || queue.length === 0) return;
     const hasPending = queue.some((item) => item.status === "pending");
     if (!hasPending) return;
@@ -30,8 +36,10 @@ export function OfflineQueueBanner() {
       .then((res) => {
         if (cancelled) return;
         if (res.synced > 0) {
+          fireHaptic("success");
           toast.success(`Synced ${res.synced} queued action${res.synced === 1 ? "" : "s"}`);
           void qc.invalidateQueries({ queryKey: ["feed"] });
+          void qc.invalidateQueries({ queryKey: ["ping-clips-feed"] });
           void qc.invalidateQueries({ queryKey: ["conversations"] });
         }
       })
@@ -54,9 +62,12 @@ export function OfflineQueueBanner() {
       resetFailedOfflineActions();
       const res = await flushOfflineQueue();
       if (res.synced > 0) {
+        fireHaptic("success");
         toast.success(`Synced ${res.synced} queued action${res.synced === 1 ? "" : "s"}`);
         void qc.invalidateQueries({ queryKey: ["feed"] });
+        void qc.invalidateQueries({ queryKey: ["ping-clips-feed"] });
       } else if (res.failed > 0) {
+        fireHaptic("error");
         toast.error("Some queued actions could not sync yet. Check your connection.");
       }
     } finally {

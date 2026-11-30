@@ -201,7 +201,7 @@ export function mapFirebaseUserToAuthUser(fbUser: FirebaseUserLike): User {
     updated_at: createdAt,
     identities: [],
     is_anonymous: false,
-  } as User;
+  } as unknown as User;
 }
 
 export function isFirebaseAuthUser(user: User | null | undefined): boolean {
@@ -276,4 +276,53 @@ export function formatGoogleAuthError(error: unknown): {
         : "Couldn't complete Google sign-in. Please try again.",
     isCancelled: false,
   };
+}
+
+export type GoogleAuthStrategy = "lovable_broker" | "supabase_oauth" | "firebase_popup";
+
+export const SUPABASE_GOOGLE_OAUTH_SETUP_GUIDANCE =
+  "Google sign-in needs the Google OAuth Client ID and Client Secret enabled in Supabase Authentication → Providers → Google. Use email & password in the meantime.";
+
+/**
+ * Detects the canonical Supabase Auth missing Google OAuth provider configuration error.
+ */
+export function isSupabaseMissingOAuthSecretError(message: string | null | undefined): boolean {
+  if (!message) return false;
+  return /missing oauth secret|unsupported provider|provider is not enabled/i.test(message);
+}
+
+/**
+ * Determines the authoritative Google OAuth sign-in strategy for the current host/runtime:
+ * - Native Capacitor (Android/iOS `app.lovable.pingbydot`): always uses Supabase OAuth PKCE
+ *   returning via `pingbydot://login` so users receive a real Supabase RLS JWT.
+ * - Production custom domains (`justping.cv`, `www.justping.cv`): uses Supabase OAuth PKCE
+ *   returning via `https://www.justping.cv/app/login` so production accounts, profiles,
+ *   DOT wallets, Clips, and Hubs all share a single authoritative Supabase Auth identity.
+ * - Lovable hosted preview/published domains (`*.lovable.app`, `*.lovable.dev`, `*.lovableproject.com`):
+ *   uses the Lovable OAuth broker when active.
+ * - Preview/sandbox/local hosts with Firebase configured: uses iframe-safe Firebase Google popup
+ *   with automatic Supabase `signInWithIdToken` exchange.
+ */
+export function resolveGoogleAuthStrategy(input: {
+  hostname: string;
+  isNative: boolean;
+  isFirebaseConfigured: boolean;
+  canUseLovableBroker: boolean;
+  forceSupabaseOAuth?: boolean;
+}): GoogleAuthStrategy {
+  if (input.isNative) {
+    return "supabase_oauth";
+  }
+  if (input.canUseLovableBroker) {
+    return "lovable_broker";
+  }
+  const host = (input.hostname || "").trim().toLowerCase();
+  const isProductionDomain = /(?:^|\.)justping\.cv$/i.test(host);
+  if (input.forceSupabaseOAuth || isProductionDomain) {
+    return "supabase_oauth";
+  }
+  if (input.isFirebaseConfigured) {
+    return "firebase_popup";
+  }
+  return "supabase_oauth";
 }

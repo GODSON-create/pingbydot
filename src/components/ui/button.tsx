@@ -2,6 +2,7 @@ import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 
+import { fireHaptic, type HapticPattern } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
@@ -34,13 +35,31 @@ const buttonVariants = cva(
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
   asChild?: boolean;
+  /** Optional tactile haptic pattern on click. Defaults to `"light"` for primary `hero` buttons. */
+  haptic?: HapticPattern | false;
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, asChild = false, haptic, onClick, disabled, ...props }, ref) => {
     const Comp = asChild ? Slot : "button";
+    const resolvedHaptic: HapticPattern | false =
+      haptic !== undefined ? haptic : variant === "hero" ? "light" : false;
+
+    const handleClick: React.MouseEventHandler<HTMLButtonElement> = (event) => {
+      if (!disabled && resolvedHaptic) {
+        fireHaptic(resolvedHaptic);
+      }
+      onClick?.(event);
+    };
+
     return (
-      <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />
+      <Comp
+        className={cn(buttonVariants({ variant, size, className }))}
+        ref={ref}
+        disabled={disabled}
+        onClick={handleClick}
+        {...props}
+      />
     );
   },
 );

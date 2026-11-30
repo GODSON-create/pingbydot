@@ -52,6 +52,8 @@ import {
   type ClipVisibility,
   type PingClip,
 } from "@/lib/clips";
+import { fireHaptic } from "@/lib/haptics";
+import { enqueueOfflineAction } from "@/lib/offline-queue";
 import { useGetOrCreateDirectConversation } from "@/lib/messages";
 import { useResolvedMediaUrl } from "@/components/media/ResolvedPrivateMedia";
 import { ClipComposerDialog } from "@/components/clips/ClipComposerDialog";
@@ -195,10 +197,9 @@ function VerticalClipSlide({
   const updateVisibility = useUpdateClipVisibility(user?.id);
   const deleteClip = useDeleteClip(user?.id);
   const startChat = useGetOrCreateDirectConversation();
-  const {
-    data: replies = [],
-    isLoading: repliesLoading,
-  } = useQuery(clipRepliesQuery(repliesOpen ? clip.id : undefined));
+  const { data: replies = [], isLoading: repliesLoading } = useQuery(
+    clipRepliesQuery(repliesOpen ? clip.id : undefined),
+  );
 
   const creatorName = clip.creator?.display_name || clip.creator?.username || "Creator";
   const isOwner = Boolean(user?.id && user.id === clip.creator_id);
@@ -244,7 +245,16 @@ function VerticalClipSlide({
           setPlaying(false);
         });
     }
-  }, [isActive, muted, reducedMotion, saveData, userPaused, resolvedVideoUrl, hasMediaError, logObservedView]);
+  }, [
+    isActive,
+    muted,
+    reducedMotion,
+    saveData,
+    userPaused,
+    resolvedVideoUrl,
+    hasMediaError,
+    logObservedView,
+  ]);
 
   // Keep DOM muted state synced
   useEffect(() => {
@@ -435,12 +445,25 @@ function VerticalClipSlide({
                 return;
               }
               const prevLiked = liked;
+              fireHaptic(prevLiked ? "selection" : "medium");
               setLiked(!prevLiked);
               setLikeDelta((d) => d + (prevLiked ? -1 : 1));
+              if (typeof navigator !== "undefined" && navigator.onLine === false) {
+                enqueueOfflineAction({
+                  kind: "clip_like",
+                  userId: user.id,
+                  summary: `${prevLiked ? "Unlike" : "Like"} Clip by ${creatorName}`,
+                  payload: { clipId: clip.id, liked: !prevLiked },
+                  clientMutationId: `clip_like_${clip.id}_${!prevLiked ? "1" : "0"}`,
+                });
+                toast.info("Saved offline — will sync when reconnected.");
+                return;
+              }
               toggleLike.mutate(
                 { clipId: clip.id, liked: prevLiked },
                 {
                   onError: (err) => {
+                    fireHaptic("error");
                     setLiked(prevLiked);
                     setLikeDelta((d) => d + (prevLiked ? 1 : -1));
                     toast.error(err instanceof Error ? err.message : "Could not update like.");
@@ -468,7 +491,10 @@ function VerticalClipSlide({
           {/* Comments / Replies */}
           <button
             type="button"
-            onClick={() => setRepliesOpen(true)}
+            onClick={() => {
+              fireHaptic("selection");
+              setRepliesOpen(true);
+            }}
             aria-label="Reply to Clip"
             className="flex flex-col items-center gap-0.5 text-white"
           >
@@ -489,12 +515,28 @@ function VerticalClipSlide({
                 return;
               }
               const prevSaved = saved;
+              fireHaptic("light");
               setSaved(!prevSaved);
+              if (typeof navigator !== "undefined" && navigator.onLine === false) {
+                enqueueOfflineAction({
+                  kind: "clip_save",
+                  userId: user.id,
+                  summary: `${prevSaved ? "Unsave" : "Save"} Clip by ${creatorName}`,
+                  payload: { clipId: clip.id, saved: !prevSaved },
+                  clientMutationId: `clip_save_${clip.id}_${!prevSaved ? "1" : "0"}`,
+                });
+                toast.info("Saved offline — will sync when reconnected.");
+                return;
+              }
               toggleSave.mutate(
                 { clipId: clip.id, saved: prevSaved },
                 {
-                  onSuccess: (s) => toast.success(s ? "Clip saved" : "Removed from saved"),
+                  onSuccess: (s) => {
+                    fireHaptic("success");
+                    toast.success(s ? "Clip saved" : "Removed from saved");
+                  },
                   onError: (err) => {
+                    fireHaptic("error");
                     setSaved(prevSaved);
                     toast.error(err instanceof Error ? err.message : "Could not update save.");
                   },
@@ -522,6 +564,7 @@ function VerticalClipSlide({
           <button
             type="button"
             onClick={() => {
+              fireHaptic("light");
               setShareOpen(true);
               void recordObservedClipShare(clip.id);
             }}
@@ -537,7 +580,10 @@ function VerticalClipSlide({
           {/* Playback & Accessibility Quick Toggles */}
           <button
             type="button"
-            onClick={togglePlay}
+            onClick={() => {
+              fireHaptic("selection");
+              togglePlay();
+            }}
             aria-label={playing ? "Pause Clip" : "Play Clip"}
             className="flex size-9 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm hover:bg-black/80"
           >
@@ -546,7 +592,10 @@ function VerticalClipSlide({
 
           <button
             type="button"
-            onClick={onToggleMute}
+            onClick={() => {
+              fireHaptic("selection");
+              onToggleMute();
+            }}
             aria-label={muted ? "Unmute Clip" : "Mute Clip"}
             className="flex size-9 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm hover:bg-black/80"
           >
@@ -800,9 +849,11 @@ function VerticalClipSlide({
                 if (!replyDraft.trim()) return;
                 try {
                   await postReply.mutateAsync({ clipId: clip.id, content: replyDraft });
+                  fireHaptic("success");
                   setReplyDraft("");
                   toast.success("Comment posted");
                 } catch (err) {
+                  fireHaptic("error");
                   toast.error(err instanceof Error ? err.message : "Could not post comment.");
                 }
               }}
@@ -861,11 +912,17 @@ function VerticalClipSlide({
               disabled={deleteClip.isPending}
               onClick={async () => {
                 try {
-                  await deleteClip.mutateAsync(clip.id);
+                  await deleteClip.mutateAsync({
+                    clipId: clip.id,
+                    videoUrl: clip.video_url,
+                    posterUrl: clip.poster_url,
+                  });
+                  fireHaptic("success");
                   toast.success("Clip deleted");
                   setDeleteConfirmOpen(false);
                   onDeleted?.();
                 } catch (err) {
+                  fireHaptic("error");
                   toast.error(err instanceof Error ? err.message : "Could not delete Clip.");
                 }
               }}
@@ -947,10 +1004,15 @@ function VerticalClipSlide({
   );
 }
 
+const useClipsRouteSearch: () => {
+  clip?: string;
+  tag?: string;
+  compose?: boolean | "1" | "true";
+} = typeof Route.useSearch === "function" ? Route.useSearch : () => ({});
+
 function PingClipsPage() {
   const { user } = useAuth();
-  const search: { clip?: string; tag?: string; compose?: boolean | "1" | "true" } =
-    typeof Route.useSearch === "function" ? Route.useSearch() : {};
+  const search = useClipsRouteSearch();
   const reducedMotion = usePrefersReducedMotion();
   const saveData = useSaveDataPreference();
 
@@ -1085,6 +1147,14 @@ function PingClipsPage() {
             <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary shrink-0">
               <Clapperboard className="size-3.5" /> Clips
             </span>
+            {feedState?.offlineCached && (
+              <span
+                data-testid="clips-offline-cache-badge"
+                className="inline-flex items-center rounded-full border border-amber-500/35 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300 shrink-0"
+              >
+                Offline cache
+              </span>
+            )}
             <h1 className="sr-only">Ping Clips — Persistent Short-Form Video</h1>
             <span className="hidden sm:inline text-xs text-muted-foreground truncate">
               Persistent short-form videos · Swipe or scroll vertically
@@ -1196,10 +1266,7 @@ function PingClipsPage() {
             </div>
           </div>
         ) : unmigrated ? (
-          <div
-            data-clips-unmigrated="true"
-            className="flex h-full items-center justify-center p-4"
-          >
+          <div data-clips-unmigrated="true" className="flex h-full items-center justify-center p-4">
             <div className="surface-card max-w-md rounded-3xl border border-amber-500/30 p-7 text-center space-y-3">
               <Database className="mx-auto size-10 text-amber-500" />
               <h2 className="font-display text-lg font-bold">Clips Backend Migration Pending</h2>

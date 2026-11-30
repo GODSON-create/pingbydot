@@ -263,22 +263,30 @@ export function PingCard({
         )}
 
         {linkToDetail ? (
-          <Link
-            to="/p/$id"
-            params={{ id: ping.id }}
-            onClick={() => {
-              if (activeBoost && !isAuthor) {
-                void recordObservedBoostEvent(activeBoost.id, "click");
+          <>
+            <Link
+              to="/p/$id"
+              params={{ id: ping.id }}
+              aria-label={
+                structured.headline ? `Open Ping: ${structured.headline}` : `Open Ping by ${name}`
               }
-            }}
-            className="block whitespace-pre-line break-words text-[15px] leading-relaxed text-foreground/95 after:absolute after:inset-0 after:content-[''] focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <RichPingText
-              text={
-                structured.body.length > 420 ? structured.body.slice(0, 420) + "…" : structured.body
-              }
+              onClick={() => {
+                if (activeBoost && !isAuthor) {
+                  void recordObservedBoostEvent(activeBoost.id, "click");
+                }
+              }}
+              className="absolute inset-0 z-0 rounded-3xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
-          </Link>
+            <p className="whitespace-pre-line break-words text-[15px] leading-relaxed text-foreground/95">
+              <RichPingText
+                text={
+                  structured.body.length > 420
+                    ? structured.body.slice(0, 420) + "…"
+                    : structured.body
+                }
+              />
+            </p>
+          </>
         ) : (
           <p className="whitespace-pre-line break-words text-base sm:text-lg leading-relaxed text-foreground">
             <RichPingText text={structured.body} />

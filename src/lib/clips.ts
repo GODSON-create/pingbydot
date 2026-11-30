@@ -15,14 +15,33 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 import { supabase } from "@/integrations/supabase/client";
 import { extractDotTags } from "@/lib/dot-tags";
 import type { Moment } from "@/lib/moments";
+import { loadOfflineSnapshot, saveOfflineSnapshot } from "@/lib/offline-store";
+import { deleteOwnedPublicMedia } from "@/lib/storage";
+
+import {
+  ALLOWED_CLIP_EXTENSIONS,
+  ALLOWED_CLIP_MIME_TYPES,
+  getClipsUploadConfig,
+  MAX_CLIP_DURATION_SEC,
+  MAX_CLIP_SIZE_BYTES,
+  validateClipVideoFile,
+  type ClipsUploadConfig,
+} from "@/lib/clips-validation";
+
+export {
+  ALLOWED_CLIP_EXTENSIONS,
+  ALLOWED_CLIP_MIME_TYPES,
+  getClipsUploadConfig,
+  MAX_CLIP_DURATION_SEC,
+  MAX_CLIP_SIZE_BYTES,
+  validateClipVideoFile,
+  type ClipsUploadConfig,
+};
 
 export type ClipVisibility = "public" | "followers" | "hub";
 export type ClipProcessingStatus = "uploading" | "processing" | "ready" | "failed";
 export type ClipFeedSort = "recent" | "popular";
 
-/** Matches DB CHECK constraint `duration_sec BETWEEN 1 AND 180` in migration 0034. */
-export const MAX_CLIP_DURATION_SEC = 180;
-export const MAX_CLIP_SIZE_BYTES = 50 * 1024 * 1024;
 export const CLIPS_SCHEMA_MIGRATION_HINT =
   "Clips database tables are not yet applied on this environment (migration 0034_ping_learn_spotlight_and_clips.sql required).";
 
@@ -139,10 +158,25 @@ export function isMissingClipsSchema(err: unknown): boolean {
  * so recommendations, categories, and creator discovery can expand without replacing the feed architecture.
  */
 export function clipsFeedQuery(tagSlug?: string, sortMode: ClipFeedSort = "recent") {
+  const snapshotKey = `clips_feed:${(tagSlug ?? "all").toLowerCase()}:${sortMode}`;
   return queryOptions({
     queryKey: ["ping-clips-feed", tagSlug ?? "all", sortMode],
     staleTime: 20_000,
-    queryFn: async (): Promise<{ migrated: boolean; clips: PingClip[] }> => {
+    queryFn: async (): Promise<{
+      migrated: boolean;
+      clips: PingClip[];
+      offlineCached?: boolean;
+    }> => {
+      const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+      if (isOffline) {
+        const cached = await loadOfflineSnapshot<PingClip[]>(snapshotKey, {
+          allowStaleWhenOffline: true,
+        });
+        if (cached) {
+          return { migrated: true, clips: cached.data, offlineCached: true };
+        }
+      }
+
       let q = (supabase as any)
         .from("ping_clips")
         .select(
@@ -162,12 +196,24 @@ export function clipsFeedQuery(tagSlug?: string, sortMode: ClipFeedSort = "recen
         q = q.contains("dot_tags", [tagSlug.toLowerCase()]);
       }
 
-      const { data, error } = await q;
-      if (error) {
-        if (!isMissingClipsSchema(error)) throw error;
-        return { migrated: false, clips: [] };
+      try {
+        const { data, error } = await q;
+        if (error) {
+          if (!isMissingClipsSchema(error)) throw error;
+          return { migrated: false, clips: [] };
+        }
+        const clips = (data ?? []) as PingClip[];
+        void saveOfflineSnapshot(snapshotKey, clips);
+        return { migrated: true, clips };
+      } catch (err) {
+        const cached = await loadOfflineSnapshot<PingClip[]>(snapshotKey, {
+          allowStaleWhenOffline: true,
+        });
+        if (cached) {
+          return { migrated: true, clips: cached.data, offlineCached: true };
+        }
+        throw err;
       }
-      return { migrated: true, clips: (data ?? []) as PingClip[] };
     },
   });
 }
@@ -316,9 +362,7 @@ export function usePublishClip(userId?: string, _creatorProfile?: PingClip["crea
         Number.isFinite(input.durationSec) &&
         input.durationSec > MAX_CLIP_DURATION_SEC
       ) {
-        throw new Error(
-          `Clips must be ${MAX_CLIP_DURATION_SEC} seconds (3 minutes) or shorter.`,
-        );
+        throw new Error(`Clips must be ${MAX_CLIP_DURATION_SEC} seconds (3 minutes) or shorter.`);
       }
 
       const safeDuration =
@@ -398,13 +442,7 @@ export function usePublishMomentAsClip(userId?: string, _creatorProfile?: PingCl
 export function useUpdateClipVisibility(userId?: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      clipId,
-      visibility,
-    }: {
-      clipId: string;
-      visibility: ClipVisibility;
-    }) => {
+    mutationFn: async ({ clipId, visibility }: { clipId: string; visibility: ClipVisibility }) => {
       if (!userId) throw new Error("Sign in to update Clip visibility.");
       const { data, error } = await (supabase as any)
         .from("ping_clips")
@@ -430,8 +468,14 @@ export function useUpdateClipVisibility(userId?: string) {
 export function useDeleteClip(userId?: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (clipId: string) => {
+    mutationFn: async (
+      input: string | { clipId: string; videoUrl?: string | null; posterUrl?: string | null },
+    ) => {
       if (!userId) throw new Error("Sign in to delete a Clip.");
+      const clipId = typeof input === "string" ? input : input.clipId;
+      const videoUrl = typeof input === "string" ? null : (input.videoUrl ?? null);
+      const posterUrl = typeof input === "string" ? null : (input.posterUrl ?? null);
+
       const { error } = await (supabase as any)
         .from("ping_clips")
         .delete()
@@ -441,6 +485,14 @@ export function useDeleteClip(userId?: string) {
       if (error) {
         if (isMissingClipsSchema(error)) throw new Error(CLIPS_SCHEMA_MIGRATION_HINT);
         throw error;
+      }
+
+      // Best-effort client cleanup of owned public media objects (DB trigger in 0045 also queues cleanup)
+      if (videoUrl) {
+        void deleteOwnedPublicMedia(videoUrl, userId);
+      }
+      if (posterUrl) {
+        void deleteOwnedPublicMedia(posterUrl, userId);
       }
       return clipId;
     },

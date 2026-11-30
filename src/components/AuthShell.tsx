@@ -4,7 +4,13 @@ import { toast } from "sonner";
 import { lovable } from "@/integrations/lovable";
 import { supabase } from "@/integrations/supabase/client";
 import { isFirebaseGoogleAuthConfigured, signInWithGooglePopup } from "@/lib/firebase";
-import { formatGoogleAuthError } from "@/lib/google-oauth-helpers";
+import {
+  formatGoogleAuthError,
+  isSupabaseMissingOAuthSecretError,
+  resolveGoogleAuthStrategy,
+  SUPABASE_GOOGLE_OAUTH_SETUP_GUIDANCE,
+} from "@/lib/google-oauth-helpers";
+import { fireHaptic } from "@/lib/haptics";
 import { getAuthRedirectUri, isNative, openNativeAuthBrowser } from "@/lib/native";
 import { trackEvent } from "@/lib/telemetry";
 import { Button } from "@/components/ui/button";
@@ -99,11 +105,13 @@ export function GoogleButton({
       onClick={async () => {
         if (pending) return;
         setPending(true);
+        fireHaptic("light");
         trackEvent("auth_started", { method: "google" });
 
         const redirectUri = getAuthRedirectUri(next);
+        const hostname = window.location.hostname;
         const isLovableHost = /(?:^|\.)lovable\.(?:app|dev)$|(?:^|\.)lovableproject\.com$/i.test(
-          window.location.hostname,
+          hostname,
         );
         let isInIframe = false;
         try {
@@ -113,7 +121,7 @@ export function GoogleButton({
         }
 
         try {
-          // 1. On Lovable-hosted domains, prefer the Lovable OAuth broker when active.
+          // 1. Probe Lovable OAuth broker only on Lovable-hosted domains.
           let canUseLovableBroker = !isNative && isInIframe && isLovableHost;
           if (!isNative && !isInIframe && isLovableHost) {
             try {
@@ -128,11 +136,27 @@ export function GoogleButton({
             }
           }
 
-          if (canUseLovableBroker) {
+          const forceSupabaseOAuth =
+            String(
+              (import.meta.env as Record<string, string | undefined>)?.[
+                "VITE_SUPABASE_GOOGLE_OAUTH_PRIMARY"
+              ] ?? "",
+            ).toLowerCase() === "true";
+
+          const strategy = resolveGoogleAuthStrategy({
+            hostname,
+            isNative,
+            isFirebaseConfigured: isFirebaseGoogleAuthConfigured(),
+            canUseLovableBroker,
+            forceSupabaseOAuth,
+          });
+
+          if (strategy === "lovable_broker") {
             const r = await lovable.auth.signInWithOAuth("google", {
               redirect_uri: redirectUri,
             });
             if (r.error) {
+              fireHaptic("error");
               trackEvent("auth_failed", { method: "google" });
               toast.error(
                 r.error.message || "Google sign-in didn't work. Try email & password instead.",
@@ -142,12 +166,12 @@ export function GoogleButton({
             return;
           }
 
-          // 2. Primary web & iframe-safe Google OAuth via Firebase popup authentication.
-          if (!isNative && isFirebaseGoogleAuthConfigured()) {
+          // 2. Preview/sandbox web & iframe-safe Google OAuth via Firebase popup + Supabase ID token bridge.
+          if (strategy === "firebase_popup") {
             try {
               const result = await signInWithGooglePopup();
 
-              // Best-effort bridge to Supabase Auth when Google OIDC ID tokens are enabled.
+              // Bridge verified Google ID token to authoritative Supabase Auth when OIDC is enabled.
               if (result.idToken && typeof supabase.auth.signInWithIdToken === "function") {
                 try {
                   await supabase.auth.signInWithIdToken({
@@ -155,10 +179,11 @@ export function GoogleButton({
                     token: result.idToken,
                   });
                 } catch {
-                  // Continue seamlessly with the verified Firebase Google session.
+                  // Continue seamlessly with the verified Firebase Google session in preview environments.
                 }
               }
 
+              fireHaptic("success");
               trackEvent("auth_completed", { method: "google", is_new_user: false });
               const displayName =
                 result.firebaseUser.displayName ||
@@ -168,34 +193,47 @@ export function GoogleButton({
               setPending(false);
               return;
             } catch (fbErr) {
+              const fbCode =
+                typeof fbErr === "object" && fbErr !== null && "code" in fbErr
+                  ? String((fbErr as { code?: unknown }).code ?? "")
+                  : "";
               const formatted = formatGoogleAuthError(fbErr);
               if (formatted.isCancelled) {
                 setPending(false);
                 return;
               }
-              trackEvent("auth_failed", { method: "google" });
-              toast.error(formatted.message);
-              setPending(false);
-              return;
+              // If the current host isn't in Firebase Authorized Domains, fall through cleanly to Supabase OAuth PKCE.
+              if (fbCode !== "auth/unauthorized-domain") {
+                fireHaptic("error");
+                trackEvent("auth_failed", { method: "google" });
+                toast.error(formatted.message);
+                setPending(false);
+                return;
+              }
             }
           }
 
-          // 3. Native Capacitor / fallback Supabase OAuth flow.
+          // 3. Authoritative production web (`www.justping.cv`) & native Capacitor (`pingbydot://login`) Supabase OAuth PKCE flow.
           const { data, error } = await supabase.auth.signInWithOAuth({
             provider: "google",
             options: {
               redirectTo: redirectUri,
               skipBrowserRedirect: true,
+              queryParams: {
+                prompt: "select_account",
+              },
             },
           });
 
           if (error) {
+            fireHaptic("error");
             trackEvent("auth_failed", { method: "google" });
             const msg = error.message || "";
-            if (/missing oauth secret|unsupported provider/i.test(msg)) {
-              toast.error(
-                "Google OAuth credentials are not configured on Supabase Auth yet. Enable Google provider secrets in Supabase or use email & password.",
-              );
+            if (
+              isSupabaseMissingOAuthSecretError(msg) ||
+              /missing oauth secret|unsupported provider/i.test(msg)
+            ) {
+              toast.error(SUPABASE_GOOGLE_OAUTH_SETUP_GUIDANCE);
             } else {
               toast.error(msg || "Google sign-in didn't work. Try again.");
             }
@@ -218,6 +256,7 @@ export function GoogleButton({
                 return;
               }
               if (authProbe.status >= 400) {
+                fireHaptic("error");
                 trackEvent("auth_failed", { method: "google" });
                 let serverMsg = "";
                 try {
@@ -230,10 +269,11 @@ export function GoogleButton({
                 } catch {
                   serverMsg = "";
                 }
-                if (/missing oauth secret|unsupported provider/i.test(serverMsg)) {
-                  toast.error(
-                    "Google OAuth credentials are not configured on Supabase Auth yet. Enable Google provider secrets in Supabase or use email & password.",
-                  );
+                if (
+                  isSupabaseMissingOAuthSecretError(serverMsg) ||
+                  /missing oauth secret|unsupported provider/i.test(serverMsg)
+                ) {
+                  toast.error(SUPABASE_GOOGLE_OAUTH_SETUP_GUIDANCE);
                 } else {
                   toast.error(
                     serverMsg || "Google sign-in is unavailable right now. Try email & password.",
@@ -244,6 +284,7 @@ export function GoogleButton({
               }
             } catch {
               if (typeof navigator !== "undefined" && !navigator.onLine) {
+                fireHaptic("error");
                 trackEvent("auth_failed", { method: "google" });
                 toast.error("You appear to be offline. Reconnect and try again.");
                 setPending(false);
@@ -255,10 +296,12 @@ export function GoogleButton({
             }
           }
 
+          fireHaptic("error");
           trackEvent("auth_failed", { method: "google" });
           toast.error("Could not start Google sign-in. Try email & password instead.");
           setPending(false);
         } catch {
+          fireHaptic("error");
           trackEvent("auth_failed", { method: "google" });
           toast.error("Couldn't connect to Google sign-in. Try again.");
           setPending(false);

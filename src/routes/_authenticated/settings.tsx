@@ -98,8 +98,10 @@ import {
   SettingsGroupSection,
   VisualOptionCard,
 } from "@/components/creation/CreationPrimitives";
+import { Switch } from "@/components/ui/switch";
+import { fireHaptic, setHapticsEnabled, useHapticsEnabled } from "@/lib/haptics";
 import { getPreviewInitials } from "@/lib/creation-helpers";
-import { ArrowUpRight, AtSign, ChevronRight, Lock, MapPin, User } from "lucide-react";
+import { ArrowUpRight, AtSign, ChevronRight, Lock, MapPin, User, Vibrate } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   staticData: { sitemap: false },
@@ -116,6 +118,32 @@ export const Route = createFileRoute("/_authenticated/settings")({
   }),
   component: Settings,
 });
+
+function HapticsPreferenceRow() {
+  const enabled = useHapticsEnabled();
+  return (
+    <SettingsGroupRow
+      icon={<Vibrate className="size-4 text-primary" />}
+      title="Tactile Haptic Feedback"
+      subtitle="Subtle vibration feedback when tapping primary actions, likes, saves, or publishing."
+      trailing={
+        <Switch
+          aria-label="Toggle tactile haptic feedback"
+          checked={enabled}
+          onCheckedChange={(checked) => {
+            setHapticsEnabled(checked);
+            if (checked) {
+              fireHaptic("success");
+              toast.success("Haptic feedback enabled");
+            } else {
+              toast.info("Haptic feedback turned off");
+            }
+          }}
+        />
+      }
+    />
+  );
+}
 
 function MobilePushNotificationsCard({ userId }: { userId?: string | undefined }) {
   const navigate = useNavigate();
@@ -915,9 +943,10 @@ function Settings() {
 
       {/* Grouped Platform & Intelligence Controls (Reference 1 grouped rows) */}
       <SettingsGroupSection
-        title="Platform & Intelligence"
-        subtitle="Opt-in GRIOT AI permissions (private DMs permanently excluded) and developer integrations."
+        title="Platform & Device Experience"
+        subtitle="Tactile haptic feedback, GRIOT AI permissions (private DMs permanently excluded), and developer integrations."
       >
+        <HapticsPreferenceRow />
         <Link
           to="/griot"
           className="flex min-h-[60px] items-center gap-3.5 px-4 py-3.5 transition-colors hover:bg-secondary/45"

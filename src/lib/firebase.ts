@@ -108,15 +108,15 @@ export function handleFirestoreError(
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: currentUser?.uid,
-      email: currentUser?.email,
-      emailVerified: currentUser?.emailVerified,
-      isAnonymous: currentUser?.isAnonymous,
-      tenantId: currentUser?.tenantId,
+      userId: currentUser?.uid ?? null,
+      email: currentUser?.email ?? null,
+      emailVerified: currentUser?.emailVerified ?? null,
+      isAnonymous: currentUser?.isAnonymous ?? null,
+      tenantId: currentUser?.tenantId ?? null,
       providerInfo:
         currentUser?.providerData?.map((provider) => ({
-          providerId: provider.providerId,
-          email: provider.email,
+          providerId: provider.providerId ?? null,
+          email: provider.email ?? null,
         })) || [],
     },
     operationType,
@@ -183,10 +183,10 @@ export async function loadOrCreateFirebaseUserProfile(fbUser: FirebaseUser): Pro
       createdAt?: unknown;
     };
     const merged = buildFirebaseProfileFields(fbUser, {
-      username: typeof data.username === "string" ? data.username : undefined,
-      display_name: typeof data.display_name === "string" ? data.display_name : undefined,
+      ...(typeof data.username === "string" ? { username: data.username } : {}),
+      ...(typeof data.display_name === "string" ? { display_name: data.display_name } : {}),
       bio: typeof data.bio === "string" ? data.bio : "",
-      avatar_url: typeof data.avatar_url === "string" ? data.avatar_url : undefined,
+      ...(typeof data.avatar_url === "string" ? { avatar_url: data.avatar_url } : {}),
       country: typeof data.country === "string" ? data.country : "",
       interests: Array.isArray(data.interests) ? data.interests : [],
       participation_pathways: Array.isArray(data.participation_pathways)
@@ -256,31 +256,35 @@ export async function updateFirebaseUserProfile(
     handleFirestoreError(error, OperationType.GET, publicPath);
   }
 
+  const resolvedUsername =
+    updates.username !== undefined
+      ? updates.username
+      : typeof existingData?.username === "string"
+        ? existingData.username
+        : undefined;
+  const resolvedDisplayName =
+    updates.display_name !== undefined
+      ? updates.display_name
+      : typeof existingData?.display_name === "string"
+        ? existingData.display_name
+        : undefined;
+  const resolvedAvatarUrl =
+    updates.avatar_url !== undefined
+      ? updates.avatar_url
+      : typeof existingData?.avatar_url === "string"
+        ? existingData.avatar_url
+        : undefined;
+
   const sanitized = buildFirebaseProfileFields(currentUser, {
-    username:
-      updates.username !== undefined
-        ? updates.username
-        : typeof existingData?.username === "string"
-          ? existingData.username
-          : undefined,
-    display_name:
-      updates.display_name !== undefined
-        ? updates.display_name
-        : typeof existingData?.display_name === "string"
-          ? existingData.display_name
-          : undefined,
+    ...(resolvedUsername !== undefined ? { username: resolvedUsername } : {}),
+    ...(resolvedDisplayName !== undefined ? { display_name: resolvedDisplayName } : {}),
     bio:
       updates.bio !== undefined
         ? updates.bio
         : typeof existingData?.bio === "string"
           ? existingData.bio
           : "",
-    avatar_url:
-      updates.avatar_url !== undefined
-        ? updates.avatar_url
-        : typeof existingData?.avatar_url === "string"
-          ? existingData.avatar_url
-          : undefined,
+    ...(resolvedAvatarUrl !== undefined ? { avatar_url: resolvedAvatarUrl } : {}),
     country:
       updates.country !== undefined
         ? updates.country

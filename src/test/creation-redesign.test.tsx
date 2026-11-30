@@ -67,21 +67,17 @@ describe("Creation helpers & carousel studio pure logic", () => {
   });
 
   it("resolves slide limits directly from the centralized entitlement engine", () => {
-    const now = new Date("2026-06-01T00:00:00Z");
     const standardEval = evaluateFeatureEntitlement({
       featureKey: "pings.carousel",
       membership: null,
-      now,
     });
     const plusEval = evaluateFeatureEntitlement({
       featureKey: "pings.carousel",
       membership: { tier: "builder_plus", status: "active" },
-      now,
     });
     const proEval = evaluateFeatureEntitlement({
       featureKey: "pings.carousel",
       membership: { tier: "builder_pro", status: "active" },
-      now,
     });
 
     expect(

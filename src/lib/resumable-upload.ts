@@ -24,7 +24,29 @@ export interface TusUploadOptions {
   chunkSizeBytes?: number;
   maxChunkRetries?: number;
   onProgress?: (percent: number) => void;
+  signal?: AbortSignal;
   fetchImpl?: typeof fetch;
+}
+
+export class UploadCancelledError extends Error {
+  constructor(message = "Upload cancelled.") {
+    super(message);
+    this.name = "UploadCancelledError";
+  }
+}
+
+export function isUploadCancelledError(err: unknown): boolean {
+  if (!err) return false;
+  if (err instanceof UploadCancelledError) return true;
+  if (err instanceof DOMException && err.name === "AbortError") return true;
+  if (
+    typeof err === "object" &&
+    "name" in err &&
+    (err as { name?: unknown }).name === "AbortError"
+  ) {
+    return true;
+  }
+  return false;
 }
 
 function toBase64Utf8(value: string): string {
@@ -69,21 +91,34 @@ export async function uploadViaTusResumable(options: TusUploadOptions): Promise<
     "Tus-Resumable": "1.0.0",
   };
 
+  if (options.signal?.aborted) {
+    throw new UploadCancelledError();
+  }
+
   // Step 1: Create resumable upload session
-  const createRes = await fetchFn(endpoint, {
-    method: "POST",
-    headers: {
-      ...baseHeaders,
-      "Upload-Length": String(totalBytes),
-      "Upload-Metadata": encodeTusMetadata({
-        bucketName: options.bucket,
-        objectName: options.objectPath,
-        contentType: options.contentType || "application/octet-stream",
-        cacheControl: options.cacheControl ?? "3600",
-      }),
-      "x-upsert": options.upsert ? "true" : "false",
-    },
-  });
+  let createRes: Response;
+  try {
+    createRes = await fetchFn(endpoint, {
+      method: "POST",
+      headers: {
+        ...baseHeaders,
+        "Upload-Length": String(totalBytes),
+        "Upload-Metadata": encodeTusMetadata({
+          bucketName: options.bucket,
+          objectName: options.objectPath,
+          contentType: options.contentType || "application/octet-stream",
+          cacheControl: options.cacheControl ?? "3600",
+        }),
+        "x-upsert": options.upsert ? "true" : "false",
+      },
+      ...(options.signal ? { signal: options.signal } : {}),
+    });
+  } catch (err) {
+    if (options.signal?.aborted || isUploadCancelledError(err)) {
+      throw new UploadCancelledError();
+    }
+    throw err;
+  }
 
   if (!createRes.ok) {
     const errText = await createRes.text().catch(() => "");
@@ -103,10 +138,19 @@ export async function uploadViaTusResumable(options: TusUploadOptions): Promise<
   options.onProgress?.(0);
 
   while (offset < totalBytes) {
+    if (options.signal?.aborted) {
+      await fetchFn(uploadUrl, { method: "DELETE", headers: baseHeaders }).catch(() => {});
+      throw new UploadCancelledError();
+    }
+
     let succeeded = false;
     let lastErr: unknown;
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      if (options.signal?.aborted) {
+        await fetchFn(uploadUrl, { method: "DELETE", headers: baseHeaders }).catch(() => {});
+        throw new UploadCancelledError();
+      }
       const end = Math.min(totalBytes, offset + chunkSize);
       const chunk = options.file.slice(offset, end);
       try {
@@ -118,6 +162,7 @@ export async function uploadViaTusResumable(options: TusUploadOptions): Promise<
             "Content-Type": "application/offset+octet-stream",
           },
           body: chunk,
+          ...(options.signal ? { signal: options.signal } : {}),
         });
 
         if (patchRes.ok) {
@@ -146,6 +191,10 @@ export async function uploadViaTusResumable(options: TusUploadOptions): Promise<
 
         lastErr = new Error(`Chunk upload interrupted (HTTP ${patchRes.status})`);
       } catch (err) {
+        if (options.signal?.aborted || isUploadCancelledError(err)) {
+          await fetchFn(uploadUrl, { method: "DELETE", headers: baseHeaders }).catch(() => {});
+          throw new UploadCancelledError();
+        }
         lastErr = err;
         if (err instanceof Error && /rejected \(HTTP 4\d\d\)/i.test(err.message)) {
           throw err;
@@ -205,6 +254,7 @@ export interface MultipartPresignedUploadOptions {
   chunkSizeBytes?: number;
   maxPartRetries?: number;
   onProgress?: (percent: number) => void;
+  signal?: AbortSignal;
   fetchImpl?: typeof fetch;
 }
 
@@ -223,6 +273,9 @@ export async function uploadPartsDirectly(
   let uploadedBytes = 0;
 
   for (const part of options.partUrls) {
+    if (options.signal?.aborted) {
+      throw new UploadCancelledError();
+    }
     const start = (part.partNumber - 1) * chunkSize;
     const end = Math.min(totalBytes, start + chunkSize);
     if (start >= totalBytes) break;
@@ -232,10 +285,14 @@ export async function uploadPartsDirectly(
     let lastErr: unknown;
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      if (options.signal?.aborted) {
+        throw new UploadCancelledError();
+      }
       try {
         const res = await fetchFn(part.url, {
           method: "PUT",
           body: slice,
+          ...(options.signal ? { signal: options.signal } : {}),
         });
         if (res.ok) {
           const rawEtag = res.headers.get("ETag") || res.headers.get("etag");
@@ -249,6 +306,9 @@ export async function uploadPartsDirectly(
         }
         lastErr = new Error(`Multipart part ${part.partNumber} failed (HTTP ${res.status})`);
       } catch (err) {
+        if (options.signal?.aborted || isUploadCancelledError(err)) {
+          throw new UploadCancelledError();
+        }
         lastErr = err;
         if (err instanceof Error && /missing ETag header/i.test(err.message)) {
           throw err;

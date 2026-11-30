@@ -275,7 +275,7 @@ function OnboardingPage() {
             ? {}
             : {
                 display_name: cleanName,
-                username: cleanUsername || undefined,
+                ...(cleanUsername ? { username: cleanUsername } : {}),
                 bio: bio.trim(),
                 avatar_url: avatarUrl.trim(),
                 country: country.trim(),

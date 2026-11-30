@@ -26,6 +26,8 @@ import { captureLandingAttribution, recordFirstMeaningfulSessionOnce } from "@/l
 import { clearSessionRestoredFlag, trackSessionRestoredOnce } from "@/lib/telemetry";
 import { clearPwaCachesOnLogout, isRunningStandalonePwa } from "@/lib/pwa";
 import { clearPushNotificationsOnSignOut } from "@/lib/push-notifications";
+import { clearOfflineQueue } from "@/lib/offline-queue";
+import { clearOfflineUserDataOnLogout } from "@/lib/offline-store";
 import { releaseAllRealtimeSubscriptions } from "@/lib/realtime";
 import { clearPrivateDmSignedUrlCache } from "@/lib/storage";
 
@@ -86,7 +88,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (event === "SIGNED_OUT") {
         clearSessionRestoredFlag();
         clearPrivateDmSignedUrlCache();
+        clearOfflineQueue();
         releaseAllRealtimeSubscriptions();
+        void clearOfflineUserDataOnLogout();
         void clearPwaCachesOnLogout();
         void clearPushNotificationsOnSignOut();
         qc.removeQueries({ queryKey: ["my-profile"] });
@@ -170,6 +174,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       } else if (prevUid && !nextUid) {
         clearSessionRestoredFlag();
+        clearOfflineQueue();
+        void clearOfflineUserDataOnLogout();
         void clearPushNotificationsOnSignOut();
         qc.removeQueries({ queryKey: ["my-profile"] });
         routerRef.current.invalidate();

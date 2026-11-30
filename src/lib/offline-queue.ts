@@ -13,9 +13,15 @@
 
 import { useSyncExternalStore } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { offlineDelete, offlineGet, offlinePut } from "@/lib/offline-store";
 
 export type OfflineActionKind =
-  "ping_draft_publish" | "dm_message" | "business_enquiry_reply" | "hub_event_rsvp";
+  | "ping_draft_publish"
+  | "dm_message"
+  | "business_enquiry_reply"
+  | "hub_event_rsvp"
+  | "clip_like"
+  | "clip_save";
 
 export interface OfflineQueuedAction {
   id: string;
@@ -51,6 +57,8 @@ function loadFromStorage(): OfflineQueuedAction[] {
   }
 }
 
+const IDB_QUEUE_KEY = "action_queue_v1";
+
 function saveToStorage(next: OfflineQueuedAction[]) {
   cachedQueue = next;
   if (typeof window !== "undefined") {
@@ -59,8 +67,38 @@ function saveToStorage(next: OfflineQueuedAction[]) {
     } catch {
       // Ignore quota issues in restricted webviews
     }
+    if (next.length === 0) {
+      void offlineDelete("mutation_queue", IDB_QUEUE_KEY);
+    } else {
+      void offlinePut("mutation_queue", IDB_QUEUE_KEY, next, { scope: "queue" });
+    }
   }
   listeners.forEach((fn) => fn());
+}
+
+/**
+ * Hydrates queued offline actions from IndexedDB if localStorage was cleared or
+ * when resuming on mobile/PWA webviews where IndexedDB is the durable store.
+ */
+export async function hydrateOfflineQueueFromIndexedDb(): Promise<OfflineQueuedAction[]> {
+  try {
+    const env = await offlineGet<OfflineQueuedAction[]>("mutation_queue", IDB_QUEUE_KEY);
+    const idbItems = Array.isArray(env?.value) ? env.value : [];
+    if (idbItems.length > 0 && cachedQueue.length === 0) {
+      cachedQueue = idbItems.slice(-MAX_QUEUE_SIZE);
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cachedQueue));
+        } catch {
+          // Ignore quota errors
+        }
+      }
+      listeners.forEach((fn) => fn());
+    }
+  } catch {
+    // Keep existing localStorage snapshot
+  }
+  return cachedQueue;
 }
 
 const EMPTY_OFFLINE_QUEUE: OfflineQueuedAction[] = [];
@@ -179,6 +217,46 @@ async function defaultExecuteAction(action: OfflineQueuedAction): Promise<void> 
       { onConflict: "event_id,user_id" },
     );
     if (error) throw error;
+    return;
+  }
+
+  if (action.kind === "clip_like") {
+    const p = action.payload;
+    const clipId = String(p["clipId"] ?? "");
+    const shouldLike = Boolean(p["liked"]);
+    if (shouldLike) {
+      const { error } = await (supabase as any)
+        .from("clip_likes")
+        .insert({ clip_id: clipId, user_id: action.userId });
+      if (error && error.code !== "23505") throw error;
+    } else {
+      const { error } = await (supabase as any)
+        .from("clip_likes")
+        .delete()
+        .eq("clip_id", clipId)
+        .eq("user_id", action.userId);
+      if (error) throw error;
+    }
+    return;
+  }
+
+  if (action.kind === "clip_save") {
+    const p = action.payload;
+    const clipId = String(p["clipId"] ?? "");
+    const shouldSave = Boolean(p["saved"]);
+    if (shouldSave) {
+      const { error } = await (supabase as any)
+        .from("clip_saves")
+        .insert({ clip_id: clipId, user_id: action.userId });
+      if (error && error.code !== "23505") throw error;
+    } else {
+      const { error } = await (supabase as any)
+        .from("clip_saves")
+        .delete()
+        .eq("clip_id", clipId)
+        .eq("user_id", action.userId);
+      if (error) throw error;
+    }
   }
 }
 
