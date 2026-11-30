@@ -1,0 +1,523 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { assertAdminPermission } from "@/lib/admin-policy";
+import {
+  hasAdminPermission,
+  resolveEffectiveAdminPermissions,
+  type AdminPermission,
+  type EffectiveAdminAccess,
+} from "@/lib/admin-rbac";
+import {
+  FEATURE_ENTITLEMENTS,
+  FEATURE_KEYS,
+  MEMBERSHIP_STATUSES,
+  MEMBERSHIP_TIERS,
+  evaluateFeatureEntitlement,
+  resolveEffectiveMembership,
+  tierToLegacyPlanSlug,
+  type AdminFeatureGrant,
+  type EntitlementEvaluation,
+  type FeatureKey,
+  type MembershipRecord,
+  type MembershipStatus,
+  type MembershipTier,
+} from "@/lib/entitlements";
+
+export interface UserEntitlementSnapshot {
+  userId: string;
+  recordedTier: MembershipTier;
+  effectiveTier: MembershipTier;
+  status: MembershipStatus;
+  startedAt: string | null;
+  expiresAt: string | null;
+  cancelledAt: string | null;
+  suspendedReason: string | null;
+  isVerified: boolean;
+  grants: AdminFeatureGrant[];
+  usage: Record<string, number>;
+  source: "db_rpc" | "db_tables" | "default_standard";
+}
+
+export type SerializableJsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | SerializableJsonValue[]
+  | { [key: string]: SerializableJsonValue };
+
+export interface EntitlementAuditEntry {
+  id: string;
+  target_user_id: string;
+  actor_id: string | null;
+  action: string;
+  feature_key: string | null;
+  previous_state: Record<string, SerializableJsonValue>;
+  new_state: Record<string, SerializableJsonValue>;
+  reason: string;
+  created_at: string;
+}
+
+export interface EntitlementDenialEntry {
+  id: string;
+  user_id: string;
+  feature_key: string;
+  required_tier: string;
+  effective_tier: string;
+  membership_status: string;
+  denial_reason: string;
+  surface: string;
+  created_at: string;
+}
+
+const featureCheckSchema = z.object({
+  featureKey: z.enum(FEATURE_KEYS),
+  surface: z.string().trim().min(1).max(80).default("app"),
+});
+
+const adminInspectUserSchema = z.object({
+  query: z.string().trim().min(1).max(120),
+});
+
+const adminSetMembershipSchema = z.object({
+  targetUserId: z.string().uuid(),
+  tier: z.enum(MEMBERSHIP_TIERS),
+  status: z.enum(MEMBERSHIP_STATUSES),
+  expiresAt: z.string().datetime().nullable().optional(),
+  reason: z.string().trim().min(3).max(500),
+});
+
+const adminFeatureGrantSchema = z.object({
+  targetUserId: z.string().uuid(),
+  featureKey: z.enum(FEATURE_KEYS),
+  effect: z.enum(["grant", "revoke"]),
+  expiresAt: z.string().datetime().nullable().optional(),
+  reason: z.string().trim().min(3).max(500),
+});
+
+const adminRevokeGrantSchema = z.object({
+  grantId: z.string().uuid(),
+  reason: z.string().trim().min(3).max(500),
+});
+
+async function resolveCallerAdminAccess(supabase: any): Promise<EffectiveAdminAccess> {
+  try {
+    const profileRes = await supabase.rpc("get_my_admin_profile");
+    if (
+      !profileRes?.error &&
+      profileRes?.data &&
+      typeof profileRes.data === "object" &&
+      "isAdmin" in profileRes.data
+    ) {
+      const d = profileRes.data as {
+        isAdmin?: boolean;
+        isPlatformOwner?: boolean;
+        roles?: string[];
+        permissions?: string[];
+      };
+      const resolved = resolveEffectiveAdminPermissions(Array.isArray(d.roles) ? d.roles : []);
+      const serverPerms = Array.isArray(d.permissions)
+        ? (d.permissions as AdminPermission[])
+        : resolved.permissions;
+      return {
+        isAdmin: d.isAdmin === true && (d.isPlatformOwner === true || serverPerms.length > 0),
+        isPlatformOwner: d.isPlatformOwner === true,
+        roles: resolved.roles,
+        permissions: serverPerms,
+      };
+    }
+  } catch {
+    // Fallback to legacy is_ping_admin RPC before migration 0035
+  }
+
+  const { data, error } = await supabase.rpc("is_ping_admin");
+  if (error) throw new Error("Couldn't verify administrator access.");
+  if (data === true) {
+    return resolveEffectiveAdminPermissions(["admin"]);
+  }
+  return {
+    isAdmin: false,
+    isPlatformOwner: false,
+    roles: [],
+    permissions: [],
+  };
+}
+
+async function loadAuthoritativeSnapshot(
+  supabaseClient: any,
+  userId: string,
+): Promise<UserEntitlementSnapshot> {
+  // 1. Prefer authoritative migration 0044 RPC when deployed
+  try {
+    const rpcRes = await supabaseClient.rpc("get_effective_user_entitlements", {
+      p_user_id: userId,
+    });
+    if (!rpcRes?.error && rpcRes?.data && typeof rpcRes.data === "object") {
+      const d = rpcRes.data as Record<string, unknown>;
+      const verRes = await supabaseClient
+        .rpc("get_public_verification_badges", { _user_id: userId })
+        .catch(() => ({ data: null }));
+      const verData = verRes?.data as { identity_verified?: boolean } | null;
+
+      return {
+        userId,
+        recordedTier: (d["recordedTier"] as MembershipTier) ?? "standard",
+        effectiveTier: (d["effectiveTier"] as MembershipTier) ?? "standard",
+        status: (d["status"] as MembershipStatus) ?? "standard",
+        startedAt: typeof d["startedAt"] === "string" ? d["startedAt"] : null,
+        expiresAt: typeof d["expiresAt"] === "string" ? d["expiresAt"] : null,
+        cancelledAt: typeof d["cancelledAt"] === "string" ? d["cancelledAt"] : null,
+        suspendedReason: typeof d["suspendedReason"] === "string" ? d["suspendedReason"] : null,
+        isVerified: Boolean(verData?.identity_verified),
+        grants: Array.isArray(d["grants"]) ? (d["grants"] as AdminFeatureGrant[]) : [],
+        usage:
+          d["usage"] && typeof d["usage"] === "object"
+            ? (d["usage"] as Record<string, number>)
+            : {},
+        source: "db_rpc",
+      };
+    }
+  } catch {
+    // Fall back gracefully to direct authenticated table read when 0044 is not yet deployed
+  }
+
+  // 2. Fallback to existing migration 0033 subscription_entitlements + account_subscriptions
+  try {
+    const [subRes, grantsRes, usageRes] = await Promise.all([
+      supabaseClient
+        .from("subscription_entitlements")
+        .select("*")
+        .eq("user_id", userId)
+        .maybeSingle(),
+      supabaseClient
+        .from("feature_entitlement_grants")
+        .select("id, feature_key, effect, expires_at, revoked_at, reason")
+        .eq("user_id", userId)
+        .is("revoked_at", null),
+      supabaseClient
+        .from("entitlement_usage_counters")
+        .select("quota_key, used_count")
+        .eq("user_id", userId),
+    ]);
+
+    const sub = subRes?.data as
+      | {
+          plan_slug?: string;
+          status?: string;
+          started_at?: string | null;
+          expires_at?: string | null;
+          cancelled_at?: string | null;
+          suspended_reason?: string | null;
+        }
+      | null
+      | undefined;
+
+    const record: MembershipRecord | null = sub
+      ? {
+          userId,
+          tier: sub.plan_slug,
+          status: sub.status,
+          startedAt: sub.started_at ?? null,
+          expiresAt: sub.expires_at ?? null,
+          cancelledAt: sub.cancelled_at ?? null,
+          suspendedReason: sub.suspended_reason ?? null,
+        }
+      : null;
+
+    const resolved = resolveEffectiveMembership(record);
+    const grants: AdminFeatureGrant[] = Array.isArray(grantsRes?.data)
+      ? grantsRes.data.map((g: any) => ({
+          id: g.id,
+          featureKey: g.feature_key as FeatureKey,
+          effect: g.effect as "grant" | "revoke",
+          expiresAt: g.expires_at ?? null,
+          revokedAt: g.revoked_at ?? null,
+          reason: g.reason ?? "",
+        }))
+      : [];
+
+    const usage: Record<string, number> = {};
+    if (Array.isArray(usageRes?.data)) {
+      for (const row of usageRes.data) {
+        if (typeof row?.quota_key === "string" && typeof row?.used_count === "number") {
+          usage[row.quota_key] = row.used_count;
+        }
+      }
+    }
+
+    return {
+      userId,
+      recordedTier: resolved.recordedTier,
+      effectiveTier: resolved.effectiveTier,
+      status: resolved.status,
+      startedAt: sub?.started_at ?? null,
+      expiresAt: resolved.expiresAt,
+      cancelledAt: sub?.cancelled_at ?? null,
+      suspendedReason: sub?.suspended_reason ?? null,
+      isVerified: false,
+      grants,
+      usage,
+      source: sub ? "db_tables" : "default_standard",
+    };
+  } catch {
+    return {
+      userId,
+      recordedTier: "standard",
+      effectiveTier: "standard",
+      status: "standard",
+      startedAt: null,
+      expiresAt: null,
+      cancelledAt: null,
+      suspendedReason: null,
+      isVerified: false,
+      grants: [],
+      usage: {},
+      source: "default_standard",
+    };
+  }
+}
+
+/**
+ * Returns the authenticated caller's server-verified membership and entitlement snapshot.
+ * Never accepts or trusts any client-supplied tier or storage override.
+ */
+export const getMyEntitlementSnapshot = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<UserEntitlementSnapshot> => {
+    return loadAuthoritativeSnapshot(context.supabase, context.userId);
+  });
+
+/**
+ * Authoritatively checks whether the authenticated caller may access a specific feature key.
+ * Records denied server attempts in `entitlement_denial_logs` when migration 0044 is active.
+ */
+export const verifyFeatureAccess = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => featureCheckSchema.parse(input))
+  .handler(async ({ context, data }): Promise<EntitlementEvaluation> => {
+    const featureDef = FEATURE_ENTITLEMENTS[data.featureKey];
+    const snapshot = await loadAuthoritativeSnapshot(context.supabase, context.userId);
+
+    const evaluation = evaluateFeatureEntitlement({
+      featureKey: data.featureKey,
+      membership: {
+        userId: context.userId,
+        tier: snapshot.recordedTier,
+        status: snapshot.status,
+        expiresAt: snapshot.expiresAt,
+      },
+      grants: snapshot.grants,
+      isVerified: snapshot.isVerified,
+      usageByQuotaKey: snapshot.usage,
+    });
+
+    if (!evaluation.allowed) {
+      // Best-effort log of failed authorization attempt via migration 0044 RPC
+      await (context.supabase as any)
+        .rpc("check_feature_entitlement", {
+          p_user_id: context.userId,
+          p_feature_key: data.featureKey,
+          p_min_tier: featureDef.minTier,
+          p_log_denial: true,
+          p_surface: data.surface,
+        })
+        .catch(() => {});
+    }
+
+    return evaluation;
+  });
+
+export const adminInspectUserEntitlements = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => adminInspectUserSchema.parse(input))
+  .handler(async ({ context, data }) => {
+    const access = await resolveCallerAdminAccess(context.supabase);
+    assertAdminPermission(hasAdminPermission(access, "economy.view"), "economy.view");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const trimmed = data.query.replace(/^@/, "");
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed);
+
+    let profileQuery = supabaseAdmin
+      .from("profiles")
+      .select("id, username, display_name, avatar_url, created_at")
+      .limit(1);
+
+    profileQuery = isUuid
+      ? profileQuery.eq("id", trimmed)
+      : profileQuery.ilike("username", trimmed);
+
+    const { data: profiles, error: profErr } = await profileQuery;
+    if (profErr) throw new Error("Could not look up user profile.");
+    const target = profiles?.[0];
+    if (!target) {
+      return { found: false as const };
+    }
+
+    const adminClient = supabaseAdmin as any;
+    const [snapshot, receiptsRes, auditRes, denialsRes] = await Promise.all([
+      loadAuthoritativeSnapshot(supabaseAdmin, target.id),
+      adminClient
+        .from("subscription_receipts")
+        .select("*")
+        .eq("user_id", target.id)
+        .order("created_at", { ascending: false })
+        .limit(15),
+      adminClient
+        .from("entitlement_audit_logs")
+        .select("*")
+        .eq("target_user_id", target.id)
+        .order("created_at", { ascending: false })
+        .limit(20),
+      adminClient
+        .from("entitlement_denial_logs")
+        .select("*")
+        .eq("user_id", target.id)
+        .order("created_at", { ascending: false })
+        .limit(15),
+    ]);
+
+    return {
+      found: true as const,
+      profile: {
+        id: target.id,
+        username: target.username,
+        display_name: target.display_name,
+        avatar_url: target.avatar_url,
+        created_at: target.created_at,
+      },
+      snapshot,
+      receipts: (Array.isArray(receiptsRes.data) ? receiptsRes.data : []) as Array<{
+        id: string;
+        plan_slug: string;
+        action: string;
+        receipt_number: string;
+        dot_charged: number;
+        created_at: string;
+      }>,
+      auditLogs: (Array.isArray(auditRes.data) ? auditRes.data : []) as EntitlementAuditEntry[],
+      denialLogs: (Array.isArray(denialsRes.data)
+        ? denialsRes.data
+        : []) as EntitlementDenialEntry[],
+    };
+  });
+
+export const adminUpdateUserMembership = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => adminSetMembershipSchema.parse(input))
+  .handler(async ({ context, data }) => {
+    const access = await resolveCallerAdminAccess(context.supabase);
+    assertAdminPermission(
+      hasAdminPermission(access, "economy.manage_plans"),
+      "economy.manage_plans",
+    );
+
+    if (data.targetUserId === context.userId) {
+      throw new Error("Administrators cannot self-grant membership changes.");
+    }
+
+    const planSlug = tierToLegacyPlanSlug(data.tier);
+    const { data: updated, error } = await (context.supabase as any).rpc(
+      "admin_set_user_membership",
+      {
+        p_target_user_id: data.targetUserId,
+        p_plan_slug: planSlug,
+        p_status: data.status,
+        p_expires_at: data.expiresAt ?? null,
+        p_reason: data.reason,
+      },
+    );
+
+    if (error) {
+      throw new Error(error.message || "Could not update user membership.");
+    }
+    return updated as SerializableJsonValue;
+  });
+
+export const adminManageFeatureGrant = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => adminFeatureGrantSchema.parse(input))
+  .handler(async ({ context, data }) => {
+    const access = await resolveCallerAdminAccess(context.supabase);
+    assertAdminPermission(
+      hasAdminPermission(access, "economy.manage_plans"),
+      "economy.manage_plans",
+    );
+
+    if (data.targetUserId === context.userId) {
+      throw new Error("Administrators cannot grant themselves feature entitlements.");
+    }
+
+    const feature = FEATURE_ENTITLEMENTS[data.featureKey];
+    if (data.effect === "grant" && !feature.adminGrantEligible) {
+      throw new Error(`Feature "${feature.name}" is not eligible for administrative grants.`);
+    }
+
+    const { data: grant, error } = await (context.supabase as any).rpc(
+      "admin_manage_feature_grant",
+      {
+        p_target_user_id: data.targetUserId,
+        p_feature_key: data.featureKey,
+        p_effect: data.effect,
+        p_expires_at: data.expiresAt ?? null,
+        p_reason: data.reason,
+      },
+    );
+
+    if (error) {
+      throw new Error(error.message || "Could not save feature grant.");
+    }
+    return grant;
+  });
+
+export const adminRevokeFeatureGrant = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => adminRevokeGrantSchema.parse(input))
+  .handler(async ({ context, data }) => {
+    const access = await resolveCallerAdminAccess(context.supabase);
+    assertAdminPermission(
+      hasAdminPermission(access, "economy.manage_plans"),
+      "economy.manage_plans",
+    );
+
+    const { data: updated, error } = await (context.supabase as any).rpc(
+      "admin_revoke_feature_grant",
+      {
+        p_grant_id: data.grantId,
+        p_reason: data.reason,
+      },
+    );
+
+    if (error) {
+      throw new Error(error.message || "Could not revoke feature grant.");
+    }
+    return updated;
+  });
+
+export const adminGetEntitlementGovernance = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const access = await resolveCallerAdminAccess(context.supabase);
+    assertAdminPermission(hasAdminPermission(access, "economy.view"), "economy.view");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const adminClient = supabaseAdmin as any;
+    const [auditRes, denialRes] = await Promise.all([
+      adminClient
+        .from("entitlement_audit_logs")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(30),
+      adminClient
+        .from("entitlement_denial_logs")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(30),
+    ]);
+
+    return {
+      auditLogs: (Array.isArray(auditRes.data) ? auditRes.data : []) as EntitlementAuditEntry[],
+      denialLogs: (Array.isArray(denialRes.data) ? denialRes.data : []) as EntitlementDenialEntry[],
+    };
+  });

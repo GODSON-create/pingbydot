@@ -44,6 +44,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { SheetGrabHandle } from "@/components/creation/CreationPrimitives";
 
 export interface BoostTargetItem {
   contentType: BoostContentType;
@@ -176,15 +177,16 @@ export function BoostContentDialog({
 
   return (
     <Dialog open={open} onOpenChange={resetAndClose}>
-      <DialogContent className="sm:max-w-lg rounded-3xl p-6 max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="font-display text-xl flex items-center gap-2">
-            <Megaphone className="size-5 text-primary" /> Boost{" "}
+      <DialogContent className="sm:max-w-lg rounded-[2rem] p-5 sm:p-6 max-h-[90dvh] overflow-y-auto">
+        <SheetGrabHandle />
+        <DialogHeader className="text-left">
+          <DialogTitle className="font-display text-2xl font-extrabold flex items-center gap-2">
+            <Megaphone className="size-5 text-gold" /> Boost{" "}
             {target.contentType === "moment" ? "Moment" : "Ping"} with DOT
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
-            Transparent DOT-powered promotion. Promoted items are clearly labelled and tracked using
-            real observed events only.
+            Promotions are purchased separately with DOT credits (independent from Builder Plus /
+            Builder Pro memberships) and tracked using real observed events only.
           </DialogDescription>
         </DialogHeader>
 

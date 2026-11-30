@@ -7,6 +7,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { authDestination } from "@/lib/auth-return";
 import { sanitizeErrorMessage } from "@/lib/error-diagnostics";
+import { updateFirebaseUserProfile } from "@/lib/firebase";
+import { isFirebaseAuthUser } from "@/lib/google-oauth-helpers";
 import {
   ONBOARDING_INTEREST_IDS,
   clearOnboardingDraft,
@@ -267,81 +269,98 @@ function OnboardingPage() {
       const cleanName = displayName.trim() || profile?.display_name || "Member";
       const cleanUsername = (username.trim() || profile?.username || "").toLowerCase();
 
-      if (!skip && cleanUsername && cleanUsername !== profile?.username) {
-        const { data: conflict, error: conflictErr } = await supabase
-          .from("profiles")
-          .select("id")
-          .eq("username", cleanUsername)
-          .neq("id", user.id)
-          .maybeSingle();
-        if (conflictErr) throw conflictErr;
-        if (conflict) {
-          setStep(1);
-          setUsernameStatus("taken");
-          setErrs({ username: "That username is already taken. Choose another." });
-          return;
-        }
-      }
-
-      const { error } = await supabase.rpc("complete_my_onboarding", {
-        _display_name: skip ? null : cleanName,
-        _username: skip ? null : cleanUsername || null,
-        _bio: skip ? null : bio.trim(),
-        _avatar_url: skip ? null : avatarUrl.trim() || null,
-        _participation_pathways: skip ? null : selectedPathways,
-        _skip: skip,
-        _country: skip ? null : country.trim(),
-        _interests: skip ? null : selectedInterests,
-        _mark_complete: markComplete,
-      });
-
-      if (error) {
-        const msg = (error.message ?? "").toLowerCase();
-        const isMissingOrLegacyRpc =
-          error.code === "PGRST202" ||
-          error.code === "42883" ||
-          msg.includes("does not exist") ||
-          msg.includes("could not find the function");
-
-        if (!isMissingOrLegacyRpc) {
-          if (error.code === "23505") {
+      if (isFirebaseAuthUser(user)) {
+        await updateFirebaseUserProfile(user.id, {
+          ...(skip
+            ? {}
+            : {
+                display_name: cleanName,
+                username: cleanUsername || undefined,
+                bio: bio.trim(),
+                avatar_url: avatarUrl.trim(),
+                country: country.trim(),
+                interests: selectedInterests,
+                participation_pathways: selectedPathways,
+              }),
+          ...(markComplete || skip ? { onboarding_completed_at: new Date().toISOString() } : {}),
+        });
+      } else {
+        if (!skip && cleanUsername && cleanUsername !== profile?.username) {
+          const { data: conflict, error: conflictErr } = await supabase
+            .from("profiles")
+            .select("id")
+            .eq("username", cleanUsername)
+            .neq("id", user.id)
+            .maybeSingle();
+          if (conflictErr) throw conflictErr;
+          if (conflict) {
             setStep(1);
             setUsernameStatus("taken");
             setErrs({ username: "That username is already taken. Choose another." });
             return;
           }
-          throw error;
         }
 
-        // Backward-compatible fallback if migration 0024/0023 has not executed yet remotely
-        if (!skip) {
-          const basePayload = {
-            display_name: cleanName,
-            username: cleanUsername,
-            bio: bio.trim(),
-            avatar_url: avatarUrl.trim() || null,
-          };
-          const extendedPayload = {
-            ...basePayload,
-            ...(profile && "country" in profile ? { country: country.trim() } : {}),
-            ...(profile && "interests" in profile ? { interests: selectedInterests } : {}),
-            ...(markComplete && profile && "onboarding_completed_at" in profile
-              ? { onboarding_completed_at: new Date().toISOString() }
-              : {}),
-          };
-          const { error: writeErr } = profile
-            ? await supabase.from("profiles").update(extendedPayload).eq("id", user.id)
-            : await supabase
-                .from("profiles")
-                .upsert({ id: user.id, ...basePayload }, { onConflict: "id" });
-          if (writeErr) {
-            if (writeErr.code === "23505") {
+        const { error } = await supabase.rpc("complete_my_onboarding", {
+          _display_name: skip ? null : cleanName,
+          _username: skip ? null : cleanUsername || null,
+          _bio: skip ? null : bio.trim(),
+          _avatar_url: skip ? null : avatarUrl.trim() || null,
+          _participation_pathways: skip ? null : selectedPathways,
+          _skip: skip,
+          _country: skip ? null : country.trim(),
+          _interests: skip ? null : selectedInterests,
+          _mark_complete: markComplete,
+        });
+
+        if (error) {
+          const msg = (error.message ?? "").toLowerCase();
+          const isMissingOrLegacyRpc =
+            error.code === "PGRST202" ||
+            error.code === "42883" ||
+            msg.includes("does not exist") ||
+            msg.includes("could not find the function");
+
+          if (!isMissingOrLegacyRpc) {
+            if (error.code === "23505") {
               setStep(1);
               setUsernameStatus("taken");
               setErrs({ username: "That username is already taken. Choose another." });
               return;
             }
-            throw writeErr;
+            throw error;
+          }
+
+          // Backward-compatible fallback if migration 0024/0023 has not executed yet remotely
+          if (!skip) {
+            const basePayload = {
+              display_name: cleanName,
+              username: cleanUsername,
+              bio: bio.trim(),
+              avatar_url: avatarUrl.trim() || null,
+            };
+            const extendedPayload = {
+              ...basePayload,
+              ...(profile && "country" in profile ? { country: country.trim() } : {}),
+              ...(profile && "interests" in profile ? { interests: selectedInterests } : {}),
+              ...(markComplete && profile && "onboarding_completed_at" in profile
+                ? { onboarding_completed_at: new Date().toISOString() }
+                : {}),
+            };
+            const { error: writeErr } = profile
+              ? await supabase.from("profiles").update(extendedPayload).eq("id", user.id)
+              : await supabase
+                  .from("profiles")
+                  .upsert({ id: user.id, ...basePayload }, { onConflict: "id" });
+            if (writeErr) {
+              if (writeErr.code === "23505") {
+                setStep(1);
+                setUsernameStatus("taken");
+                setErrs({ username: "That username is already taken. Choose another." });
+                return;
+              }
+              throw writeErr;
+            }
           }
         }
       }

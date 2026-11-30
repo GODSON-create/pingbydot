@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -53,11 +53,17 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   Bell,
+  CalendarClock,
   Download,
   Globe,
+  HelpCircle,
+  Info,
+  Mail,
   ShieldAlert,
   FileText,
   Shield,
+  Smartphone,
+  Sparkles,
   Trash2,
   Coins,
   BarChart3,
@@ -66,7 +72,34 @@ import {
   ShieldBan,
   VolumeX,
 } from "lucide-react";
-import { enablePushNotifications, getNativePushState, isNative } from "@/lib/native";
+import { format } from "date-fns";
+import {
+  clearDeliveredPushNotifications,
+  enablePushNotifications,
+  getNativePushState,
+  isNative,
+  platform,
+  usePushNotificationState,
+} from "@/lib/native";
+import { ANDROID_PUSH_CHANNELS, maskPushToken } from "@/lib/push-notifications";
+import { Notifications } from "@/components/notifications/Notifications";
+import { buildInternalNavigateOptions } from "@/lib/site";
+import { useUserEntitlements } from "@/lib/use-entitlements";
+import {
+  MEMBERSHIP_STATUS_META,
+  MEMBERSHIP_TIER_META,
+  getFeatureQuotaLimit,
+} from "@/lib/entitlements";
+import { FeatureGate } from "@/components/entitlements/FeatureGate";
+import {
+  InlineFieldGroup,
+  InlineFieldRow,
+  SettingsGroupRow,
+  SettingsGroupSection,
+  VisualOptionCard,
+} from "@/components/creation/CreationPrimitives";
+import { getPreviewInitials } from "@/lib/creation-helpers";
+import { ArrowUpRight, AtSign, ChevronRight, Lock, MapPin, User } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   staticData: { sitemap: false },
@@ -84,7 +117,9 @@ export const Route = createFileRoute("/_authenticated/settings")({
   component: Settings,
 });
 
-function MobilePushNotificationsCard() {
+function MobilePushNotificationsCard({ userId }: { userId?: string | undefined }) {
+  const navigate = useNavigate();
+  const pushStore = usePushNotificationState();
   const [pushState, setPushState] = useState<"granted" | "denied" | "prompt" | "web">("web");
   const [enabling, setEnabling] = useState(false);
 
@@ -94,8 +129,13 @@ function MobilePushNotificationsCard() {
 
   if (!isNative && pushState === "web") return null;
 
+  const maskedToken = maskPushToken(pushStore.token);
+
   return (
-    <div className="surface-card mt-6 rounded-3xl p-6 space-y-3">
+    <div
+      data-testid="mobile-push-notifications-card"
+      className="surface-card mt-6 rounded-3xl p-6 space-y-4"
+    >
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="font-display text-sm font-bold flex items-center gap-2">
@@ -106,7 +146,7 @@ function MobilePushNotificationsCard() {
               ? "Push notifications are enabled on this device."
               : pushState === "denied"
                 ? "Notifications are disabled in system Settings. Enable them in your phone Settings to receive alerts."
-                : "Get notified about direct messages, replies, and mentions only after you opt in."}
+                : "Get notified about direct messages, replies, hubs, and signals only after you opt in."}
           </p>
         </div>
         {pushState !== "granted" && (
@@ -118,7 +158,10 @@ function MobilePushNotificationsCard() {
             onClick={async () => {
               setEnabling(true);
               try {
-                const res = await enablePushNotifications();
+                const res = await enablePushNotifications({
+                  userId: userId ?? null,
+                  navigate: (path) => navigate(buildInternalNavigateOptions(path) as any),
+                });
                 if (res.status === "granted") {
                   setPushState("granted");
                   toast.success("Push notifications enabled.");
@@ -138,6 +181,51 @@ function MobilePushNotificationsCard() {
           </Button>
         )}
       </div>
+
+      {pushState === "granted" && (
+        <div className="rounded-2xl border border-border/60 bg-secondary/35 p-3.5 space-y-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-muted-foreground">
+              Device token:{" "}
+              <span className="font-mono text-foreground">
+                {maskedToken ?? "Waiting for FCM registration"}
+              </span>
+            </span>
+            {pushStore.deliveredCount > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={async () => {
+                  await clearDeliveredPushNotifications();
+                  toast.success("Cleared delivered alerts.");
+                }}
+                className="h-7 rounded-lg px-2.5 text-xs"
+              >
+                Clear {pushStore.deliveredCount} delivered
+              </Button>
+            )}
+          </div>
+          {platform === "android" && (
+            <p className="text-[11px] text-muted-foreground">
+              Android channels ({ANDROID_PUSH_CHANNELS.length}):{" "}
+              {ANDROID_PUSH_CHANNELS.map((c) => c.name).join(" · ")}
+            </p>
+          )}
+        </div>
+      )}
+
+      {pushStore.lastError && (
+        <p className="text-xs text-amber-600 dark:text-amber-400 leading-relaxed">
+          {pushStore.lastError}
+        </p>
+      )}
+
+      {pushStore.alerts.length > 0 && (
+        <div className="border-t border-border/60 pt-4">
+          <Notifications compact />
+        </div>
+      )}
     </div>
   );
 }
@@ -247,6 +335,7 @@ function Settings() {
   const [isExportingData, setIsExportingData] = useState(false);
   const [closeCircleOpen, setCloseCircleOpen] = useState(false);
   const { data: dotSummary } = useQuery(dotSummaryQuery(user?.id));
+  const entitlements = useUserEntitlements();
   const { data: closeCircleMembers = [] } = useQuery(closeCircleQuery(user?.id));
   const { data: blockedUsers = [] } = useQuery(blockedUsersQuery(user?.id));
   const { data: mutedUsers = [] } = useQuery(mutedUsersQuery(user?.id));
@@ -438,9 +527,9 @@ function Settings() {
           className="surface-card rounded-2xl p-4 transition-transform hover:-translate-y-0.5 hover:border-primary"
         >
           <Crown className="size-4 text-gold" />
-          <p className="mt-2 text-xs text-muted-foreground">Current Tier</p>
-          <p className="font-display text-lg font-bold capitalize">
-            {dotSummary?.subscription.tier ?? "free"}
+          <p className="mt-2 text-xs text-muted-foreground">Membership</p>
+          <p className="font-display text-lg font-bold">
+            {MEMBERSHIP_TIER_META[entitlements.effectiveTier].label}
           </p>
         </Link>
         <button
@@ -456,86 +545,250 @@ function Settings() {
         </button>
       </div>
 
+      {/* Centralized Membership & Usage Summary */}
+      <section
+        data-testid="settings-membership-card"
+        aria-label="Membership and usage overview"
+        className="surface-card mt-6 rounded-3xl p-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              Membership &amp; Entitlements
+            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <h2 className="font-display text-xl font-extrabold flex items-center gap-2">
+                <Crown className="size-4 text-gold" />
+                {MEMBERSHIP_TIER_META[entitlements.effectiveTier].label}
+              </h2>
+              <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
+                {MEMBERSHIP_STATUS_META[entitlements.status].label}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {MEMBERSHIP_TIER_META[entitlements.effectiveTier].summary}
+            </p>
+          </div>
+          <Button asChild size="sm" variant="outline" className="rounded-full text-xs">
+            <Link to="/upgrades">
+              {entitlements.effectiveTier === "standard"
+                ? "Compare Plans & Upgrade"
+                : "Manage Membership"}
+            </Link>
+          </Button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          <div className="rounded-2xl bg-secondary/45 px-3 py-2.5">
+            <span className="text-[10px] text-muted-foreground block">Expiry</span>
+            <span className="font-semibold inline-flex items-center gap-1 mt-0.5">
+              <CalendarClock className="size-3 text-primary" />
+              {entitlements.expiresAt
+                ? format(new Date(entitlements.expiresAt), "MMM d, yyyy")
+                : "No expiry"}
+            </span>
+          </div>
+          <div className="rounded-2xl bg-secondary/45 px-3 py-2.5">
+            <span className="text-[10px] text-muted-foreground block">Profile Links</span>
+            <span className="font-semibold tabular-nums mt-0.5 block">
+              {getFeatureQuotaLimit("profile.advanced_customization", entitlements.effectiveTier) ??
+                "Unlimited"}
+            </span>
+          </div>
+          <div className="rounded-2xl bg-secondary/45 px-3 py-2.5">
+            <span className="text-[10px] text-muted-foreground block">Analytics Window</span>
+            <span className="font-semibold tabular-nums mt-0.5 block">
+              {getFeatureQuotaLimit("analytics.advanced", entitlements.effectiveTier) ?? 7} days
+            </span>
+          </div>
+          <div className="rounded-2xl bg-secondary/45 px-3 py-2.5">
+            <span className="text-[10px] text-muted-foreground block">Scheduling</span>
+            <span className="font-semibold mt-0.5 block">
+              {entitlements.evaluate("content.scheduling").allowed ? "Enabled" : "Builder Plus"}
+            </span>
+          </div>
+        </div>
+
+        {entitlements.grants.length > 0 && (
+          <p className="text-[11px] text-muted-foreground">
+            Active administrative overrides: {entitlements.grants.length}
+          </p>
+        )}
+      </section>
+
+      {/* Visual Profile Identity Studio (Reference 2 cover + squircle avatar + inline fields) */}
       <form
         onSubmit={save}
-        className="surface-card mt-6 grid gap-5 rounded-3xl p-6 sm:p-8"
+        data-testid="settings-profile-studio"
+        className="surface-card mt-6 overflow-hidden rounded-[1.75rem] border border-border/75"
         noValidate
       >
-        <div className="flex items-center gap-4">
-          <FounderAvatar name={f.display_name || f.username} src={f.avatar_url || null} size="lg" />
-          <div>
-            <p className="font-display text-lg font-bold">Public profile</p>
+        {/* Live Visual Profile Preview Banner */}
+        <div
+          data-testid="profile-live-preview"
+          className="relative bg-gradient-to-br from-neutral-950 via-emerald-950 to-neutral-900 px-5 pt-6 pb-5 text-white sm:px-7"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-4 min-w-0">
+              <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-white/20 bg-emerald-900/80 font-display text-lg font-extrabold text-emerald-200 shadow-lg">
+                {f.avatar_url ? (
+                  <img
+                    src={f.avatar_url}
+                    alt={f.display_name || f.username}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  getPreviewInitials(f.display_name || f.username || "P")
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="font-display text-xl font-extrabold tracking-tight truncate">
+                  {f.display_name.trim() || profile.display_name || "Your Name"}
+                </p>
+                <p className="text-xs text-emerald-200/85 truncate">
+                  @{f.username.trim() || profile.username}
+                  {f.location.trim() ? ` · ${f.location.trim()}` : ""}
+                  {f.country ? `, ${f.country}` : ""}
+                </p>
+              </div>
+            </div>
             <Link
               to="/@{$username}"
               params={{ username: profile.username }}
-              className="text-sm text-muted-foreground underline"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md hover:bg-white/25 transition-colors"
             >
-              View @{profile.username}
+              View Profile <ArrowUpRight className="size-3.5" />
             </Link>
           </div>
-        </div>
-        <div>
-          <Label htmlFor="dn">Display name</Label>
-          <Input
-            id="dn"
-            value={f.display_name}
-            onChange={(e) => setF({ ...f, display_name: e.target.value })}
-            className="mt-1.5 rounded-xl"
-          />
-          {errs.display_name && (
-            <p className="mt-1 text-xs text-destructive">{errs.display_name}</p>
-          )}
-        </div>
-        <div>
-          <Label htmlFor="un">Username</Label>
-          <Input
-            id="un"
-            value={f.username}
-            onChange={(e) => setF({ ...f, username: e.target.value.toLowerCase() })}
-            className="mt-1.5 rounded-xl"
-          />
-          <p className="mt-1 text-xs text-muted-foreground">
-            Changing it changes your profile link.
+
+          <p className="mt-3.5 text-xs leading-relaxed text-white/80 line-clamp-2">
+            {f.bio.trim() || "Add a short bio so builders know what you're working on."}
           </p>
-          {errs.username && <p className="mt-1 text-xs text-destructive">{errs.username}</p>}
-        </div>
-        <div>
-          <Label htmlFor="bio">Short bio</Label>
-          <Textarea
-            id="bio"
-            rows={3}
-            value={f.bio}
-            onChange={(e) => setF({ ...f, bio: e.target.value })}
-            placeholder="Share what you're into, what you're working on, or how people can connect…"
-            className="mt-1.5 rounded-xl"
-          />
-          <p className="mt-1 text-right text-xs text-muted-foreground">{280 - f.bio.length}</p>
-          {errs.bio && <p className="text-xs text-destructive">{errs.bio}</p>}
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <Label htmlFor="settings-location">
-              Location <span className="font-normal text-muted-foreground">(optional)</span>
-            </Label>
-            <Input
-              id="settings-location"
-              value={f.location}
-              onChange={(e) => setF({ ...f, location: e.target.value })}
-              placeholder="e.g. Lagos, Nairobi, London"
-              maxLength={100}
-              className="mt-1.5 rounded-xl"
-            />
-            {errs.location && <p className="mt-1 text-xs text-destructive">{errs.location}</p>}
+
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] text-white/65">
+            <span className="capitalize">Visibility: {f.profile_visibility}</span>
+            {f.website_url.trim() && (
+              <span className="truncate max-w-[200px]">{f.website_url}</span>
+            )}
           </div>
+        </div>
+
+        <div className="p-5 sm:p-7 space-y-5">
+          {/* Avatar Upload */}
+          <ImageUploadField
+            folder="avatars"
+            userId={user?.id}
+            value={f.avatar_url}
+            onChange={(url) => setF({ ...f, avatar_url: url })}
+            label="Profile Picture"
+            placeholder="https://…/me.jpg"
+            fallbackName={f.display_name || f.username || "You"}
+            shape="circle"
+            inputId="av"
+            error={errs.avatar_url}
+            disabled={saving}
+            compact
+          />
+
+          {/* Unified Inline Identity Fields */}
+          <InlineFieldGroup>
+            <InlineFieldRow
+              icon={<User className="size-4" />}
+              label="Display Name"
+              htmlFor="dn"
+              error={errs.display_name}
+            >
+              <input
+                id="dn"
+                value={f.display_name}
+                onChange={(e) => setF({ ...f, display_name: e.target.value })}
+                className="w-full bg-transparent text-sm font-bold text-foreground outline-none"
+              />
+            </InlineFieldRow>
+
+            <InlineFieldRow
+              icon={<AtSign className="size-4" />}
+              label="Username"
+              htmlFor="un"
+              error={errs.username}
+            >
+              <input
+                id="un"
+                value={f.username}
+                onChange={(e) => setF({ ...f, username: e.target.value.toLowerCase() })}
+                className="w-full bg-transparent text-sm font-semibold text-foreground outline-none"
+              />
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                Changing this updates your public profile URL.
+              </p>
+            </InlineFieldRow>
+
+            <InlineFieldRow
+              icon={<Sparkles className="size-4" />}
+              label="Short Bio"
+              htmlFor="bio"
+              error={errs.bio}
+            >
+              <Textarea
+                id="bio"
+                rows={3}
+                value={f.bio}
+                onChange={(e) => setF({ ...f, bio: e.target.value })}
+                placeholder="Share what you're building, exploring, or how people can connect…"
+                className="min-h-[68px] resize-none border-0 bg-transparent px-0 py-0 text-sm shadow-none focus-visible:ring-0"
+              />
+              <p className="mt-1 text-right text-[11px] tabular-nums text-muted-foreground">
+                {280 - f.bio.length}
+              </p>
+            </InlineFieldRow>
+
+            <InlineFieldRow
+              icon={<MapPin className="size-4" />}
+              label="City / Location (optional)"
+              htmlFor="settings-location"
+              error={errs.location}
+            >
+              <input
+                id="settings-location"
+                value={f.location}
+                onChange={(e) => setF({ ...f, location: e.target.value })}
+                placeholder="e.g. Lagos, Nairobi, London"
+                maxLength={100}
+                className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground/70 outline-none"
+              />
+            </InlineFieldRow>
+
+            <InlineFieldRow
+              icon={<Globe className="size-4" />}
+              label="Website (optional)"
+              htmlFor="settings-website"
+              error={errs.website_url}
+            >
+              <input
+                id="settings-website"
+                type="url"
+                value={f.website_url}
+                onChange={(e) => setF({ ...f, website_url: e.target.value })}
+                placeholder="https://yoursite.com"
+                maxLength={300}
+                className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground/70 outline-none"
+              />
+            </InlineFieldRow>
+          </InlineFieldGroup>
+
+          {/* Country Selector */}
           <div>
-            <Label htmlFor="settings-country">
-              Country <span className="font-normal text-muted-foreground">(optional)</span>
+            <Label
+              htmlFor="settings-country"
+              className="px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
+            >
+              Country (optional)
             </Label>
             <select
               id="settings-country"
               value={f.country}
               onChange={(e) => setF({ ...f, country: e.target.value })}
-              className="mt-1.5 h-10 w-full rounded-xl border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="mt-1.5 h-11 w-full rounded-2xl border border-border/75 bg-secondary/35 px-3.5 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <option value="">Not specified</option>
               {ONBOARDING_COUNTRIES.map((c) => (
@@ -546,114 +799,110 @@ function Settings() {
             </select>
             {errs.country && <p className="mt-1 text-xs text-destructive">{errs.country}</p>}
           </div>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+
+          {/* Visual Account Visibility Cards */}
+          <fieldset id="settings-visibility" className="space-y-2">
+            <legend className="px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Account Visibility
+            </legend>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <VisualOptionCard
+                selected={f.profile_visibility === "public"}
+                onClick={() => setF({ ...f, profile_visibility: "public" })}
+                icon={<Globe className="size-4" />}
+                title="Public"
+                subtitle="Open discovery on Ping"
+              />
+              <VisualOptionCard
+                selected={f.profile_visibility === "followers"}
+                onClick={() => setF({ ...f, profile_visibility: "followers" })}
+                icon={<Users className="size-4" />}
+                title="Followers"
+                subtitle="Limited network reach"
+              />
+              <VisualOptionCard
+                selected={f.profile_visibility === "private"}
+                onClick={() => setF({ ...f, profile_visibility: "private" })}
+                icon={<Lock className="size-4" />}
+                title="Private"
+                subtitle="Approval-first presence"
+              />
+            </div>
+          </fieldset>
+
           <div>
-            <Label htmlFor="settings-website">
-              Website <span className="font-normal text-muted-foreground">(optional)</span>
+            <Label className="px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Interests (optional)
             </Label>
-            <Input
-              id="settings-website"
-              type="url"
-              value={f.website_url}
-              onChange={(e) => setF({ ...f, website_url: e.target.value })}
-              placeholder="https://yoursite.com"
-              maxLength={300}
-              className="mt-1.5 rounded-xl"
-            />
-            {errs.website_url && (
-              <p className="mt-1 text-xs text-destructive">{errs.website_url}</p>
-            )}
+            <p className="mt-0.5 px-1 text-xs text-muted-foreground">
+              Topics that personalize discovery on your Ping feed.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {ONBOARDING_INTERESTS.map((interest) => {
+                const active = f.interests.includes(interest.id);
+                return (
+                  <button
+                    key={interest.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleInterest(interest.id)}
+                    className={`min-h-[34px] rounded-xl border px-3 py-1 text-xs font-semibold transition-colors ${
+                      active
+                        ? "border-primary bg-primary/12 text-primary"
+                        : "border-border/75 bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
+                    }`}
+                  >
+                    {interest.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
+
           <div>
-            <Label htmlFor="settings-visibility">Account visibility</Label>
-            <select
-              id="settings-visibility"
-              value={f.profile_visibility}
-              onChange={(e) =>
-                setF({ ...f, profile_visibility: e.target.value as ProfileVisibility })
-              }
-              className="mt-1.5 h-10 w-full rounded-xl border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            <Label className="px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Participation Pathways (optional)
+            </Label>
+            <p className="mt-0.5 px-1 text-xs text-muted-foreground">
+              Optional roles to highlight on your builder card.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {PARTICIPATION_PATHWAYS.map((pathway) => {
+                const active = f.participation_pathways.includes(pathway.id);
+                return (
+                  <button
+                    key={pathway.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => togglePathway(pathway.id)}
+                    className={`min-h-[34px] rounded-xl border px-3 py-1 text-xs font-semibold transition-colors ${
+                      active
+                        ? "border-primary bg-primary/12 text-primary"
+                        : "border-border/75 bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
+                    }`}
+                  >
+                    {pathway.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {!entitlements.evaluate("profile.advanced_customization").allowed && (
+            <FeatureGate featureKey="profile.advanced_customization" compact />
+          )}
+
+          <div className="flex justify-end pt-2 border-t border-border/60">
+            <Button
+              type="submit"
+              variant="hero"
+              className="min-h-[46px] rounded-2xl px-7 font-bold shadow-lift"
+              disabled={saving}
             >
-              <option value="public">Public — anyone can discover your profile</option>
-              <option value="followers">Followers — limited visibility</option>
-              <option value="private">Private — approval-oriented presence</option>
-            </select>
+              {saving ? "Saving…" : "Save profile"}
+            </Button>
           </div>
         </div>
-        <div>
-          <Label>
-            Interests <span className="font-normal text-muted-foreground">(optional)</span>
-          </Label>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Choose topics that shape recommendations on your Ping feed.
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {ONBOARDING_INTERESTS.map((interest) => {
-              const active = f.interests.includes(interest.id);
-              return (
-                <button
-                  key={interest.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => toggleInterest(interest.id)}
-                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                    active
-                      ? "border-primary bg-primary/15 text-foreground"
-                      : "border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
-                  }`}
-                >
-                  {interest.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        <div>
-          <Label>
-            Participation pathways{" "}
-            <span className="font-normal text-muted-foreground">(optional)</span>
-          </Label>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Choose any optional labels you want to highlight on your profile, or leave empty.
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {PARTICIPATION_PATHWAYS.map((pathway) => {
-              const active = f.participation_pathways.includes(pathway.id);
-              return (
-                <button
-                  key={pathway.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => togglePathway(pathway.id)}
-                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                    active
-                      ? "border-primary bg-primary/15 text-foreground"
-                      : "border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
-                  }`}
-                >
-                  {pathway.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        <ImageUploadField
-          folder="avatars"
-          userId={user?.id}
-          value={f.avatar_url}
-          onChange={(url) => setF({ ...f, avatar_url: url })}
-          label="Profile picture (optional)"
-          placeholder="https://…/me.jpg"
-          fallbackName={f.display_name || f.username || "You"}
-          shape="circle"
-          inputId="av"
-          error={errs.avatar_url}
-          disabled={saving}
-        />
-        <Button type="submit" variant="hero" className="justify-self-start" disabled={saving}>
-          {saving ? "Saving…" : "Save profile"}
-        </Button>
       </form>
 
       {user && <ConnectionsEditor userId={user.id} />}
@@ -664,24 +913,42 @@ function Settings() {
 
       <LanguageSettings />
 
-      {/* Phase 5 Intelligence & Developer Platform Shortcuts */}
-      <section className="surface-card mt-6 rounded-3xl p-6 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="font-display text-sm font-bold">GRIOT AI &amp; Developer Platform</p>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Manage opt-in GRIOT AI permissions (private DMs permanently excluded) or register OAuth
-            apps, scoped API keys, and webhooks.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline" size="sm" className="rounded-xl text-xs">
-            <Link to="/griot">GRIOT AI Controls</Link>
-          </Button>
-          <Button asChild variant="outline" size="sm" className="rounded-xl text-xs">
-            <Link to="/developers">Developer Portal</Link>
-          </Button>
-        </div>
-      </section>
+      {/* Grouped Platform & Intelligence Controls (Reference 1 grouped rows) */}
+      <SettingsGroupSection
+        title="Platform & Intelligence"
+        subtitle="Opt-in GRIOT AI permissions (private DMs permanently excluded) and developer integrations."
+      >
+        <Link
+          to="/griot"
+          className="flex min-h-[60px] items-center gap-3.5 px-4 py-3.5 transition-colors hover:bg-secondary/45"
+        >
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary/80 text-primary">
+            <Sparkles className="size-4" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-foreground">GRIOT AI Controls</span>
+            <span className="block text-xs text-muted-foreground">
+              Manage opt-in assistant preferences and privacy boundaries
+            </span>
+          </span>
+          <ChevronRight className="size-4 text-muted-foreground" />
+        </Link>
+        <Link
+          to="/developers"
+          className="flex min-h-[60px] items-center gap-3.5 px-4 py-3.5 transition-colors hover:bg-secondary/45"
+        >
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary/80 text-primary">
+            <Globe className="size-4" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-foreground">Developer Portal</span>
+            <span className="block text-xs text-muted-foreground">
+              OAuth apps, scoped API keys, and webhooks
+            </span>
+          </span>
+          <ChevronRight className="size-4 text-muted-foreground" />
+        </Link>
+      </SettingsGroupSection>
 
       {/* Blocked Users Manager */}
       <section className="surface-card mt-6 rounded-3xl p-6 space-y-4">
@@ -866,33 +1133,81 @@ function Settings() {
 
       <NotificationPreferencesCard userId={user?.id} />
 
-      <MobilePushNotificationsCard />
+      <MobilePushNotificationsCard userId={user?.id} />
 
-      {/* Legal & Compliance Disclosures (App Store & Google Play) */}
-      <div className="surface-card mt-6 rounded-3xl p-6 space-y-3">
-        <p className="font-display text-sm font-bold flex items-center gap-2">
-          <FileText className="size-4 text-primary" /> Legal & Terms
-        </p>
-        <p className="text-xs text-muted-foreground leading-relaxed">
-          Review Ping by DOT community standards, user-generated content policies, and data handling
-          practices.
-        </p>
-        <div className="flex flex-wrap gap-4 pt-1 text-xs">
-          <Link
-            to="/privacy"
-            className="text-primary hover:underline font-semibold flex items-center gap-1"
-          >
-            <Shield className="size-3.5" /> Privacy Policy
-          </Link>
-          <span className="text-muted-foreground">•</span>
-          <Link
-            to="/terms"
-            className="text-primary hover:underline font-semibold flex items-center gap-1"
-          >
-            <FileText className="size-3.5" /> Terms of Service & EULA
-          </Link>
-        </div>
-      </div>
+      {/* Help, About, Security & Legal (Grouped mobile settings list replacing corporate footer) */}
+      <SettingsGroupSection
+        data-testid="settings-help-about-section"
+        title="Help, About & Legal"
+        subtitle="Privacy commitments, terms of service, account security, and Ping support."
+      >
+        <Link
+          to="/privacy"
+          className="flex min-h-[58px] items-center gap-3.5 px-4 py-3 transition-colors hover:bg-secondary/45"
+        >
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-secondary/80 text-primary">
+            <Shield className="size-4" />
+          </span>
+          <span className="min-w-0 flex-1 text-sm font-semibold text-foreground">
+            Privacy Policy &amp; Data Protection
+          </span>
+          <ChevronRight className="size-4 text-muted-foreground" />
+        </Link>
+        <Link
+          to="/terms"
+          className="flex min-h-[58px] items-center gap-3.5 px-4 py-3 transition-colors hover:bg-secondary/45"
+        >
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-secondary/80 text-primary">
+            <FileText className="size-4" />
+          </span>
+          <span className="min-w-0 flex-1 text-sm font-semibold text-foreground">
+            Terms of Service &amp; EULA
+          </span>
+          <ChevronRight className="size-4 text-muted-foreground" />
+        </Link>
+        <a
+          href="mailto:support@justping.cv?subject=Ping%20Support%20Request"
+          className="flex min-h-[58px] items-center gap-3.5 px-4 py-3 transition-colors hover:bg-secondary/45"
+        >
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-secondary/80 text-primary">
+            <Mail className="size-4" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-foreground">Contact Support</span>
+            <span className="block text-xs text-muted-foreground">support@justping.cv</span>
+          </span>
+          <ChevronRight className="size-4 text-muted-foreground" />
+        </a>
+        <Link
+          to="/download"
+          className="flex min-h-[58px] items-center gap-3.5 px-4 py-3 transition-colors hover:bg-secondary/45"
+        >
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-secondary/80 text-primary">
+            <Smartphone className="size-4" />
+          </span>
+          <span className="min-w-0 flex-1 text-sm font-semibold text-foreground">
+            About Ping &amp; Mobile Apps
+          </span>
+          <ChevronRight className="size-4 text-muted-foreground" />
+        </Link>
+        <Link
+          to="/welcome"
+          className="flex min-h-[58px] items-center gap-3.5 px-4 py-3 transition-colors hover:bg-secondary/45"
+        >
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-secondary/80 text-primary">
+            <HelpCircle className="size-4" />
+          </span>
+          <span className="min-w-0 flex-1 text-sm font-semibold text-foreground">
+            Product Guide &amp; Welcome Tour
+          </span>
+          <ChevronRight className="size-4 text-muted-foreground" />
+        </Link>
+        <SettingsGroupRow
+          icon={<Info className="size-4 text-primary" />}
+          title="Ping by DOT"
+          subtitle="Core messaging, safety, and account controls always remain Standard."
+        />
+      </SettingsGroupSection>
 
       {/* Danger Zone: Account Deletion (Apple App Store Guideline 5.1.1(v)) */}
       <div className="surface-card mt-6 rounded-3xl p-6 border border-destructive/30 bg-destructive/5 space-y-4">

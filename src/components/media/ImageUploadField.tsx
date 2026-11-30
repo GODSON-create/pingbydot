@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Camera, Loader2, Upload, X } from "lucide-react";
+import { Camera, ImagePlus, Link2, Loader2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { FounderAvatar } from "@/components/ping/Avatar";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { takePhoto } from "@/lib/native";
 import { validateMediaUpload } from "@/lib/shield";
 import { buildPublicMediaPath, uploadUserMedia } from "@/lib/storage";
+import { cn } from "@/lib/utils";
 
 interface ImageUploadFieldProps {
   value: string;
@@ -21,6 +22,7 @@ interface ImageUploadFieldProps {
   inputId?: string | undefined;
   disabled?: boolean | undefined;
   error?: string | undefined;
+  compact?: boolean | undefined;
 }
 
 export function ImageUploadField({
@@ -35,10 +37,12 @@ export function ImageUploadField({
   inputId,
   disabled = false,
   error,
+  compact = false,
 }: ImageUploadFieldProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [showUrlField, setShowUrlField] = useState(false);
 
   const uploadFile = async (file: File) => {
     if (!userId) {
@@ -98,24 +102,50 @@ export function ImageUploadField({
   return (
     <div className="space-y-2.5">
       {label && (
-        <Label htmlFor={inputId} className="text-sm font-semibold">
+        <Label
+          htmlFor={inputId}
+          className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+        >
           {label}
         </Label>
       )}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-3.5 rounded-2xl border border-border/70 bg-secondary/25 p-3.5">
-        {shape === "circle" ? (
-          <FounderAvatar name={fallbackName} src={value || null} size="lg" />
-        ) : value ? (
-          <img
-            src={value}
-            alt={fallbackName}
-            className="size-14 rounded-2xl object-cover border border-border shrink-0"
-          />
-        ) : (
-          <div className="size-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center font-display font-bold text-lg shrink-0">
-            {fallbackName.slice(0, 1).toUpperCase()}
-          </div>
+      <div
+        className={cn(
+          "flex flex-col sm:flex-row sm:items-center gap-3.5 rounded-[1.35rem] border border-border/70 bg-secondary/35 transition-colors hover:border-primary/40",
+          compact ? "p-3" : "p-4",
         )}
+      >
+        {/* Tactile tap-to-upload visual preview */}
+        <button
+          type="button"
+          disabled={uploading || disabled}
+          onClick={() => fileInputRef.current?.click()}
+          aria-label={`Upload ${label || "image"}`}
+          className={cn(
+            "group relative shrink-0 overflow-hidden border border-border/80 bg-card text-primary transition-all hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            shape === "circle" ? "size-16 rounded-full" : "size-16 rounded-2xl",
+          )}
+        >
+          {shape === "circle" ? (
+            <FounderAvatar name={fallbackName} src={value || null} size="lg" />
+          ) : value ? (
+            <img src={value} alt={fallbackName} className="h-full w-full object-cover" />
+          ) : (
+            <div className="flex h-full w-full flex-col items-center justify-center bg-primary/10 text-primary">
+              <ImagePlus className="size-5" />
+            </div>
+          )}
+          <span
+            aria-hidden="true"
+            className="absolute inset-0 flex items-center justify-center bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100"
+          >
+            {uploading ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Camera className="size-4" />
+            )}
+          </span>
+        </button>
 
         <div className="flex-1 min-w-0 space-y-2">
           <input
@@ -128,18 +158,18 @@ export function ImageUploadField({
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               disabled={uploading || disabled}
               onClick={() => fileInputRef.current?.click()}
-              className="rounded-full text-xs gap-1.5 min-h-9"
+              className="rounded-xl text-xs gap-1.5 min-h-[38px] font-semibold"
             >
               {uploading ? (
                 <Loader2 className="size-3.5 animate-spin" />
               ) : (
                 <Upload className="size-3.5" />
               )}
-              {uploading ? "Uploading…" : "Upload photo"}
+              {uploading ? "Uploading…" : value ? "Change photo" : "Choose photo"}
             </Button>
 
             <Button
@@ -148,9 +178,20 @@ export function ImageUploadField({
               size="sm"
               disabled={uploading || disabled}
               onClick={() => void handleTakePhoto()}
-              className="rounded-full text-xs gap-1.5 min-h-9"
+              className="rounded-xl text-xs gap-1.5 min-h-[38px]"
             >
-              <Camera className="size-3.5" /> Take photo
+              <Camera className="size-3.5" /> Camera
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={uploading || disabled}
+              onClick={() => setShowUrlField((v) => !v)}
+              className="rounded-xl text-xs text-muted-foreground min-h-[38px] gap-1"
+            >
+              <Link2 className="size-3.5" /> {showUrlField ? "Hide URL" : "Paste URL"}
             </Button>
 
             {value && (
@@ -163,30 +204,32 @@ export function ImageUploadField({
                   onChange("");
                   setUploadError(null);
                 }}
-                className="rounded-full text-xs text-muted-foreground min-h-9 gap-1"
+                className="rounded-xl text-xs text-muted-foreground hover:text-destructive min-h-[38px] gap-1"
               >
                 <X className="size-3.5" /> Remove
               </Button>
             )}
           </div>
 
-          <Input
-            id={inputId}
-            type="url"
-            value={value}
-            onChange={(e) => {
-              setUploadError(null);
-              onChange(e.target.value);
-            }}
-            placeholder={placeholder}
-            disabled={uploading || disabled}
-            className="h-9 rounded-xl text-xs bg-card"
-          />
+          {(showUrlField || Boolean(error)) && (
+            <Input
+              id={inputId}
+              type="url"
+              value={value}
+              onChange={(e) => {
+                setUploadError(null);
+                onChange(e.target.value);
+              }}
+              placeholder={placeholder}
+              disabled={uploading || disabled}
+              className="h-9 rounded-xl text-xs bg-card"
+            />
+          )}
         </div>
       </div>
 
       {displayError && (
-        <p role="alert" className="text-xs text-destructive">
+        <p role="alert" className="text-xs font-medium text-destructive">
           {displayError}
         </p>
       )}

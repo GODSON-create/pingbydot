@@ -13,6 +13,8 @@ import { extractDotTags, syncPingDotTags } from "@/lib/dot-tags";
 import { pingSchema } from "@/lib/validation";
 import { ensureClientProfileRow } from "@/lib/ensure-profile";
 import { sanitizeErrorMessage } from "@/lib/error-diagnostics";
+import { useServerFn } from "@tanstack/react-start";
+import { verifyFeatureAccess } from "@/lib/entitlements.functions";
 
 function describePublishError(error: unknown): string {
   const raw =
@@ -65,6 +67,7 @@ function Create() {
   } = Route.useSearch();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const checkServerFeature = useServerFn(verifyFeatureAccess);
   const m = useMutation({
     mutationFn: async (d: PingDraft) => {
       let authorId = user?.id;
@@ -77,6 +80,30 @@ function Create() {
       }
 
       const draft = pingSchema.parse(d);
+
+      if (d.scheduled_for) {
+        const access = await checkServerFeature({
+          data: { featureKey: "content.scheduling", surface: "create_ping" },
+        });
+        if (!access.allowed) {
+          throw new Error(
+            access.reason ||
+              "Scheduled publishing requires Builder Plus or Builder Pro. Your draft has been preserved so you can publish immediately.",
+          );
+        }
+      }
+
+      if (d.media_urls && d.media_urls.length > 1) {
+        const carouselAccess = await checkServerFeature({
+          data: { featureKey: "pings.carousel", surface: "create_ping_carousel" },
+        });
+        if (!carouselAccess.allowed) {
+          throw new Error(
+            carouselAccess.reason ||
+              "Multi-slide Ping Carousels require Builder Plus or Builder Pro. Keep 1 slide for Standard publishing or upgrade your membership.",
+          );
+        }
+      }
 
       // Phase 5.3: Queue text/linked Ping safely when offline instead of losing work
       if (typeof navigator !== "undefined" && navigator.onLine === false) {

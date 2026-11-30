@@ -1,19 +1,39 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useState, useId } from "react";
 import { toast } from "sonner";
-import { Radio, ArrowLeft, Sparkles } from "lucide-react";
+import {
+  Radio,
+  ArrowLeft,
+  Sparkles,
+  AtSign,
+  Globe,
+  AlignLeft,
+  ShieldCheck,
+  Building2,
+  GraduationCap,
+  Landmark,
+  Users,
+  Briefcase,
+  Layers,
+} from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { ensureClientProfileRow } from "@/lib/ensure-profile";
 import { SLUG_RE } from "@/lib/hubs";
 import { ImageUploadField } from "@/components/media/ImageUploadField";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
 import { pageHead, siteUrl } from "@/lib/site";
 import { sanitizeErrorMessage } from "@/lib/error-diagnostics";
 import type { SignalInstitutionType } from "@/lib/signals";
+import {
+  InlineFieldGroup,
+  InlineFieldRow,
+  VisualOptionCard,
+} from "@/components/creation/CreationPrimitives";
+import { getPreviewInitials, SIGNAL_INSTITUTION_OPTIONS } from "@/lib/creation-helpers";
+import { FeatureGate } from "@/components/entitlements/FeatureGate";
+import { useUserEntitlements } from "@/lib/use-entitlements";
 
 export const Route = createFileRoute("/signals/create")({
   staticData: { sitemap: false },
@@ -35,9 +55,22 @@ function slugify(text: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+const INSTITUTION_ICONS: Record<SignalInstitutionType, typeof Building2> = {
+  university: GraduationCap,
+  company: Briefcase,
+  incubator: Sparkles,
+  community: Users,
+  government: Landmark,
+  organization: Building2,
+  association: Users,
+  public_institution: Landmark,
+  other: Layers,
+};
+
 function CreateSignalPage() {
   const { user, ready } = useAuth();
   const navigate = useNavigate();
+  const entitlements = useUserEntitlements();
 
   const nameId = useId();
   const slugId = useId();
@@ -55,6 +88,8 @@ function CreateSignalPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+
+  const discoveryDecision = entitlements.evaluate("signals.advanced_discovery");
 
   const focusFirstError = (errs: Record<string, string>) => {
     const idMap: Record<string, string> = {
@@ -120,7 +155,7 @@ function CreateSignalPage() {
 
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
-      setFormError("Please fix the highlighted fields below before continuing.");
+      setFormError("Please fix the highlighted fields before launching your Signal channel.");
       focusFirstError(errs);
       return;
     }
@@ -192,7 +227,6 @@ function CreateSignalPage() {
           throw error;
         }
 
-        // Only fall back when create_signal RPC is completely unavailable
         const directInsert = {
           name: trimmedName,
           slug: cleanSlug,
@@ -239,7 +273,6 @@ function CreateSignalPage() {
         createdSlug = directSignal.slug;
       }
 
-      // Persist avatar_url on newly created Signal (RPC doesn't accept _avatar_url)
       if (trimmedAvatar && (createdId || createdSlug)) {
         const updateQuery = supabase.from("signals").update({ avatar_url: trimmedAvatar });
         const { error: avErr } = createdId
@@ -288,136 +321,50 @@ function CreateSignalPage() {
     );
   }
 
+  const selectedOption =
+    SIGNAL_INSTITUTION_OPTIONS.find((o) => o.value === category) ?? SIGNAL_INSTITUTION_OPTIONS[0]!;
+
   return (
-    <div className="mx-auto max-w-2xl px-4 py-8 sm:px-6 sm:py-12">
+    <div className="mx-auto max-w-5xl px-4 py-6 pb-24 sm:px-6 sm:py-10">
       <Link
         to="/inbox"
         search={{ section: "signals" }}
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
+        className="inline-flex min-h-[44px] items-center gap-2 rounded-full px-3 text-sm font-semibold text-muted-foreground hover:bg-secondary/60 hover:text-foreground transition-colors"
       >
-        <ArrowLeft className="size-3.5" />
-        Back to Signals
+        <ArrowLeft className="size-4" /> Signals
       </Link>
 
-      <div className="mt-4 flex items-center gap-3">
-        <div className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-          <Radio className="size-6" />
-        </div>
-        <div>
-          <h1 className="font-display text-2xl font-extrabold sm:text-3xl">
-            Register Signal Channel
-          </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground">
-            Establish an official broadcast frequency for announcements, releases, and alerts.
-          </p>
-        </div>
-      </div>
-
-      <form
-        onSubmit={handleSubmit}
-        noValidate
-        className="surface-card mt-8 rounded-3xl p-6 sm:p-8 space-y-6"
-      >
-        <div>
-          <Label htmlFor={nameId} className="text-sm font-semibold">
-            Institution or Collective Name <span className="text-destructive">*</span>
-          </Label>
-          <Input
-            id={nameId}
-            value={name}
-            onChange={(e) => handleNameChange(e.target.value)}
-            placeholder="e.g. Stanford AI Lab, Vercel Core, MIT Founders"
-            className="mt-1.5 rounded-2xl h-11"
-          />
-          {errors["name"] && <p className="mt-1 text-xs text-destructive">{errors["name"]}</p>}
-        </div>
-
-        <div>
-          <Label htmlFor={slugId} className="text-sm font-semibold">
-            Signal URL Slug <span className="text-destructive">*</span>
-          </Label>
-          <div className="mt-1.5 flex items-center rounded-2xl border border-input bg-background/50 px-3 h-11 focus-within:ring-2 focus-within:ring-ring">
-            <span className="text-xs text-muted-foreground select-none shrink-0">
-              {siteUrl("/signals/").replace(/^https?:\/\//, "")}
-            </span>
-            <input
-              id={slugId}
-              value={slug}
-              onChange={(e) => handleSlugChange(e.target.value)}
-              placeholder="stanford-ai"
-              className="w-full bg-transparent text-sm focus:outline-none pl-1"
-            />
-          </div>
-          {errors["slug"] && <p className="mt-1 text-xs text-destructive">{errors["slug"]}</p>}
-        </div>
-
-        <div>
-          <Label className="text-sm font-semibold">Institution Category</Label>
-          <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {(
-              [
-                { value: "university", label: "University / College" },
-                { value: "company", label: "Tech Company" },
-                { value: "incubator", label: "Incubator / VC" },
-                { value: "community", label: "Builder Collective" },
-                { value: "government", label: "Public Agency" },
-                { value: "other", label: "Other Organization" },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => setCategory(opt.value)}
-                className={`rounded-xl border p-2.5 text-xs font-semibold text-left transition-all ${
-                  category === opt.value
-                    ? "border-primary bg-primary/10 text-primary"
-                    : "border-border hover:bg-muted/50 text-muted-foreground"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div>
-          <Label htmlFor={descId} className="text-sm font-semibold">
-            Broadcast Tagline & Mission
-          </Label>
-          <Textarea
-            id={descId}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            rows={3}
-            placeholder="Official updates, research grants, events, and releases from our organization."
-            className="mt-1.5 rounded-2xl resize-none"
-          />
-        </div>
-
-        <div className="space-y-4">
+      <div className="mt-4 grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+        <form onSubmit={handleSubmit} noValidate className="space-y-6">
           <div>
-            <Label htmlFor={websiteId} className="text-sm font-semibold">
-              Official Website
-            </Label>
-            <Input
-              id={websiteId}
-              type="url"
-              value={websiteUrl}
-              onChange={(e) => setWebsiteUrl(e.target.value)}
-              placeholder="https://your-org.edu"
-              className="mt-1.5 rounded-2xl h-11"
-            />
-            {errors["websiteUrl"] && (
-              <p className="mt-1 text-xs text-destructive">{errors["websiteUrl"]}</p>
-            )}
+            <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+              Launch a Signal Channel
+            </h1>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              Publish authoritative announcements, releases, grants, and advisories straight to
+              subscribers.
+            </p>
           </div>
 
+          {/* Mobile Live Broadcast Card Preview */}
+          <div className="lg:hidden">
+            <SignalLivePreviewCard
+              name={name.trim() || "Your Signal Channel"}
+              slug={slug.trim() || "your-signal"}
+              categoryLabel={selectedOption.label}
+              description={description}
+              websiteUrl={websiteUrl}
+              avatarUrl={avatarUrl}
+            />
+          </div>
+
+          {/* 1. Channel Emblem */}
           <ImageUploadField
             folder="signals"
             userId={user.id}
             value={avatarUrl}
             onChange={setAvatarUrl}
-            label="Channel Emblem / Logo (optional)"
+            label="Channel Emblem / Logo"
             placeholder="https://…/logo.png"
             fallbackName={name || "Signal"}
             shape="rounded"
@@ -425,37 +372,213 @@ function CreateSignalPage() {
             error={errors["avatarUrl"]}
             disabled={isSubmitting}
           />
-        </div>
 
-        <div className="rounded-2xl bg-secondary/50 p-4 border border-border/60 flex items-start gap-3">
-          <Sparkles className="size-5 text-primary shrink-0 mt-0.5" />
-          <div className="text-xs text-muted-foreground">
-            <strong className="text-foreground">Official Verification:</strong> Signal channels are
-            designated for authorized institutional broadcasts. You will initially be granted the
-            Publisher role to post immediate broadcasts.
+          {/* 2. Unified Inline Broadcast Identity Sheet */}
+          <InlineFieldGroup>
+            <InlineFieldRow
+              icon={<Radio className="size-4" />}
+              label="Channel or Institution Name"
+              htmlFor={nameId}
+              error={errors["name"]}
+            >
+              <input
+                id={nameId}
+                value={name}
+                onChange={(e) => handleNameChange(e.target.value)}
+                placeholder="e.g. Stanford AI Lab, Vercel Core, Lagos Fintech Guild"
+                className="w-full bg-transparent text-base font-bold text-foreground placeholder:text-muted-foreground/70 outline-none"
+              />
+            </InlineFieldRow>
+
+            <InlineFieldRow
+              icon={<AtSign className="size-4" />}
+              label="Broadcast Frequency Slug"
+              htmlFor={slugId}
+              error={errors["slug"]}
+            >
+              <div className="flex items-center text-sm">
+                <span className="text-xs text-muted-foreground select-none shrink-0">
+                  {siteUrl("/signals/").replace(/^https?:\/\//, "")}
+                </span>
+                <input
+                  id={slugId}
+                  value={slug}
+                  onChange={(e) => handleSlugChange(e.target.value)}
+                  placeholder="stanford-ai"
+                  className="w-full bg-transparent pl-1 font-semibold text-foreground placeholder:text-muted-foreground/60 outline-none"
+                />
+              </div>
+            </InlineFieldRow>
+
+            <InlineFieldRow
+              icon={<AlignLeft className="size-4" />}
+              label="Broadcast Mission"
+              htmlFor={descId}
+              error={errors["description"]}
+            >
+              <Textarea
+                id={descId}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={3}
+                placeholder="Official releases, research grants, events, and critical bulletins from our team."
+                className="min-h-[72px] resize-none border-0 bg-transparent px-0 py-0 text-sm shadow-none focus-visible:ring-0"
+              />
+            </InlineFieldRow>
+
+            <InlineFieldRow
+              icon={<Globe className="size-4" />}
+              label="Official Website (optional)"
+              htmlFor={websiteId}
+              error={errors["websiteUrl"]}
+            >
+              <input
+                id={websiteId}
+                type="url"
+                value={websiteUrl}
+                onChange={(e) => setWebsiteUrl(e.target.value)}
+                placeholder="https://your-org.edu"
+                className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground/70 outline-none"
+              />
+            </InlineFieldRow>
+          </InlineFieldGroup>
+
+          {/* 3. Visual Institution Type Cards */}
+          <fieldset className="space-y-2.5">
+            <legend className="px-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Channel Type
+            </legend>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {SIGNAL_INSTITUTION_OPTIONS.map((opt) => {
+                const Icon = INSTITUTION_ICONS[opt.value];
+                return (
+                  <VisualOptionCard
+                    key={opt.value}
+                    selected={category === opt.value}
+                    onClick={() => setCategory(opt.value)}
+                    icon={<Icon className="size-4" />}
+                    title={opt.label}
+                    subtitle={opt.subtitle}
+                  />
+                );
+              })}
+            </div>
+          </fieldset>
+
+          {/* 4. Verification Independence & Entitlement Transparency */}
+          <div className="rounded-2xl border border-border/70 bg-secondary/35 p-4 flex items-start gap-3">
+            <ShieldCheck className="size-5 text-primary shrink-0 mt-0.5" />
+            <div className="text-xs text-muted-foreground leading-relaxed">
+              <strong className="text-foreground">
+                Institutional Verification is Independent:
+              </strong>{" "}
+              You receive the Publisher role immediately to dispatch broadcasts. Official
+              verification badges are reviewed separately from paid memberships after launch.
+            </div>
+          </div>
+
+          {!discoveryDecision.allowed && (
+            <FeatureGate featureKey="signals.advanced_discovery" compact />
+          )}
+
+          {formError && (
+            <div
+              role="alert"
+              className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-xs font-medium text-destructive"
+            >
+              {formError}
+            </div>
+          )}
+
+          <div className="flex flex-col-reverse gap-2.5 pt-2 sm:flex-row sm:items-center sm:justify-between">
+            <Button asChild variant="ghost" className="min-h-[48px] rounded-2xl">
+              <Link to="/inbox" search={{ section: "signals" }}>
+                Cancel
+              </Link>
+            </Button>
+            <Button
+              type="submit"
+              variant="hero"
+              size="lg"
+              disabled={isSubmitting}
+              className="min-h-[50px] rounded-2xl px-8 font-bold shadow-lift"
+            >
+              {isSubmitting ? "Registering…" : "Register Signal Channel"}
+            </Button>
+          </div>
+        </form>
+
+        {/* RIGHT COLUMN (Desktop) — Sticky Signal Preview */}
+        <aside className="hidden lg:block lg:sticky lg:top-20 space-y-4">
+          <p className="px-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Live Channel Preview
+          </p>
+          <SignalLivePreviewCard
+            name={name.trim() || "Your Signal Channel"}
+            slug={slug.trim() || "your-signal"}
+            categoryLabel={selectedOption.label}
+            description={description}
+            websiteUrl={websiteUrl}
+            avatarUrl={avatarUrl}
+          />
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function SignalLivePreviewCard({
+  name,
+  slug,
+  categoryLabel,
+  description,
+  websiteUrl,
+  avatarUrl,
+}: {
+  name: string;
+  slug: string;
+  categoryLabel: string;
+  description: string;
+  websiteUrl: string;
+  avatarUrl: string;
+}) {
+  return (
+    <div
+      data-testid="signal-live-preview"
+      className="surface-card overflow-hidden rounded-[1.75rem] border border-border/75"
+    >
+      <div className="bg-gradient-to-br from-neutral-950 via-emerald-950/90 to-emerald-900/75 p-5 text-white">
+        <div className="flex items-start gap-3.5">
+          <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-white/10 font-display text-base font-extrabold text-amber-300">
+            {avatarUrl ? (
+              <img src={avatarUrl} alt={name} className="h-full w-full object-cover" />
+            ) : (
+              getPreviewInitials(name, "SG")
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
+              {categoryLabel} · Signal
+            </p>
+            <h2 className="mt-0.5 font-display text-lg font-extrabold truncate">{name}</h2>
+            <p className="text-[11px] font-mono text-white/65 truncate">/signals/{slug}</p>
           </div>
         </div>
+      </div>
 
-        {formError && (
-          <div
-            role="alert"
-            className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-xs font-medium text-destructive"
-          >
-            {formError}
-          </div>
+      <div className="p-5 space-y-3">
+        <p className="text-xs leading-relaxed text-muted-foreground line-clamp-3">
+          {description.trim() ||
+            "Your official channel mission appears here so subscribers know what broadcasts to expect."}
+        </p>
+        {websiteUrl.trim() && (
+          <p className="text-[11px] font-medium text-primary truncate">{websiteUrl.trim()}</p>
         )}
-
-        <div className="pt-2 flex items-center justify-end gap-3">
-          <Button asChild variant="outline" className="rounded-xl">
-            <Link to="/inbox" search={{ section: "signals" }}>
-              Cancel
-            </Link>
-          </Button>
-          <Button type="submit" variant="hero" disabled={isSubmitting} className="rounded-xl">
-            {isSubmitting ? "Registering…" : "Register Signal Channel"}
-          </Button>
+        <div className="flex items-center justify-between border-t border-border/60 pt-3 text-[11px] text-muted-foreground">
+          <span>Publisher ready</span>
+          <span className="font-semibold text-foreground">Subscribe</span>
         </div>
-      </form>
+      </div>
     </div>
   );
 }

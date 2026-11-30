@@ -47,11 +47,12 @@ export interface MembershipPlan {
 export interface SubscriptionEntitlement {
   user_id: string;
   plan_slug: MembershipSlug;
-  status: "active" | "cancelled" | "expired";
+  status: "standard" | "active" | "pending" | "expired" | "suspended" | "cancelled";
   auto_renew: boolean;
   started_at: string;
   expires_at: string | null;
   cancelled_at: string | null;
+  suspended_reason?: string | null;
   entitlements: MembershipBenefitLimits;
   updated_at: string;
 }
@@ -60,7 +61,7 @@ export interface SubscriptionReceipt {
   id: string;
   user_id: string;
   plan_slug: MembershipSlug;
-  action: "activate" | "renew" | "cancel" | "expire";
+  action: "activate" | "renew" | "cancel" | "expire" | "admin_update" | "suspend";
   dot_charged: number;
   idempotency_key: string | null;
   receipt_number: string;
@@ -73,10 +74,10 @@ export interface SubscriptionReceipt {
 export const FALLBACK_MEMBERSHIP_PLANS: readonly MembershipPlan[] = [
   {
     slug: "free",
-    name: "Free",
-    badge: "Free",
+    name: "Standard",
+    badge: "Standard",
     tagline:
-      "Open access to Pings, Moments, Community Hubs, Signals, and private Direct Messaging.",
+      "Core communication, public Pings, basic voice notes, Moments, Community Hubs, Signals, and essential security.",
     dot_price: 0,
     duration_days: 0,
     benefits: {
@@ -89,10 +90,10 @@ export const FALLBACK_MEMBERSHIP_PLANS: readonly MembershipPlan[] = [
       enhanced_business: false,
     },
     perks: [
-      "Unlimited public Pings, DOT Tags & branded share cards",
-      "24-hour Moments & Profile Highlights",
-      "Join public & private Community Hubs",
-      "1-to-1 Direct Messaging & Group Conversations",
+      "Core Ping creation, editing, and publishing",
+      "1-to-1 text messaging, basic voice notes, and 24-hour Moments",
+      "Join and participate in Community Hubs and core Signals discovery",
+      "Essential privacy, security, and account controls",
     ],
     highlighted: false,
     is_active: true,
@@ -202,7 +203,14 @@ function isMissingMembershipSchema(err: unknown): boolean {
 
 export function isEntitlementActive(ent: SubscriptionEntitlement | null | undefined): boolean {
   if (!ent || ent.plan_slug === "free") return false;
-  if (ent.status === "expired") return false;
+  if (
+    ent.status === "standard" ||
+    ent.status === "pending" ||
+    ent.status === "expired" ||
+    ent.status === "suspended"
+  ) {
+    return false;
+  }
   if (ent.expires_at && new Date(ent.expires_at).getTime() <= Date.now()) return false;
   return ent.status === "active" || ent.status === "cancelled";
 }

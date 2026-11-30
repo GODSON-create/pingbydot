@@ -39,6 +39,12 @@ const config: CapacitorConfig = {
     PushNotifications: {
       presentationOptions: ["badge", "sound", "alert"],
     },
+    LocalNotifications: {
+      smallIcon: "ic_launcher",
+      iconColor: "#C7F36B",
+      sound: "ping_chime.wav",
+      presentationOptions: ["badge", "sound", "banner", "list"],
+    },
   },
 };
 

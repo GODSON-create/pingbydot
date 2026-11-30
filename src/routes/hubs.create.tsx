@@ -1,8 +1,25 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
-import { Plus, Trash2, Globe, Lock, ArrowLeft } from "lucide-react";
+import {
+  Plus,
+  Trash2,
+  Globe,
+  Lock,
+  ArrowLeft,
+  AlignLeft,
+  AtSign,
+  Sparkles,
+  BookOpen,
+  Link2,
+  ChevronDown,
+  ChevronUp,
+  Users,
+  ShieldCheck,
+  Crown,
+} from "lucide-react";
 import { toast } from "sonner";
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { ensureClientProfileRow } from "@/lib/ensure-profile";
@@ -11,10 +28,20 @@ import { ImageUploadField } from "@/components/media/ImageUploadField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { pageHead, siteUrl } from "@/lib/site";
 import { hubError } from "@/lib/hub-queries";
+import {
+  InlineFieldGroup,
+  InlineFieldRow,
+  SettingTileCard,
+  VisualOptionCard,
+} from "@/components/creation/CreationPrimitives";
+import { getPreviewInitials } from "@/lib/creation-helpers";
+import { FeatureGate } from "@/components/entitlements/FeatureGate";
+import { useUserEntitlements } from "@/lib/use-entitlements";
+import { verifyFeatureAccess } from "@/lib/entitlements.functions";
 
 export const Route = createFileRoute("/hubs/create")({
   staticData: { sitemap: false },
@@ -31,6 +58,8 @@ function CreateHub() {
   const { user, ready } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const entitlements = useUserEntitlements();
+  const checkServerFeature = useServerFn(verifyFeatureAccess);
 
   // Protect route
   useEffect(() => {
@@ -49,8 +78,13 @@ function CreateHub() {
   const [rules, setRules] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   const [resources, setResources] = useState<HubResource[]>([]);
+  const [showGuidelines, setShowGuidelines] = useState(false);
+  const [showResources, setShowResources] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+
+  const hubCreateDecision = entitlements.evaluate("hubs.create");
+  const hubManageDecision = entitlements.evaluate("hubs.manage");
 
   const HUB_LEGACY_CATEGORY_MAP: Partial<Record<HubCategory, HubCategory>> = {
     university: "school",
@@ -80,6 +114,7 @@ function CreateHub() {
 
   const addResource = () => {
     if (resources.length >= 10) return;
+    setShowResources(true);
     setResources([...resources, { label: "", url: "" }]);
   };
 
@@ -94,6 +129,17 @@ function CreateHub() {
   const mutation = useMutation({
     mutationFn: async () => {
       if (!user) throw new Error("Please log in first.");
+
+      // Server-verified entitlement enforcement for Hub creation
+      const serverGate = await checkServerFeature({
+        data: { featureKey: "hubs.create", surface: "create_hub" },
+      });
+      if (!serverGate.allowed) {
+        throw new Error(
+          serverGate.reason ||
+            "Creating a new Hub requires an active Builder Plus or Builder Pro membership.",
+        );
+      }
 
       // Filter and trim resources
       const validResources = resources
@@ -118,7 +164,7 @@ function CreateHub() {
           fieldErrors[key] = issue.message;
         });
         setErrors(fieldErrors);
-        setFormError("Please fix the highlighted fields below before creating your Hub.");
+        setFormError("Please fix the highlighted details before launching your Hub.");
         focusFirstError(fieldErrors);
         throw new Error("Validation failed. Please correct the highlighted fields.");
       }
@@ -162,7 +208,6 @@ function CreateHub() {
       let mappedNotice: string | null = null;
       let { data: rpcHub, error: rpcError } = await invokeCreateHub(parsed.data.category);
 
-      // If remote DB has legacy pre-0022 hubs_category_check, map cleanly to legacy parent category
       if (
         rpcError &&
         (rpcError.code === "23514" || /hubs_category_check/i.test(rpcError.message || "")) &&
@@ -177,7 +222,6 @@ function CreateHub() {
         }
       }
 
-      // Recover missing profile row on 23503 and retry RPC once
       if (rpcError && rpcError.code === "23503") {
         const recovered = await ensureClientProfileRow(user);
         if (recovered) {
@@ -193,7 +237,6 @@ function CreateHub() {
           : null;
 
       if (!createdSlug) {
-        // Only fall back to direct insert if create_hub RPC is absent on this database
         const rpcErrMsg = (rpcError as { message?: string; code?: string } | null)?.message ?? "";
         const rpcErrCode = (rpcError as { code?: string } | null)?.code ?? "";
         const rpcMissing =
@@ -288,300 +331,487 @@ function CreateHub() {
     );
   }
 
+  const selectedCategoryMeta =
+    HUB_CATEGORIES.find((c) => c.value === category) ?? HUB_CATEGORIES[0]!;
+  const previewName = name.trim() || "Your Builder Hub";
+  const previewSlug = slug.trim() || "your-hub";
+
   return (
-    <div className="mx-auto max-w-2xl px-5 py-12">
-      <Link
-        to="/hubs"
-        className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-6"
-      >
-        <ArrowLeft className="size-4" /> Back to Hubs
-      </Link>
+    <div className="mx-auto max-w-5xl px-4 py-6 pb-24 sm:px-6 sm:py-10">
+      {/* Top Studio Header */}
+      <div className="flex items-center justify-between gap-3">
+        <Link
+          to="/hubs"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-full px-3 text-sm font-semibold text-muted-foreground hover:bg-secondary/60 hover:text-foreground transition-colors"
+        >
+          <ArrowLeft className="size-4" /> Hubs
+        </Link>
+        <span className="text-xs font-semibold text-muted-foreground">
+          {hubCreateDecision.allowed
+            ? hubCreateDecision.quotaLimit
+              ? `Allowance: up to ${hubCreateDecision.quotaLimit} Hubs`
+              : "Hub Creation Active"
+            : "Builder Plus Required"}
+        </span>
+      </div>
 
-      <span className="sticker -rotate-2 bg-lime text-lime-foreground">new hub</span>
-      <h1 className="mt-4 font-display text-4xl font-extrabold sm:text-5xl">Create a Hub</h1>
-      <p className="mt-2 text-muted-foreground">
-        Set up a home for your university club, incubator cohort, or builder community.
-      </p>
+      <div className="mt-4 grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+        {/* LEFT COLUMN — Tactile Room Creation Canvas */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            mutation.mutate();
+          }}
+          noValidate
+          className="space-y-6"
+        >
+          <div>
+            <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+              Create a Hub
+            </h1>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              Launch a living community space with group chat, forums, events, and broadcasts.
+            </p>
+          </div>
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          mutation.mutate();
-        }}
-        className="mt-8 space-y-6"
-        noValidate
-      >
-        {/* Hub Name */}
-        <div>
-          <Label htmlFor="name" className="text-sm font-semibold">
-            Hub Name *
-          </Label>
-          <Input
-            id="name"
-            value={name}
-            onChange={(e) => onNameChange(e.target.value)}
-            placeholder="e.g. Stanford Founders or YC W26 Cohort"
-            className="mt-1.5 h-12 rounded-2xl"
-            maxLength={60}
-          />
-          {errors["name"] && <p className="mt-1 text-xs text-destructive">{errors["name"]}</p>}
-        </div>
-
-        {/* Slug */}
-        <div>
-          <Label htmlFor="slug" className="text-sm font-semibold">
-            Hub URL Slug *
-          </Label>
-          <div className="mt-1.5 flex items-center rounded-2xl border border-input bg-muted/50 px-3 py-2 text-sm">
-            <span className="text-muted-foreground shrink-0 select-none">
-              {siteUrl("/hubs/").replace(/^https?:\/\//, "")}
-            </span>
-            <input
-              id="slug"
-              value={slug}
-              onChange={(e) => {
-                setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""));
-                setManualSlug(true);
-              }}
-              className="min-w-0 flex-1 bg-transparent px-1 outline-none font-medium"
-              placeholder="my-hub"
-              maxLength={40}
+          {/* Mobile Live Preview Strip */}
+          <div className="lg:hidden">
+            <HubLivePreviewCard
+              name={previewName}
+              slug={previewSlug}
+              tagline={tagline}
+              description={description}
+              avatarUrl={avatarUrl}
+              categoryLabel={selectedCategoryMeta.label}
+              categoryEmoji={selectedCategoryMeta.emoji}
+              access={access}
+              resourceCount={resources.filter((r) => r.label.trim() && r.url.trim()).length}
             />
           </div>
-          {errors["slug"] && <p className="mt-1 text-xs text-destructive">{errors["slug"]}</p>}
-        </div>
 
-        {/* Tagline */}
-        <div>
-          <Label htmlFor="tagline" className="text-sm font-semibold">
-            Tagline <span className="text-muted-foreground font-normal">(under 120 chars)</span>
-          </Label>
-          <Input
-            id="tagline"
-            value={tagline}
-            onChange={(e) => setTagline(e.target.value)}
-            placeholder="One-liner about who builds here"
-            className="mt-1.5 h-12 rounded-2xl"
-            maxLength={120}
+          {/* 1. Hub Emblem Picker */}
+          <ImageUploadField
+            folder="hubs"
+            userId={user.id}
+            value={avatarUrl}
+            onChange={setAvatarUrl}
+            label="Hub Identity Emblem"
+            placeholder="https://…/hub-logo.png"
+            fallbackName={name || "Hub"}
+            shape="rounded"
+            inputId="hub-avatar"
+            disabled={mutation.isPending}
           />
-          {errors["tagline"] && (
-            <p className="mt-1 text-xs text-destructive">{errors["tagline"]}</p>
-          )}
-        </div>
 
-        {/* Category */}
-        <fieldset>
-          <legend className="text-sm font-semibold">Category *</legend>
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            {HUB_CATEGORIES.map((c) => (
-              <button
-                type="button"
-                key={c.value}
-                onClick={() => setCategory(c.value)}
-                aria-pressed={category === c.value}
-                className={cn(
-                  "rounded-full border px-4 py-2 text-sm font-medium transition-all active:scale-95",
-                  category === c.value
-                    ? "border-foreground bg-lime text-lime-foreground shadow-[2px_2px_0_var(--foreground)]"
-                    : "border-border bg-card hover:bg-secondary",
+          {/* 2. Unified Inline Identity Sheet (Reference 3 pattern: soft container, hairline dividers) */}
+          <InlineFieldGroup>
+            <InlineFieldRow
+              icon={<Sparkles className="size-4" />}
+              label="Hub Name"
+              htmlFor="name"
+              error={errors["name"]}
+            >
+              <input
+                id="name"
+                value={name}
+                onChange={(e) => onNameChange(e.target.value)}
+                placeholder="e.g. Lagos AI Builders or YC W26 Cohort"
+                maxLength={60}
+                className="w-full bg-transparent text-base font-bold text-foreground placeholder:text-muted-foreground/70 outline-none"
+              />
+            </InlineFieldRow>
+
+            <InlineFieldRow
+              icon={<AtSign className="size-4" />}
+              label="Hub Handle"
+              htmlFor="slug"
+              error={errors["slug"]}
+            >
+              <div className="flex items-center text-sm">
+                <span className="text-muted-foreground shrink-0 select-none text-xs">
+                  {siteUrl("/hubs/").replace(/^https?:\/\//, "")}
+                </span>
+                <input
+                  id="slug"
+                  value={slug}
+                  onChange={(e) => {
+                    setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""));
+                    setManualSlug(true);
+                  }}
+                  placeholder="your-hub"
+                  maxLength={40}
+                  className="min-w-0 flex-1 bg-transparent px-1 font-semibold text-foreground placeholder:text-muted-foreground/60 outline-none"
+                />
+              </div>
+            </InlineFieldRow>
+
+            <InlineFieldRow
+              icon={<AlignLeft className="size-4" />}
+              label="One-line Tagline"
+              htmlFor="tagline"
+              error={errors["tagline"]}
+            >
+              <input
+                id="tagline"
+                value={tagline}
+                onChange={(e) => setTagline(e.target.value)}
+                placeholder="Who builds here and what brings you together"
+                maxLength={120}
+                className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground/70 outline-none"
+              />
+            </InlineFieldRow>
+
+            <InlineFieldRow
+              icon={<BookOpen className="size-4" />}
+              label="About this Hub"
+              htmlFor="description"
+              error={errors["description"]}
+            >
+              <Textarea
+                id="description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={3}
+                placeholder="Describe your discussions, weekly demos, or community mission…"
+                maxLength={2000}
+                className="min-h-[76px] resize-none border-0 bg-transparent px-0 py-0 text-sm shadow-none focus-visible:ring-0"
+              />
+            </InlineFieldRow>
+          </InlineFieldGroup>
+
+          {/* 3. Visual Category Cards */}
+          <fieldset className="space-y-2.5">
+            <legend className="px-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Community Focus
+            </legend>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+              {HUB_CATEGORIES.map((c) => (
+                <VisualOptionCard
+                  key={c.value}
+                  selected={category === c.value}
+                  onClick={() => setCategory(c.value)}
+                  icon={<span className="text-lg leading-none">{c.emoji}</span>}
+                  title={c.label}
+                />
+              ))}
+            </div>
+            {errors["category"] && (
+              <p className="text-xs font-medium text-destructive">{errors["category"]}</p>
+            )}
+          </fieldset>
+
+          {/* 4. Contextual Settings Tiles (Reference 3 horizontal/grid cards with inline switches) */}
+          <section className="space-y-2.5">
+            <p className="px-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Privacy &amp; Space Controls
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <SettingTileCard
+                icon={
+                  access === "private" ? <Lock className="size-4" /> : <Globe className="size-4" />
+                }
+                title={access === "private" ? "Private Community" : "Public Community"}
+                description={
+                  access === "private"
+                    ? "Visible only to approved or invited members."
+                    : "Anyone on Ping can discover and join immediately."
+                }
+                active={access === "private"}
+                control={
+                  <Switch
+                    id="hub-private-switch"
+                    aria-label="Make this Hub private"
+                    checked={access === "private"}
+                    onCheckedChange={(checked) => setAccess(checked ? "private" : "public")}
+                  />
+                }
+              />
+
+              <SettingTileCard
+                icon={<Users className="size-4" />}
+                title="Instant Rooms Included"
+                description="Live group chat, threaded feed, events, and member directory launch automatically."
+                active
+                control={
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
+                    Ready
+                  </span>
+                }
+              />
+            </div>
+          </section>
+
+          {/* 5. Progressive Disclosure: Guidelines & Resource Links */}
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={() => setShowGuidelines((v) => !v)}
+              aria-expanded={showGuidelines}
+              className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card/80 px-4 py-3 text-left transition-colors hover:bg-secondary/40"
+            >
+              <span className="flex items-center gap-3">
+                <span className="flex size-8 items-center justify-center rounded-xl bg-secondary text-primary">
+                  <ShieldCheck className="size-4" />
+                </span>
+                <span>
+                  <span className="block text-sm font-semibold text-foreground">
+                    Community Guidelines
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    {rules.trim() ? "Custom guidelines added" : "Optional rules for new members"}
+                  </span>
+                </span>
+              </span>
+              {showGuidelines ? (
+                <ChevronUp className="size-4 text-muted-foreground" />
+              ) : (
+                <ChevronDown className="size-4 text-muted-foreground" />
+              )}
+            </button>
+
+            {showGuidelines && (
+              <div className="rounded-2xl border border-border/70 bg-secondary/30 p-4">
+                <Textarea
+                  id="rules"
+                  value={rules}
+                  onChange={(e) => setRules(e.target.value)}
+                  rows={3}
+                  placeholder="e.g. Share real progress, help peers ship, zero unsolicited spam."
+                  className="rounded-xl bg-card resize-y text-sm"
+                  maxLength={2000}
+                />
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowResources((v) => !v)}
+              aria-expanded={showResources}
+              className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card/80 px-4 py-3 text-left transition-colors hover:bg-secondary/40"
+            >
+              <span className="flex items-center gap-3">
+                <span className="flex size-8 items-center justify-center rounded-xl bg-secondary text-primary">
+                  <Link2 className="size-4" />
+                </span>
+                <span>
+                  <span className="block text-sm font-semibold text-foreground">
+                    Pinned Resource Links
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    {resources.length > 0
+                      ? `${resources.length} link${resources.length === 1 ? "" : "s"} attached`
+                      : "Optional handbook, GitHub, or portal links (up to 10)"}
+                  </span>
+                </span>
+              </span>
+              {showResources ? (
+                <ChevronUp className="size-4 text-muted-foreground" />
+              ) : (
+                <ChevronDown className="size-4 text-muted-foreground" />
+              )}
+            </button>
+
+            {showResources && (
+              <div className="rounded-2xl border border-border/70 bg-secondary/30 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs text-muted-foreground">
+                    Links must begin with <code className="font-mono">https://</code>.
+                  </p>
+                  {resources.length < 10 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={addResource}
+                      className="rounded-xl h-8 text-xs gap-1"
+                    >
+                      <Plus className="size-3.5" /> Add link
+                    </Button>
+                  )}
+                </div>
+                {errors["resources"] && (
+                  <p className="text-xs text-destructive">{errors["resources"]}</p>
                 )}
-              >
-                <span>{c.emoji}</span> {c.label}
-              </button>
-            ))}
-          </div>
-          {errors["category"] && (
-            <p className="mt-1 text-xs text-destructive">{errors["category"]}</p>
-          )}
-        </fieldset>
-
-        {/* Access Type */}
-        <fieldset>
-          <legend className="text-sm font-semibold">Access Tier *</legend>
-          <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
-            <label
-              className={cn(
-                "flex cursor-pointer items-start gap-3 rounded-2xl border p-4 text-sm transition-colors",
-                access === "public"
-                  ? "border-primary bg-accent/60"
-                  : "border-border hover:bg-secondary",
-              )}
-            >
-              <input
-                type="radio"
-                name="access"
-                value="public"
-                checked={access === "public"}
-                onChange={() => setAccess("public")}
-                className="mt-0.5 accent-[var(--primary)]"
-              />
-              <div>
-                <div className="flex items-center gap-1.5 font-semibold">
-                  <Globe className="size-4" /> Public
+                <div className="space-y-2.5">
+                  {resources.map((res, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                      <Input
+                        placeholder="Label (e.g. Docs)"
+                        value={res.label}
+                        onChange={(e) => updateResource(i, "label", e.target.value)}
+                        className="w-1/3 rounded-xl bg-card text-xs"
+                        maxLength={40}
+                      />
+                      <Input
+                        type="url"
+                        placeholder="https://…"
+                        value={res.url}
+                        onChange={(e) => updateResource(i, "url", e.target.value)}
+                        className="flex-1 rounded-xl bg-card text-xs"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => removeResource(i)}
+                        className="size-9 shrink-0 text-muted-foreground hover:text-destructive"
+                        aria-label="Remove link"
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+                  ))}
+                  {resources.length === 0 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={addResource}
+                      className="w-full rounded-xl border-dashed text-xs gap-1.5"
+                    >
+                      <Plus className="size-3.5" /> Add your first Hub link
+                    </Button>
+                  )}
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Anyone can discover, view, and join this hub instantly.
-                </p>
               </div>
-            </label>
-
-            <label
-              className={cn(
-                "flex cursor-pointer items-start gap-3 rounded-2xl border p-4 text-sm transition-colors",
-                access === "private"
-                  ? "border-primary bg-accent/60"
-                  : "border-border hover:bg-secondary",
-              )}
-            >
-              <input
-                type="radio"
-                name="access"
-                value="private"
-                checked={access === "private"}
-                onChange={() => setAccess("private")}
-                className="mt-0.5 accent-[var(--primary)]"
-              />
-              <div>
-                <div className="flex items-center gap-1.5 font-semibold">
-                  <Lock className="size-4" /> Private
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Content is visible only to members. Requires invitation or request approval.
-                </p>
-              </div>
-            </label>
-          </div>
-        </fieldset>
-
-        {/* Description */}
-        <div>
-          <Label htmlFor="description" className="text-sm font-semibold">
-            About the Hub
-          </Label>
-          <Textarea
-            id="description"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            rows={4}
-            placeholder="Describe what kind of projects, goals, or discussions belong here…"
-            className="mt-1.5 rounded-2xl resize-y"
-            maxLength={2000}
-          />
-        </div>
-
-        {/* Guidelines / Rules */}
-        <div>
-          <Label htmlFor="rules" className="text-sm font-semibold">
-            Community Guidelines / Rules
-          </Label>
-          <Textarea
-            id="rules"
-            value={rules}
-            onChange={(e) => setRules(e.target.value)}
-            rows={3}
-            placeholder="e.g. Share honest updates, celebrate peer launches, no spam."
-            className="mt-1.5 rounded-2xl resize-y"
-            maxLength={2000}
-          />
-        </div>
-
-        {/* Resource Links Repeater */}
-        <div>
-          <div className="flex items-center justify-between">
-            <Label className="text-sm font-semibold">
-              Resource Links <span className="text-muted-foreground font-normal">(up to 10)</span>
-            </Label>
-            {resources.length < 10 && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={addResource}
-                className="rounded-full h-8"
-              >
-                <Plus className="size-3.5" /> Add Link
-              </Button>
             )}
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Add links to Discord, GitHub, documentation, or portals for members. Must start with
-            https://.
-          </p>
-          {errors["resources"] && (
-            <p className="mt-1 text-xs text-destructive">{errors["resources"]}</p>
+
+          {/* 6. Visible Entitlement Clarity (Locked features stay visible!) */}
+          {!hubCreateDecision.allowed ? (
+            <FeatureGate featureKey="hubs.create" />
+          ) : !hubManageDecision.allowed ? (
+            <FeatureGate featureKey="hubs.manage" compact />
+          ) : null}
+
+          {formError && (
+            <div
+              role="alert"
+              className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-xs font-medium text-destructive"
+            >
+              {formError}
+            </div>
           )}
 
-          <div className="mt-3 space-y-3">
-            {resources.map((res, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <Input
-                  placeholder="Label (e.g. Discord)"
-                  value={res.label}
-                  onChange={(e) => updateResource(i, "label", e.target.value)}
-                  className="w-1/3 rounded-xl"
-                  maxLength={40}
-                />
-                <Input
-                  type="url"
-                  placeholder="https://discord.gg/..."
-                  value={res.url}
-                  onChange={(e) => updateResource(i, "url", e.target.value)}
-                  className="flex-1 rounded-xl"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => removeResource(i)}
-                  className="size-9 shrink-0 text-muted-foreground hover:text-destructive"
-                  aria-label="Remove link"
-                >
-                  <Trash2 className="size-4" />
-                </Button>
-              </div>
-            ))}
+          {/* Primary CTA Bar */}
+          <div className="flex flex-col-reverse gap-2.5 pt-2 sm:flex-row sm:items-center sm:justify-between">
+            <Button asChild variant="ghost" className="min-h-[48px] rounded-2xl">
+              <Link to="/hubs">Cancel</Link>
+            </Button>
+            <Button
+              type="submit"
+              variant="hero"
+              size="lg"
+              disabled={mutation.isPending || !hubCreateDecision.allowed}
+              className="min-h-[50px] rounded-2xl px-8 font-bold shadow-lift sm:min-w-[200px]"
+            >
+              {mutation.isPending ? "Creating Hub…" : "Create Hub"}
+            </Button>
           </div>
+        </form>
+
+        {/* RIGHT COLUMN (Desktop) — Sticky Live Hub Card Preview */}
+        <aside className="hidden lg:block lg:sticky lg:top-20 space-y-4">
+          <p className="px-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Live Community Preview
+          </p>
+          <HubLivePreviewCard
+            name={previewName}
+            slug={previewSlug}
+            tagline={tagline}
+            description={description}
+            avatarUrl={avatarUrl}
+            categoryLabel={selectedCategoryMeta.label}
+            categoryEmoji={selectedCategoryMeta.emoji}
+            access={access}
+            resourceCount={resources.filter((r) => r.label.trim() && r.url.trim()).length}
+          />
+          <div className="rounded-2xl border border-border/70 bg-secondary/35 p-4 text-xs text-muted-foreground space-y-1.5">
+            <p className="font-semibold text-foreground flex items-center gap-1.5">
+              <Crown className="size-3.5 text-gold" /> Membership &amp; Roles
+            </p>
+            <p className="leading-relaxed">
+              You start as Hub Owner with full chat, broadcast, and member controls. Expanded Hub
+              governance scales with Builder Plus and Builder Pro.
+            </p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function HubLivePreviewCard({
+  name,
+  slug,
+  tagline,
+  description,
+  avatarUrl,
+  categoryLabel,
+  categoryEmoji,
+  access,
+  resourceCount,
+}: {
+  name: string;
+  slug: string;
+  tagline: string;
+  description: string;
+  avatarUrl: string;
+  categoryLabel: string;
+  categoryEmoji: string;
+  access: "public" | "private";
+  resourceCount: number;
+}) {
+  return (
+    <div
+      data-testid="hub-live-preview"
+      className="surface-card overflow-hidden rounded-[1.75rem] border border-border/75 shadow-sm"
+    >
+      {/* Atmospheric Emerald-Obsidian Banner */}
+      <div className="relative h-24 bg-gradient-to-br from-emerald-950 via-emerald-900/90 to-neutral-950 p-4">
+        <div className="flex items-center justify-between text-[11px] font-semibold text-emerald-100/85">
+          <span>
+            {categoryEmoji} {categoryLabel}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            {access === "private" ? <Lock className="size-3" /> : <Globe className="size-3" />}
+            {access === "private" ? "Private" : "Public"}
+          </span>
+        </div>
+      </div>
+
+      {/* Overlapping Emblem + Identity */}
+      <div className="px-5 pb-5">
+        <div className="-mt-9 flex items-end justify-between gap-3">
+          <div className="flex size-16 items-center justify-center overflow-hidden rounded-2xl border-2 border-card bg-emerald-950 font-display text-lg font-extrabold text-emerald-200 shadow-md">
+            {avatarUrl ? (
+              <img src={avatarUrl} alt={name} className="h-full w-full object-cover" />
+            ) : (
+              getPreviewInitials(name, "HB")
+            )}
+          </div>
+          <span className="text-[11px] font-mono text-muted-foreground truncate">/hubs/{slug}</span>
         </div>
 
-        {/* Hub Emblem / Image (optional) */}
-        <ImageUploadField
-          folder="hubs"
-          userId={user.id}
-          value={avatarUrl}
-          onChange={setAvatarUrl}
-          label="Hub Emblem / Image (optional)"
-          placeholder="https://…/hub-logo.png"
-          fallbackName={name || "Hub"}
-          shape="rounded"
-          inputId="hub-avatar"
-          disabled={mutation.isPending}
-        />
-
-        {formError && (
-          <div
-            role="alert"
-            className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-xs font-medium text-destructive"
-          >
-            {formError}
-          </div>
+        <h2 className="mt-3 font-display text-xl font-extrabold tracking-tight text-foreground truncate">
+          {name}
+        </h2>
+        <p className="mt-1 text-xs font-medium text-foreground/80 line-clamp-2">
+          {tagline.trim() || "Add a short tagline so builders know what this Hub is about."}
+        </p>
+        {description.trim() && (
+          <p className="mt-2 text-xs leading-relaxed text-muted-foreground line-clamp-3">
+            {description.trim()}
+          </p>
         )}
 
-        {/* Actions */}
-        <div className="pt-4 flex items-center justify-end gap-3 border-t border-border">
-          <Button asChild variant="outline" className="rounded-full">
-            <Link to="/hubs">Cancel</Link>
-          </Button>
-          <Button
-            type="submit"
-            variant="hero"
-            size="lg"
-            disabled={mutation.isPending}
-            className="rounded-full px-8 shadow-lift"
-          >
-            {mutation.isPending ? "Creating Hub…" : "Create Hub"}
-          </Button>
+        <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3 text-[11px] text-muted-foreground">
+          <span>1 member · Founder</span>
+          <span>
+            {resourceCount > 0 ? `${resourceCount} resource links` : "Chat · Feed · Events"}
+          </span>
         </div>
-      </form>
+      </div>
     </div>
   );
 }

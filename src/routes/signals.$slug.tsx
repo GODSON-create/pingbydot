@@ -60,6 +60,14 @@ import {
 import { pageHead } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { QueryErrorCard } from "@/components/QueryErrorCard";
+import {
+  InlineFieldGroup,
+  InlineFieldRow,
+  SettingTileCard,
+  SheetGrabHandle,
+  VisualOptionCard,
+} from "@/components/creation/CreationPrimitives";
+import { SIGNAL_BROADCAST_TYPES, SIGNAL_INSTITUTION_OPTIONS } from "@/lib/creation-helpers";
 
 export const Route = createFileRoute("/signals/$slug")({
   staticData: { sitemap: true },
@@ -242,55 +250,66 @@ function NewBroadcastDialog({
     );
   };
 
+  const activeTypeMeta =
+    SIGNAL_BROADCAST_TYPES.find((t) => t.value === category) ?? SIGNAL_BROADCAST_TYPES[0]!;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg rounded-3xl p-6 sm:p-8">
-        <DialogHeader>
-          <DialogTitle className="font-display text-xl">Publish Official Broadcast</DialogTitle>
+      <DialogContent
+        data-testid="signal-broadcast-composer"
+        className="max-w-2xl rounded-[2rem] p-5 sm:p-6 max-h-[92dvh] overflow-y-auto"
+      >
+        <SheetGrabHandle />
+        <DialogHeader className="text-left">
+          <DialogTitle className="font-display text-2xl font-extrabold flex items-center gap-2">
+            <Radio className="size-5 text-primary" /> Publish Signal Broadcast
+          </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
-            This message will be dispatched directly to all subscribers of this institutional
-            Signal.
+            Compose and preview your official announcement before dispatching to subscribers.
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-3 space-y-5">
+          {/* Signal Type Visual Selector Cards (no <select>) */}
           <div>
-            <Label className="text-xs font-semibold">Broadcast Title</Label>
-            <Input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Batch W26 Applications Open / Security Advisory"
-              className="mt-1 rounded-xl"
-              required
-            />
+            <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Signal Type
+            </p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {SIGNAL_BROADCAST_TYPES.map((opt) => (
+                <VisualOptionCard
+                  key={opt.value}
+                  selected={category === opt.value}
+                  onClick={() => setCategory(opt.value)}
+                  title={opt.label}
+                  subtitle={opt.description}
+                />
+              ))}
+            </div>
           </div>
 
-          <div>
-            <Label className="text-xs font-semibold">Category</Label>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="mt-1 flex h-10 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-            >
-              <option value="announcement">Announcement</option>
-              <option value="alert">Alert / Advisory</option>
-              <option value="update">Platform Update</option>
-              <option value="opportunity">Opportunity / Grant</option>
-              <option value="event">Event / Demo Day</option>
-            </select>
-          </div>
-
-          <div>
-            <Label className="text-xs font-semibold">Message Content</Label>
-            <Textarea
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              placeholder="Write the full announcement or bulletin…"
-              rows={5}
-              className="mt-1 rounded-xl resize-none"
-              required
-            />
-          </div>
+          {/* Content-First Unified Composer */}
+          <InlineFieldGroup>
+            <InlineFieldRow label="Headline">
+              <input
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. Batch W26 Applications Open / Security Advisory"
+                className="w-full bg-transparent font-display text-base font-extrabold text-foreground placeholder:text-muted-foreground/70 outline-none"
+                required
+              />
+            </InlineFieldRow>
+            <InlineFieldRow label="Announcement Body">
+              <Textarea
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                placeholder="Write the full announcement, timeline, or bulletin for subscribers…"
+                rows={5}
+                className="min-h-[110px] resize-none border-0 bg-transparent px-0 py-0 text-sm leading-relaxed shadow-none focus-visible:ring-0"
+                required
+              />
+            </InlineFieldRow>
+          </InlineFieldGroup>
 
           <ImageUploadField
             folder="signals"
@@ -301,29 +320,55 @@ function NewBroadcastDialog({
             placeholder="Upload an image or graphic…"
             fallbackName={title || "Signal"}
             shape="rounded"
+            compact
             disabled={createPost.isPending}
           />
 
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-secondary/40 px-4 py-3">
-            <div>
-              <p className="text-xs font-bold text-foreground">Mark as Urgent Alert</p>
-              <p className="text-[11px] text-muted-foreground">
-                Highlights this broadcast with an urgent status badge.
+          <SettingTileCard
+            icon={<Bell className="size-4" />}
+            title="Urgent Advisory Priority"
+            description="Marks this bulletin as time-sensitive with an Urgent status label."
+            active={isUrgent}
+            control={
+              <Switch
+                checked={isUrgent}
+                onCheckedChange={setIsUrgent}
+                aria-label="Mark broadcast as urgent"
+              />
+            }
+          />
+
+          {/* Live Subscriber Card Preview */}
+          {(title.trim() || content.trim()) && (
+            <div
+              data-testid="signal-broadcast-preview"
+              className="rounded-[1.35rem] border border-primary/30 bg-card/90 p-4 space-y-2"
+            >
+              <div className="flex items-center justify-between text-[11px] font-semibold">
+                <span className="text-primary uppercase tracking-wider">
+                  Live Subscriber Preview · {activeTypeMeta.label}
+                </span>
+                {isUrgent && (
+                  <span className="font-bold text-destructive uppercase tracking-wider">
+                    Urgent
+                  </span>
+                )}
+              </div>
+              <p className="font-display text-base font-bold text-foreground">
+                {title.trim() || "Untitled Broadcast"}
+              </p>
+              <p className="text-xs leading-relaxed text-muted-foreground whitespace-pre-wrap line-clamp-4">
+                {content.trim() || "Your message body will appear here."}
               </p>
             </div>
-            <Switch
-              checked={isUrgent}
-              onCheckedChange={setIsUrgent}
-              aria-label="Mark broadcast as urgent"
-            />
-          </div>
+          )}
 
-          <div className="pt-2 flex justify-end gap-2">
+          <div className="pt-2 border-t border-border/60 flex items-center justify-between gap-2">
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               onClick={() => onOpenChange(false)}
-              className="rounded-xl"
+              className="rounded-2xl min-h-[44px]"
             >
               Cancel
             </Button>
@@ -331,7 +376,7 @@ function NewBroadcastDialog({
               type="submit"
               variant="hero"
               disabled={createPost.isPending}
-              className="rounded-xl"
+              className="rounded-2xl min-h-[46px] px-6 font-bold shadow-lift"
             >
               {createPost.isPending ? "Broadcasting…" : "Dispatch Broadcast"}
             </Button>
@@ -410,22 +455,36 @@ function ManagePublishersDialog({
           className="mt-4 space-y-3 rounded-2xl bg-secondary/40 p-4 border border-border/50"
         >
           <Label className="text-xs font-semibold">Add Publisher by Username</Label>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap sm:flex-nowrap gap-2">
             <Input
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="@username"
-              className="rounded-xl h-9 text-xs"
+              className="rounded-xl h-9 text-xs flex-1 min-w-[140px]"
               required
             />
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value as "admin" | "publisher")}
-              className="rounded-xl border border-border bg-card px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+            <div
+              role="group"
+              aria-label="Publisher role"
+              className="inline-flex rounded-xl border border-border bg-card p-0.5 shrink-0"
             >
-              <option value="publisher">Publisher</option>
-              <option value="admin">Admin</option>
-            </select>
+              {(["publisher", "admin"] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setRole(r)}
+                  aria-pressed={role === r}
+                  className={cn(
+                    "rounded-lg px-2.5 py-1 text-xs font-semibold capitalize transition-colors",
+                    role === r
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
             <Button
               type="submit"
               variant="hero"
@@ -638,6 +697,17 @@ function EditSignalDialog({
   const [avatarUrl, setAvatarUrl] = useState(signal.avatar_url || "");
   const [category, setCategory] = useState(signal.institution_type || "community");
 
+  useEffect(() => {
+    if (open) {
+      setName(signal.name || "");
+      setTagline(signal.tagline || "");
+      setDescription(signal.description || "");
+      setWebsiteUrl(signal.website_url || "");
+      setAvatarUrl(signal.avatar_url || "");
+      setCategory(signal.institution_type || "community");
+    }
+  }, [open, signal]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -665,9 +735,10 @@ function EditSignalDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg rounded-3xl p-6 sm:p-8 max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="font-display text-xl flex items-center gap-2">
+      <DialogContent className="max-w-lg rounded-[2rem] p-5 sm:p-6 max-h-[90dvh] overflow-y-auto">
+        <SheetGrabHandle />
+        <DialogHeader className="text-left">
+          <DialogTitle className="font-display text-xl font-extrabold flex items-center gap-2">
             <Settings className="size-5 text-primary" /> Edit Signal Channel
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
@@ -675,75 +746,72 @@ function EditSignalDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <div>
-            <Label className="text-xs font-semibold">Institution / Channel Name</Label>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="mt-1 rounded-xl"
-              required
-            />
-          </div>
-
-          <div>
-            <Label className="text-xs font-semibold">Tagline / Motto</Label>
-            <Input
-              value={tagline}
-              onChange={(e) => setTagline(e.target.value)}
-              placeholder="e.g. Official campus updates & emergency bulletins"
-              className="mt-1 rounded-xl"
-            />
-          </div>
-
-          <div>
-            <Label className="text-xs font-semibold">Category / Type</Label>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="mt-1 flex h-10 w-full rounded-xl border border-border bg-card px-3 py-2 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-            >
-              <option value="university">🎓 University / School</option>
-              <option value="company">🏢 Enterprise / Company</option>
-              <option value="incubator">🚀 Incubator / Accelerator</option>
-              <option value="government">🏛️ Government / Civic</option>
-              <option value="community">🤝 Community / Association</option>
-              <option value="other">🌐 Other Institution</option>
-            </select>
-          </div>
-
-          <div>
-            <Label className="text-xs font-semibold">Description</Label>
-            <Textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={4}
-              className="mt-1 rounded-xl resize-none text-xs"
-              placeholder="Describe what official broadcasts and notices subscribers can expect…"
-            />
-          </div>
-
-          <div>
-            <Label className="text-xs font-semibold">Official Website URL</Label>
-            <Input
-              value={websiteUrl}
-              onChange={(e) => setWebsiteUrl(e.target.value)}
-              placeholder="https://example.edu"
-              className="mt-1 rounded-xl"
-            />
-          </div>
-
+        <form onSubmit={handleSubmit} className="mt-3 space-y-4">
           <ImageUploadField
             folder="signals"
             userId={user?.id}
             value={avatarUrl}
             onChange={setAvatarUrl}
-            label="Avatar / Seal Logo"
+            label="Channel Emblem / Seal"
             placeholder="https://…/logo.png"
             fallbackName={name || "Signal"}
             shape="rounded"
+            compact
             disabled={updateMutation.isPending}
           />
+
+          <InlineFieldGroup>
+            <InlineFieldRow label="Channel Name">
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full bg-transparent text-sm font-bold text-foreground outline-none"
+                required
+              />
+            </InlineFieldRow>
+            <InlineFieldRow label="Tagline / Motto">
+              <input
+                value={tagline}
+                onChange={(e) => setTagline(e.target.value)}
+                placeholder="e.g. Official campus updates & emergency bulletins"
+                className="w-full bg-transparent text-sm text-foreground outline-none"
+              />
+            </InlineFieldRow>
+            <InlineFieldRow label="Description">
+              <Textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={3}
+                className="min-h-[68px] resize-none border-0 bg-transparent px-0 py-0 text-xs shadow-none focus-visible:ring-0"
+                placeholder="Describe what official broadcasts and notices subscribers can expect…"
+              />
+            </InlineFieldRow>
+            <InlineFieldRow label="Official Website">
+              <input
+                value={websiteUrl}
+                onChange={(e) => setWebsiteUrl(e.target.value)}
+                placeholder="https://example.edu"
+                className="w-full bg-transparent text-xs text-foreground outline-none"
+              />
+            </InlineFieldRow>
+          </InlineFieldGroup>
+
+          <div>
+            <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Institution Type
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {SIGNAL_INSTITUTION_OPTIONS.map((opt) => (
+                <VisualOptionCard
+                  key={opt.value}
+                  selected={category === opt.value}
+                  onClick={() => setCategory(opt.value)}
+                  title={opt.label}
+                  subtitle={opt.subtitle}
+                />
+              ))}
+            </div>
+          </div>
 
           <div className="pt-2 flex justify-end gap-2">
             <Button
@@ -1013,16 +1081,18 @@ function SignalDetailPage() {
                       Website
                     </a>
                   )}
-                  {!signal.verified && signal.verification_status !== "pending" && isSignalAdmin && (
-                    <button
-                      type="button"
-                      onClick={() => setVerifyDialogOpen(true)}
-                      className="inline-flex items-center gap-1 text-primary hover:underline font-semibold"
-                    >
-                      <ShieldCheck className="size-3.5" />
-                      Request Verification
-                    </button>
-                  )}
+                  {!signal.verified &&
+                    signal.verification_status !== "pending" &&
+                    isSignalAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => setVerifyDialogOpen(true)}
+                        className="inline-flex items-center gap-1 text-primary hover:underline font-semibold"
+                      >
+                        <ShieldCheck className="size-3.5" />
+                        Request Verification
+                      </button>
+                    )}
                 </div>
               </div>
             </div>

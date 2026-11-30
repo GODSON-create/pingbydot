@@ -63,18 +63,26 @@ function saveToStorage(next: OfflineQueuedAction[]) {
   listeners.forEach((fn) => fn());
 }
 
+const EMPTY_OFFLINE_QUEUE: OfflineQueuedAction[] = [];
+
+function subscribeOfflineQueue(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
+}
+
+function getServerOfflineQueueSnapshot(): OfflineQueuedAction[] {
+  return EMPTY_OFFLINE_QUEUE;
+}
+
 export function getOfflineQueueSnapshot(): OfflineQueuedAction[] {
   return cachedQueue;
 }
 
 export function useOfflineQueue(): OfflineQueuedAction[] {
   return useSyncExternalStore(
-    (cb) => {
-      listeners.add(cb);
-      return () => listeners.delete(cb);
-    },
-    () => cachedQueue,
-    () => [],
+    subscribeOfflineQueue,
+    getOfflineQueueSnapshot,
+    getServerOfflineQueueSnapshot,
   );
 }
 

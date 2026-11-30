@@ -7,9 +7,6 @@ import {
   Settings,
   Plus,
   ShieldCheck,
-  Sun,
-  Moon,
-  Laptop,
   LogOut,
   User,
   MoreVertical,
@@ -22,7 +19,6 @@ import {
   Megaphone,
   Sparkles,
   Code2,
-  Download,
   PanelLeftClose,
   PanelLeftOpen,
 } from "lucide-react";
@@ -32,7 +28,6 @@ import { checkAdminAccess } from "@/lib/admin.functions";
 import { useAuth } from "@/lib/auth";
 import { isNative } from "@/lib/native";
 import { useNavOverlay } from "@/lib/nav-overlay";
-import { useTheme } from "@/lib/theme";
 import { userConversationsQuery } from "@/lib/messages";
 import { dotSummaryQuery } from "@/lib/economy";
 import { FounderAvatar } from "@/components/ping/Avatar";
@@ -48,11 +43,9 @@ import {
 import { useNotificationsState, useSignOut } from "./SiteHeader";
 import { isClipsPath, isExplorePath, isInboxPath } from "./BottomNav";
 import { cn } from "@/lib/utils";
-import { toast } from "sonner";
 
 export function DesktopSidebar() {
   const { user, profile, ready } = useAuth();
-  const { theme, resolvedTheme, setTheme } = useTheme();
   const {
     openOverlay,
     closeOverlays,
@@ -77,7 +70,6 @@ export function DesktopSidebar() {
 
   const labelInline = effectiveCollapsed ? "hidden" : "hidden xl:inline truncate";
   const labelInlineBlock = effectiveCollapsed ? "hidden" : "hidden xl:inline-block truncate";
-  const rowAlign = effectiveCollapsed ? "justify-center" : "justify-center xl:justify-start";
   const rowBetween = effectiveCollapsed ? "justify-center" : "justify-center xl:justify-between";
 
   const verifyAdmin = useServerFn(checkAdminAccess);
@@ -93,16 +85,6 @@ export function DesktopSidebar() {
   const unreadMessages = conversations.reduce((sum, c) => sum + (c.unread_count ?? 0), 0);
   const { data: dotSummary } = useQuery(dotSummaryQuery(user?.id));
   const { hasUnread: hasUnreadNotifications } = useNotificationsState(user?.id);
-
-  const toggleTheme = () => {
-    const nextTheme = theme === "system" ? "light" : theme === "light" ? "dark" : "system";
-    setTheme(nextTheme);
-    toast.success(
-      nextTheme === "system"
-        ? "Theme: System Default"
-        : `Theme: ${nextTheme.charAt(0).toUpperCase() + nextTheme.slice(1)} Mode`,
-    );
-  };
 
   const primaryItems: Array<{
     to: string;
@@ -132,8 +114,6 @@ export function DesktopSidebar() {
         ]
       : [{ to: user ? "/settings" : "/login", label: "Profile", icon: User }]),
   ];
-
-  const ThemeIcon = theme === "system" ? Laptop : resolvedTheme === "dark" ? Moon : Sun;
 
   return (
     <>
@@ -252,7 +232,7 @@ export function DesktopSidebar() {
           </div>
         </div>
 
-        {/* 4. BOTTOM CONTROLS: NOTIFICATIONS, THEME TOGGLE & USER PROFILE */}
+        {/* 4. BOTTOM CONTROLS: NOTIFICATIONS & USER PROFILE */}
         <div className="space-y-2.5 pt-4 border-t border-border/50">
           <button
             type="button"
@@ -280,21 +260,6 @@ export function DesktopSidebar() {
                 aria-hidden="true"
               />
             )}
-          </button>
-
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className={cn(
-              "flex items-center gap-3 h-10 w-full rounded-2xl px-3 text-xs font-medium text-muted-foreground hover:bg-secondary/80 hover:text-foreground transition-all group",
-              rowAlign,
-            )}
-            title={`Switch Theme (Current: ${theme})`}
-          >
-            <ThemeIcon className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground transition-transform group-hover:rotate-12" />
-            <span className={cn(labelInline, "capitalize")}>
-              {theme === "system" ? "System Default" : `${theme} Mode`}
-            </span>
           </button>
 
           {ready && user ? (
@@ -369,7 +334,7 @@ export function DesktopSidebar() {
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild className="rounded-xl">
                   <Link to="/upgrades" onClick={closeOverlays} className="flex items-center gap-2">
-                    <Crown className="size-4 text-gold" /> DOT Memberships
+                    <Crown className="size-4 text-gold" /> Membership &amp; Plans
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild className="rounded-xl">
@@ -404,11 +369,6 @@ export function DesktopSidebar() {
                     className="flex items-center gap-2"
                   >
                     <Code2 className="size-4" /> Developer Platform
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild className="rounded-xl">
-                  <Link to="/download" onClick={closeOverlays} className="flex items-center gap-2">
-                    <Download className="size-4" /> Download Ping App
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild className="rounded-xl">

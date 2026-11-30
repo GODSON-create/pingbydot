@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import {
   Outlet,
   Link,
@@ -15,10 +15,11 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { sanitizeErrorMessage } from "../lib/error-diagnostics";
 import { applyDocumentLocale, useLocale } from "@/lib/i18n";
-import { initializeNativeApp } from "@/lib/native";
+import { initializeNativeApp, setPushRuntimeContext, syncPushTokenWithUser } from "@/lib/native";
 import { captureInboundReferral, recordShareEvent } from "@/lib/sharing/universal";
 import { useNavigate } from "@tanstack/react-router";
-import { AuthProvider } from "@/lib/auth";
+import { AuthProvider, useAuth } from "@/lib/auth";
+import { shouldHideSiteFooter } from "@/lib/entitlements";
 import { useFocusedWorkspace } from "@/lib/draft-store";
 import { NavOverlayProvider, useNavOverlay } from "@/lib/nav-overlay";
 import { ThemeProvider } from "@/lib/theme";
@@ -37,13 +38,7 @@ import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Keyboard } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  SITE_NAME,
-  appPath,
-  buildInternalNavigateOptions,
-  siteJsonLd,
-  siteUrl,
-} from "@/lib/site";
+import { SITE_NAME, appPath, buildInternalNavigateOptions, siteJsonLd, siteUrl } from "@/lib/site";
 
 function NotFoundComponent() {
   return (
@@ -184,6 +179,8 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootShellContent() {
   const { pathname, searchStr } = useLocation();
   const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { user } = useAuth();
   const { locale } = useLocale();
   const { helpOpen, setHelpOpen } = useKeyboardShortcuts();
   const { activeOverlay, isOpen, onOpenChangeFor, closeOverlays } = useNavOverlay();
@@ -214,6 +211,17 @@ function RootShellContent() {
   }, [pathname, searchStr]);
 
   useEffect(() => {
+    setPushRuntimeContext({}, user?.id ?? null);
+    if (user?.id) {
+      void syncPushTokenWithUser(user.id);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    const refreshAfterPush = () => {
+      void qc.invalidateQueries({ queryKey: ["header-notifications"] });
+      void qc.invalidateQueries({ queryKey: ["conversations"] });
+    };
     void initializeNativeApp(
       (path) => navigate(buildInternalNavigateOptions(path) as any),
       () => {
@@ -227,8 +235,12 @@ function RootShellContent() {
         }
         return false;
       },
+      {
+        onAlertReceived: refreshAfterPush,
+        onAlertTapped: refreshAfterPush,
+      },
     );
-  }, [navigate, helpOpen, setHelpOpen, activeOverlay, closeOverlays]);
+  }, [navigate, qc, helpOpen, setHelpOpen, activeOverlay, closeOverlays]);
 
   useEffect(() => {
     if (helpOpen) closeOverlays();
@@ -236,15 +248,13 @@ function RootShellContent() {
 
   const focusedWorkspace = useFocusedWorkspace();
   const hideBottomBar = shouldHideBottomNav(pathname) || focusedWorkspace;
-  const inInboxChats =
-    pathname === "/inbox" &&
-    !searchStr.includes("section=hubs") &&
-    !searchStr.includes("section=signals");
-  const hideFooter =
-    pathname.startsWith("/messages") ||
-    inInboxChats ||
-    isClipsPath(pathname) ||
-    shouldHideBottomNav(pathname);
+  const hideFooter = shouldHideSiteFooter({
+    pathname,
+    searchStr,
+    isAuthenticated: Boolean(user),
+    hideBottomNav: shouldHideBottomNav(pathname),
+    isClips: isClipsPath(pathname),
+  });
 
   return (
     <>

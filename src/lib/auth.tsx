@@ -1,14 +1,31 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type { User } from "@supabase/supabase-js";
+import type { User as FirebaseUser } from "firebase/auth";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import type { Profile } from "@/lib/pings";
 import { needsOnboarding } from "@/lib/pathways";
 import { ensureClientProfileRow } from "@/lib/ensure-profile";
+import { loadOrCreateFirebaseUserProfile, subscribeFirebaseAuth } from "@/lib/firebase";
+import {
+  buildFirebaseProfileFields,
+  isFirebaseAuthUser,
+  mapFirebaseProfileToPingProfile,
+  mapFirebaseUserToAuthUser,
+} from "@/lib/google-oauth-helpers";
 import { captureLandingAttribution, recordFirstMeaningfulSessionOnce } from "@/lib/economic-events";
 import { clearSessionRestoredFlag, trackSessionRestoredOnce } from "@/lib/telemetry";
 import { clearPwaCachesOnLogout, isRunningStandalonePwa } from "@/lib/pwa";
+import { clearPushNotificationsOnSignOut } from "@/lib/push-notifications";
 import { releaseAllRealtimeSubscriptions } from "@/lib/realtime";
 import { clearPrivateDmSignedUrlCache } from "@/lib/storage";
 
@@ -38,10 +55,13 @@ const Ctx = createContext<AuthCtx>({
 });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [ready, setReady] = useState(false);
+  const [supabaseUser, setSupabaseUser] = useState<User | null>(null);
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [supabaseReady, setSupabaseReady] = useState(false);
+  const [firebaseReady, setFirebaseReady] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
   const wasSignedInRef = useRef(false);
+  const prevFirebaseUidRef = useRef<string | null>(null);
   const qc = useQueryClient();
   const router = useRouter();
   const routerRef = useRef(router);
@@ -54,8 +74,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       const nextUser = session?.user ?? null;
-      setUser(nextUser);
-      setReady(true);
+      setSupabaseUser(nextUser);
+      setSupabaseReady(true);
 
       if (nextUser) {
         wasSignedInRef.current = true;
@@ -68,12 +88,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearPrivateDmSignedUrlCache();
         releaseAllRealtimeSubscriptions();
         void clearPwaCachesOnLogout();
+        void clearPushNotificationsOnSignOut();
         qc.removeQueries({ queryKey: ["my-profile"] });
-        if (wasSignedInRef.current && !intentionalSignOut) {
+        if (wasSignedInRef.current && !intentionalSignOut && !prevFirebaseUidRef.current) {
           setSessionExpired(true);
         }
-        wasSignedInRef.current = false;
-        intentionalSignOut = false;
+        if (!prevFirebaseUidRef.current) {
+          wasSignedInRef.current = false;
+          intentionalSignOut = false;
+        }
       }
 
       if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
@@ -90,8 +113,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setSessionExpired(true);
           await supabase.auth.signOut({ scope: "local" }).catch(() => {});
           if (active) {
-            setUser(null);
-            setReady(true);
+            setSupabaseUser(null);
+            setSupabaseReady(true);
           }
           return;
         }
@@ -104,14 +127,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setSessionExpired(true);
             await supabase.auth.signOut({ scope: "local" }).catch(() => {});
             if (active) {
-              setUser(null);
-              setReady(true);
+              setSupabaseUser(null);
+              setSupabaseReady(true);
             }
             return;
           }
           wasSignedInRef.current = true;
-          setUser(userData.user);
-          setReady(true);
+          setSupabaseUser(userData.user);
+          setSupabaseReady(true);
           return;
         }
 
@@ -119,28 +142,69 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (restoredUser) {
           wasSignedInRef.current = true;
         }
-        setUser(restoredUser);
-        setReady(true);
+        setSupabaseUser(restoredUser);
+        setSupabaseReady(true);
       } catch {
         if (active) {
-          setUser(null);
-          setReady(true);
+          setSupabaseUser(null);
+          setSupabaseReady(true);
         }
       }
     };
+
+    const unsubscribeFirebase = subscribeFirebaseAuth((nextFbUser) => {
+      if (!active) return;
+      const prevUid = prevFirebaseUidRef.current;
+      const nextUid = nextFbUser?.uid ?? null;
+      prevFirebaseUidRef.current = nextUid;
+      setFirebaseUser(nextFbUser);
+      setFirebaseReady(true);
+
+      if (nextFbUser) {
+        wasSignedInRef.current = true;
+        setSessionExpired(false);
+        intentionalSignOut = false;
+        if (prevUid !== nextUid) {
+          routerRef.current.invalidate();
+          qc.invalidateQueries({ queryKey: ["my-profile"] });
+        }
+      } else if (prevUid && !nextUid) {
+        clearSessionRestoredFlag();
+        void clearPushNotificationsOnSignOut();
+        qc.removeQueries({ queryKey: ["my-profile"] });
+        routerRef.current.invalidate();
+      }
+    });
 
     void restoreSession();
     return () => {
       active = false;
       data.subscription.unsubscribe();
+      unsubscribeFirebase();
     };
   }, [qc]);
 
+  const user = useMemo<User | null>(() => {
+    if (supabaseUser) return supabaseUser;
+    if (firebaseUser) return mapFirebaseUserToAuthUser(firebaseUser);
+    return null;
+  }, [supabaseUser, firebaseUser]);
+
+  const ready = supabaseReady && firebaseReady;
+
   const profileQ = useQuery({
-    queryKey: ["my-profile", user?.id],
+    queryKey: ["my-profile", user?.id, isFirebaseAuthUser(user) ? "firebase" : "supabase"],
     enabled: !!user,
     queryFn: async () => {
       if (!user) return null;
+      if (isFirebaseAuthUser(user) && firebaseUser) {
+        try {
+          return await loadOrCreateFirebaseUserProfile(firebaseUser);
+        } catch {
+          return mapFirebaseProfileToPingProfile(buildFirebaseProfileFields(firebaseUser));
+        }
+      }
+
       const { data, error } = await supabase
         .from("profiles")
         .select("*")
@@ -163,7 +227,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Lightweight authenticated presence heartbeat for reliable Admin online-now & DAU/WAU/MAU telemetry
   useEffect(() => {
-    if (!ready || !user || typeof window === "undefined") return;
+    if (!ready || !user || isFirebaseAuthUser(user) || typeof window === "undefined") return;
     const surface = isRunningStandalonePwa() ? "pwa" : "web";
     const beat = () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;

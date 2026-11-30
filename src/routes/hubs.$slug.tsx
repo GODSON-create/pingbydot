@@ -53,6 +53,16 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Switch } from "@/components/ui/switch";
+import {
+  InlineFieldGroup,
+  InlineFieldRow,
+  SettingTileCard,
+  SheetGrabHandle,
+  VisualOptionCard,
+} from "@/components/creation/CreationPrimitives";
+import { FeatureGate } from "@/components/entitlements/FeatureGate";
+import { useUserEntitlements } from "@/lib/use-entitlements";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -81,7 +91,6 @@ import { HubShareModal } from "@/components/hubs/HubShareModal";
 import { HubChat } from "@/components/hubs/HubChat";
 import { HubEventsSection } from "@/components/hubs/HubEventsSection";
 import { ResolvedMomentThumb } from "@/components/media/ResolvedPrivateMedia";
-import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { pageHead } from "@/lib/site";
 
@@ -438,6 +447,20 @@ function EditHubDialog({
   const [resources, setResources] = useState<HubResource[]>(hub.resources || []);
   const [newResLabel, setNewResLabel] = useState("");
   const [newResUrl, setNewResUrl] = useState("");
+  const entitlements = useUserEntitlements();
+  const hubManageDecision = entitlements.evaluate("hubs.manage");
+
+  useEffect(() => {
+    if (open) {
+      setName(hub.name);
+      setTagline(hub.tagline || "");
+      setDescription(hub.description || "");
+      setRules(hub.rules || "");
+      setCategory(hub.category);
+      setAccess(hub.access);
+      setResources(hub.resources || []);
+    }
+  }, [open, hub]);
 
   const updateMutation = useMutation({
     mutationFn: async () => {
@@ -482,13 +505,17 @@ function EditHubDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg rounded-3xl p-6 sm:p-8 max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="font-display text-xl flex items-center gap-2">
-            <Settings className="size-5 text-primary" /> Edit Hub Settings
+      <DialogContent
+        data-testid="hub-management-dialog"
+        className="max-w-xl rounded-[2rem] p-5 sm:p-6 max-h-[92dvh] overflow-y-auto"
+      >
+        <SheetGrabHandle />
+        <DialogHeader className="text-left">
+          <DialogTitle className="font-display text-2xl font-extrabold flex items-center gap-2">
+            <Settings className="size-5 text-primary" /> Manage Hub
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
-            Update your hub identity, visibility, guidelines, and official resources.
+            Update identity, privacy, community rules, and official resource links.
           </DialogDescription>
         </DialogHeader>
 
@@ -497,92 +524,96 @@ function EditHubDialog({
             e.preventDefault();
             updateMutation.mutate();
           }}
-          className="mt-4 space-y-4"
+          className="mt-3 space-y-5"
         >
-          <div>
-            <Label className="text-xs font-semibold">Hub Name</Label>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="mt-1 rounded-xl"
-              required
-              minLength={2}
-              maxLength={60}
-            />
-          </div>
+          {/* Identity Section */}
+          <InlineFieldGroup>
+            <InlineFieldRow label="Hub Name">
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full bg-transparent text-sm font-bold text-foreground outline-none"
+                required
+                minLength={2}
+                maxLength={60}
+              />
+            </InlineFieldRow>
+            <InlineFieldRow label="Tagline">
+              <input
+                value={tagline}
+                onChange={(e) => setTagline(e.target.value)}
+                placeholder="e.g. Where European AI founders share daily progress"
+                className="w-full bg-transparent text-sm text-foreground outline-none"
+                maxLength={120}
+              />
+            </InlineFieldRow>
+            <InlineFieldRow label="About this Hub">
+              <Textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Describe the mission and scope of this Hub…"
+                rows={3}
+                className="min-h-[68px] resize-none border-0 bg-transparent px-0 py-0 text-xs shadow-none focus-visible:ring-0"
+              />
+            </InlineFieldRow>
+            <InlineFieldRow label="Community Guidelines">
+              <Textarea
+                value={rules}
+                onChange={(e) => setRules(e.target.value)}
+                placeholder="1. Build in public with integrity&#10;2. Help fellow founders&#10;3. No unsolicited spam"
+                rows={3}
+                className="min-h-[64px] resize-none border-0 bg-transparent px-0 py-0 text-xs shadow-none focus-visible:ring-0"
+              />
+            </InlineFieldRow>
+          </InlineFieldGroup>
 
-          <div>
-            <Label className="text-xs font-semibold">Tagline</Label>
-            <Input
-              value={tagline}
-              onChange={(e) => setTagline(e.target.value)}
-              placeholder="e.g. Where European AI founders share daily progress"
-              className="mt-1 rounded-xl"
-              maxLength={120}
-            />
-          </div>
+          {/* Privacy & Access Tile (replaces <select>) */}
+          <SettingTileCard
+            icon={access === "private" ? <Lock className="size-4" /> : <Globe className="size-4" />}
+            title={access === "private" ? "Private Community" : "Public Community"}
+            description={
+              access === "private"
+                ? "Members join by invitation or staff approval."
+                : "Anyone on Ping can discover and join immediately."
+            }
+            active={access === "private"}
+            control={
+              <Switch
+                aria-label="Toggle private Hub access"
+                checked={access === "private"}
+                onCheckedChange={(checked) => setAccess(checked ? "private" : "public")}
+              />
+            }
+          />
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label className="text-xs font-semibold">Category</Label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value as HubCategory)}
-                className="mt-1 flex h-10 w-full rounded-xl border border-border bg-card px-3 py-2 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-              >
-                {HUB_CATEGORIES.map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.emoji} {c.label}
-                  </option>
-                ))}
-              </select>
+          {/* Category Visual Cards (replaces <select>) */}
+          <div>
+            <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Hub Focus Category
+            </p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {HUB_CATEGORIES.map((c) => (
+                <VisualOptionCard
+                  key={c.value}
+                  selected={category === c.value}
+                  onClick={() => setCategory(c.value)}
+                  icon={<span className="text-base leading-none">{c.emoji}</span>}
+                  title={c.label}
+                />
+              ))}
             </div>
-
-            <div>
-              <Label className="text-xs font-semibold">Access Visibility</Label>
-              <select
-                value={access}
-                onChange={(e) => setAccess(e.target.value as "public" | "private")}
-                className="mt-1 flex h-10 w-full rounded-xl border border-border bg-card px-3 py-2 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-              >
-                <option value="public">🌐 Public (Anyone can join & view)</option>
-                <option value="private">🔒 Private (Request or invite only)</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <Label className="text-xs font-semibold">Description / About</Label>
-            <Textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Describe the mission and scope of this Hub…"
-              rows={4}
-              className="mt-1 rounded-xl resize-none text-xs"
-            />
-          </div>
-
-          <div>
-            <Label className="text-xs font-semibold">Community Guidelines / Rules</Label>
-            <Textarea
-              value={rules}
-              onChange={(e) => setRules(e.target.value)}
-              placeholder="1. Build in public with integrity&#10;2. Help fellow founders&#10;3. No unsolicited sales spam"
-              rows={3}
-              className="mt-1 rounded-xl resize-none text-xs"
-            />
           </div>
 
           {/* Resources Manager */}
-          <div>
+          <div className="rounded-2xl border border-border/70 bg-secondary/30 p-4 space-y-2.5">
             <Label className="text-xs font-semibold">
               Official Resources ({resources.length}/10)
             </Label>
-            <div className="mt-2 space-y-2">
+            <div className="space-y-2">
               {resources.map((res, i) => (
                 <div
                   key={i}
-                  className="flex items-center justify-between gap-2 rounded-xl bg-secondary/50 p-2.5 text-xs border border-border/50"
+                  className="flex items-center justify-between gap-2 rounded-xl bg-card p-2.5 text-xs border border-border/60"
                 >
                   <div className="min-w-0">
                     <p className="font-semibold truncate">{res.label}</p>
@@ -592,8 +623,9 @@ function EditHubDialog({
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="size-6 text-muted-foreground hover:text-destructive shrink-0"
+                    className="size-7 text-muted-foreground hover:text-destructive shrink-0"
                     onClick={() => handleRemoveResource(i)}
+                    aria-label={`Remove ${res.label}`}
                   >
                     <Trash2 className="size-3.5" />
                   </Button>
@@ -603,23 +635,23 @@ function EditHubDialog({
               {resources.length < 10 && (
                 <div className="flex gap-2 pt-1">
                   <Input
-                    placeholder="Link Label (e.g. Handbook)"
+                    placeholder="Label (e.g. Handbook)"
                     value={newResLabel}
                     onChange={(e) => setNewResLabel(e.target.value)}
-                    className="rounded-xl h-8 text-xs w-1/3"
+                    className="rounded-xl h-9 text-xs w-1/3 bg-card"
                   />
                   <Input
                     placeholder="https://…"
                     value={newResUrl}
                     onChange={(e) => setNewResUrl(e.target.value)}
-                    className="rounded-xl h-8 text-xs flex-1"
+                    className="rounded-xl h-9 text-xs flex-1 bg-card"
                   />
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     onClick={handleAddResource}
-                    className="rounded-xl h-8 px-2.5 text-xs shrink-0"
+                    className="rounded-xl h-9 px-3 text-xs shrink-0"
                   >
                     <Plus className="size-3.5" />
                   </Button>
@@ -627,6 +659,9 @@ function EditHubDialog({
               )}
             </div>
           </div>
+
+          {/* Visible Hub Governance Entitlement Info */}
+          {!hubManageDecision.allowed && <FeatureGate featureKey="hubs.manage" compact />}
 
           {isOwner && (
             <div className="pt-4 border-t border-destructive/20">
@@ -1460,7 +1495,10 @@ function HubDetail() {
                 </div>
                 <div className="flex items-center gap-4">
                   <div className="flex items-center gap-2">
-                    <Label htmlFor="hub-notif-toggle" className="text-xs font-semibold cursor-pointer">
+                    <Label
+                      htmlFor="hub-notif-toggle"
+                      className="text-xs font-semibold cursor-pointer"
+                    >
                       Hub Alerts
                     </Label>
                     <Switch

@@ -63,6 +63,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { AdminEntitlementsPanel } from "@/components/admin/AdminEntitlementsPanel";
 
 export const Route = createFileRoute("/admin")({
   staticData: { sitemap: "exclude-subtree" },
@@ -204,7 +205,7 @@ function AdminControlCentre({
   const [activeModule, setActiveModule] = useState<AdminModuleId>(
     () => modules[0]?.id ?? "overview",
   );
-  const [subView, setSubView] = useState<ListView>("users");
+  const [subView, setSubView] = useState<ListView | "entitlements">("users");
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState("");
   const [draftSearch, setDraftSearch] = useState("");
@@ -274,6 +275,7 @@ function AdminControlCentre({
       return subView === "signals" ? "signals" : "hubs";
     }
     if (activeModule === "economy") {
+      if (subView === "entitlements") return null;
       return subView === "boosts" ? "boosts" : "plans";
     }
     if (activeModule === "business") return "businesses";
@@ -316,7 +318,7 @@ function AdminControlCentre({
     setDraftSearch("");
   };
 
-  const switchSubView = (next: ListView) => {
+  const switchSubView = (next: ListView | "entitlements") => {
     setSubView(next);
     setPage(0);
     setSearch("");
@@ -888,7 +890,7 @@ function AdminControlCentre({
               unavailableLabel="Pending 0035"
             />
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
               variant={activeListView === "plans" ? "default" : "outline"}
@@ -898,12 +900,21 @@ function AdminControlCentre({
             </Button>
             <Button
               size="sm"
+              variant={subView === "entitlements" ? "default" : "outline"}
+              onClick={() => switchSubView("entitlements")}
+              data-testid="admin-tab-entitlements"
+            >
+              <Crown className="size-3.5 mr-1.5" /> Memberships &amp; Grants
+            </Button>
+            <Button
+              size="sm"
               variant={activeListView === "boosts" ? "default" : "outline"}
               onClick={() => switchSubView("boosts")}
             >
               Boost Campaigns
             </Button>
           </div>
+          {subView === "entitlements" && <AdminEntitlementsPanel canManagePlans={canManagePlans} />}
         </section>
       )}
 

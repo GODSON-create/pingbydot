@@ -13,6 +13,7 @@ import { PingMark } from "@/components/BrandLogo";
 import { MomentComposer } from "@/components/moments/MomentComposer";
 import { ClipComposerDialog } from "@/components/clips/ClipComposerDialog";
 import { GoLiveDialog } from "@/components/live/GoLiveDialog";
+import { SheetGrabHandle } from "@/components/creation/CreationPrimitives";
 
 interface CreateStackModalProps {
   open: boolean;
@@ -47,6 +48,7 @@ export function CreateStackModal({ open, onOpenChange }: CreateStackModalProps) 
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-md rounded-[2rem] border border-border/80 bg-card p-6 sm:p-7 shadow-lift">
+          <SheetGrabHandle />
           <DialogHeader className="text-left">
             <DialogTitle className="font-display text-2xl font-extrabold tracking-tight">
               Create on PING
@@ -285,11 +287,7 @@ export function CreateStackModal({ open, onOpenChange }: CreateStackModalProps) 
       </Dialog>
 
       <MomentComposer open={momentOpen} onOpenChange={setMomentOpen} />
-      <ClipComposerDialog
-        open={clipOpen}
-        onOpenChange={setClipOpen}
-        navigateToClipOnSuccess
-      />
+      <ClipComposerDialog open={clipOpen} onOpenChange={setClipOpen} navigateToClipOnSuccess />
       <GoLiveDialog open={liveOpen} onOpenChange={setLiveOpen} />
     </>
   );

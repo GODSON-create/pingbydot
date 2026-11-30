@@ -15,9 +15,11 @@ import {
   BarChart3,
   Briefcase,
   Coins,
+  Download,
   Eye,
   Heart,
   Info,
+  Lock,
   MessageCircle,
   Radio,
   ShieldCheck,
@@ -36,6 +38,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PingMark } from "@/components/BrandLogo";
 import { cn } from "@/lib/utils";
+import { FeatureGate } from "@/components/entitlements/FeatureGate";
+import { useUserEntitlements } from "@/lib/use-entitlements";
+import { escapeCsvCell } from "@/lib/push-alert-parser";
 
 export const Route = createFileRoute("/_authenticated/analytics")({
   staticData: { sitemap: false },
@@ -56,15 +61,22 @@ const RANGE_OPTIONS = [7, 30, 90] as const;
 
 function AnalyticsPage() {
   const { user, profile } = useAuth();
-  const [rangeDays, setRangeDays] = useState<(typeof RANGE_OPTIONS)[number]>(30);
+  const entitlements = useUserEntitlements();
+  const canUseAdvancedAnalytics = entitlements.evaluate("analytics.advanced").allowed;
+  const canExportAnalytics = entitlements.evaluate("data.advanced_exports").allowed;
+  const [rangeDays, setRangeDays] = useState<(typeof RANGE_OPTIONS)[number]>(7);
+  const [attemptedLockedRange, setAttemptedLockedRange] = useState<number | null>(null);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  const { data: analytics, isLoading } = useQuery(creatorAnalyticsQuery(user?.id, rangeDays));
-  const { data: econSummary } = useQuery(creatorEconomicSummaryQuery(user?.id, rangeDays));
+  const effectiveRangeDays = !canUseAdvancedAnalytics && rangeDays > 7 ? 7 : rangeDays;
+  const { data: analytics, isLoading } = useQuery(
+    creatorAnalyticsQuery(user?.id, effectiveRangeDays),
+  );
+  const { data: econSummary } = useQuery(creatorEconomicSummaryQuery(user?.id, effectiveRangeDays));
   const { data: commercialProfile } = useQuery(creatorCommercialProfileQuery(user?.id));
   const saveCommercial = useSaveCreatorCommercialProfile(user?.id);
 
@@ -177,22 +189,67 @@ function AnalyticsPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-full border border-border bg-secondary/60 p-1">
-            {RANGE_OPTIONS.map((days) => (
-              <button
-                key={days}
-                type="button"
-                onClick={() => setRangeDays(days)}
-                className={cn(
-                  "rounded-full px-3 py-1 text-xs font-semibold transition-colors",
-                  rangeDays === days
-                    ? "bg-foreground text-background"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {days}d
-              </button>
-            ))}
+            {RANGE_OPTIONS.map((days) => {
+              const isLockedRange = days > 7 && !canUseAdvancedAnalytics;
+              return (
+                <button
+                  key={days}
+                  type="button"
+                  onClick={() => {
+                    if (isLockedRange) {
+                      setAttemptedLockedRange(days);
+                      return;
+                    }
+                    setAttemptedLockedRange(null);
+                    setRangeDays(days);
+                  }}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-colors",
+                    effectiveRangeDays === days
+                      ? "bg-foreground text-background"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {isLockedRange && <Lock className="size-3" />}
+                  {days}d
+                </button>
+              );
+            })}
           </div>
+          {canExportAnalytics && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="rounded-full gap-1.5"
+              onClick={() => {
+                if (!analytics) return;
+                const rows = [
+                  ["date", "likes", "replies"].join(","),
+                  ...analytics.dailySeries.map((pt) =>
+                    [
+                      escapeCsvCell(pt.label),
+                      escapeCsvCell(String(pt.likes)),
+                      escapeCsvCell(String(pt.replies)),
+                    ].join(","),
+                  ),
+                ].join("\r\n");
+                const blob = new Blob([rows], { type: "text/csv;charset=utf-8;" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = `ping-analytics-${effectiveRangeDays}d.csv`;
+                link.style.display = "none";
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                toast.success("Analytics CSV exported.");
+              }}
+            >
+              <Download className="size-3.5" /> Export CSV
+            </Button>
+          )}
           <Button asChild variant="outline" size="sm" className="rounded-full">
             <Link to="/balance">
               <Coins className="size-4" />
@@ -201,6 +258,22 @@ function AnalyticsPage() {
           </Button>
         </div>
       </div>
+
+      {attemptedLockedRange && !canUseAdvancedAnalytics && (
+        <div className="mt-4">
+          <FeatureGate featureKey="analytics.advanced" compact>
+            <></>
+          </FeatureGate>
+        </div>
+      )}
+
+      {!canExportAnalytics && (
+        <div className="mt-4">
+          <FeatureGate featureKey="data.advanced_exports" compact>
+            <></>
+          </FeatureGate>
+        </div>
+      )}
 
       {/* KPI Grid */}
       <section className="mt-7 grid grid-cols-2 gap-3.5 sm:grid-cols-4">

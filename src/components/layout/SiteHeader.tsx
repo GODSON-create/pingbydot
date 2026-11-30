@@ -11,9 +11,6 @@ import {
   Inbox,
   Radio,
   MessageSquare,
-  Sun,
-  Moon,
-  Laptop,
   BarChart3,
   Coins,
   Crown,
@@ -38,7 +35,7 @@ import { isNative } from "@/lib/native";
 import { buildInternalNavigateOptions } from "@/lib/site";
 import { markWelcomeSeen } from "@/lib/pathways";
 import { useNavOverlay } from "@/lib/nav-overlay";
-import { useTheme } from "@/lib/theme";
+import { signOutFirebase } from "@/lib/firebase";
 import { clearSessionRestoredFlag } from "@/lib/telemetry";
 import { useInboxRealtime, userConversationsQuery } from "@/lib/messages";
 import { dotSummaryQuery } from "@/lib/economy";
@@ -48,10 +45,12 @@ import {
   markCentralNotificationsRead,
   type GroupedNotification,
 } from "@/lib/notifications";
+import { hydrateStoredPushAlerts, usePushNotificationState } from "@/lib/push-notifications";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { FounderAvatar } from "@/components/ping/Avatar";
 import { BrandLogo } from "@/components/BrandLogo";
+import { Notifications } from "@/components/notifications/Notifications";
 import { isClipsPath, isExplorePath, isInboxPath } from "./BottomNav";
 import {
   DropdownMenu,
@@ -86,7 +85,7 @@ export function useSignOut() {
     await qc.cancelQueries();
     qc.clear();
     try {
-      await supabase.auth.signOut();
+      await Promise.allSettled([signOutFirebase(), supabase.auth.signOut()]);
     } catch {
       await supabase.auth.signOut({ scope: "local" }).catch(() => {});
     }
@@ -129,7 +128,12 @@ function useNotificationsQuery(userId?: string) {
 export function useNotificationsState(userId?: string) {
   const qc = useQueryClient();
   const query = useNotificationsQuery(userId);
+  const pushState = usePushNotificationState();
   const rawNotifications = useMemo(() => query.data ?? [], [query.data]);
+
+  useEffect(() => {
+    hydrateStoredPushAlerts();
+  }, []);
 
   const { data: seenAt = null } = useQuery<string | null>({
     queryKey: ["notif-seen-at", userId],
@@ -158,7 +162,8 @@ export function useNotificationsState(userId?: string) {
     void markCentralNotificationsRead().catch(() => {});
   }, [userId, rawNotifications, seenAt, qc]);
 
-  const unreadCount = notifications.filter((n) => n.unread).length;
+  const unreadPushCount = pushState.alerts.filter((a) => !a.read).length;
+  const unreadCount = notifications.filter((n) => n.unread).length + unreadPushCount;
   const hasUnread = unreadCount > 0;
 
   return {
@@ -175,7 +180,6 @@ const navLink =
 
 export function SiteHeader() {
   const { user, profile, ready } = useAuth();
-  const { theme, resolvedTheme, setTheme } = useTheme();
   const { pathname } = useLocation();
   const { openOverlay, closeOverlays, isOpen, onOpenChangeFor } = useNavOverlay();
   const focusedWorkspace = useFocusedWorkspace();
@@ -217,12 +221,6 @@ export function SiteHeader() {
       markSeen();
     }
   }, [notificationsOpen, isNotifLoading, isNotifError, markSeen]);
-
-  const toggleTheme = () => {
-    const nextTheme = theme === "system" ? "light" : theme === "light" ? "dark" : "system";
-    setTheme(nextTheme);
-  };
-  const ThemeIcon = theme === "system" ? Laptop : resolvedTheme === "dark" ? Moon : Sun;
 
   return (
     <>
@@ -305,17 +303,6 @@ export function SiteHeader() {
               )}
             </button>
 
-            {/* Quick Theme Toggle */}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground transition-all"
-              title={`Theme: ${theme}`}
-              aria-label="Toggle theme"
-            >
-              <ThemeIcon className="size-4" />
-            </button>
-
             {/* Mobile compact Sign in CTA when signed out */}
             {ready && !user && (
               <Button
@@ -388,7 +375,7 @@ export function SiteHeader() {
                       </DropdownMenuItem>
                       <DropdownMenuItem asChild className="rounded-xl">
                         <Link to="/upgrades" onClick={closeOverlays}>
-                          <Crown className="text-gold" /> DOT Memberships
+                          <Crown className="text-gold" /> Membership &amp; Plans
                         </Link>
                       </DropdownMenuItem>
                       <DropdownMenuItem asChild className="rounded-xl">
@@ -516,70 +503,79 @@ export function SiteHeader() {
             </SheetDescription>
           </SheetHeader>
 
-          <div className="mt-5 space-y-2.5">
-            {!user ? (
-              <div className="rounded-2xl border border-border/70 p-6 text-center">
-                <p className="text-sm font-medium">Sign in to view your notifications</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Track responses to your intentions, new followers, and Hub updates.
-                </p>
-                <Button
-                  asChild
-                  variant="hero"
-                  size="sm"
-                  className="mt-4 rounded-full"
-                  onClick={closeOverlays}
-                >
-                  <Link to="/login">Sign in</Link>
-                </Button>
-              </div>
-            ) : isNotifLoading ? (
-              <div className="space-y-2.5" aria-label="Loading notifications">
-                {[0, 1, 2].map((i) => (
-                  <div key={i} className="h-16 rounded-2xl bg-muted/60 animate-pulse" />
-                ))}
-              </div>
-            ) : isNotifError ? (
-              <QueryErrorCard
-                compact
-                title="Couldn't load notifications"
-                error={notifError}
-                onRetry={() => void refetchNotifications()}
-              />
-            ) : notifications.length === 0 ? (
-              <div className="rounded-2xl border border-border/60 p-8 text-center">
-                <Bell className="mx-auto size-8 text-muted-foreground/40" />
-                <p className="mt-3 text-sm font-semibold">You're all caught up</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  New replies, connections, and community broadcasts will appear here.
-                </p>
-              </div>
-            ) : (
-              notifications.map((n) => (
-                <Link
-                  key={n.id}
-                  {...(buildInternalNavigateOptions(n.href) as any)}
-                  onClick={closeOverlays}
-                  className="flex items-start gap-3 rounded-2xl border border-border/60 bg-card/60 p-3.5 transition-colors hover:bg-secondary/70"
-                >
-                  <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-                    {n.kind === "comment" ? (
-                      <MessageCircle className="size-4" />
-                    ) : n.kind === "follow" ? (
-                      <UserPlus className="size-4" />
-                    ) : (
-                      <Heart className="size-4" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-medium text-foreground leading-relaxed">{n.text}</p>
-                    <p className="mt-1 text-[11px] text-muted-foreground">
-                      {formatDistanceToNowStrict(new Date(n.created_at))} ago
-                    </p>
-                  </div>
-                </Link>
-              ))
-            )}
+          <div className="mt-5 space-y-5">
+            <Notifications compact onNavigate={closeOverlays} />
+
+            <div className="space-y-2.5 border-t border-border/60 pt-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Account Activity
+              </p>
+              {!user ? (
+                <div className="rounded-2xl border border-border/70 p-6 text-center">
+                  <p className="text-sm font-medium">Sign in to view account activity</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Track responses to your intentions, new followers, and Hub updates.
+                  </p>
+                  <Button
+                    asChild
+                    variant="hero"
+                    size="sm"
+                    className="mt-4 rounded-full"
+                    onClick={closeOverlays}
+                  >
+                    <Link to="/login">Sign in</Link>
+                  </Button>
+                </div>
+              ) : isNotifLoading ? (
+                <div className="space-y-2.5" aria-label="Loading notifications">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="h-16 rounded-2xl bg-muted/60 animate-pulse" />
+                  ))}
+                </div>
+              ) : isNotifError ? (
+                <QueryErrorCard
+                  compact
+                  title="Couldn't load notifications"
+                  error={notifError}
+                  onRetry={() => void refetchNotifications()}
+                />
+              ) : notifications.length === 0 ? (
+                <div className="rounded-2xl border border-border/60 p-6 text-center">
+                  <Bell className="mx-auto size-7 text-muted-foreground/40" />
+                  <p className="mt-2.5 text-sm font-semibold">You're all caught up</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    New replies, connections, and community broadcasts will appear here.
+                  </p>
+                </div>
+              ) : (
+                notifications.map((n) => (
+                  <Link
+                    key={n.id}
+                    {...(buildInternalNavigateOptions(n.href) as any)}
+                    onClick={closeOverlays}
+                    className="flex items-start gap-3 rounded-2xl border border-border/60 bg-card/60 p-3.5 transition-colors hover:bg-secondary/70"
+                  >
+                    <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+                      {n.kind === "comment" ? (
+                        <MessageCircle className="size-4" />
+                      ) : n.kind === "follow" ? (
+                        <UserPlus className="size-4" />
+                      ) : (
+                        <Heart className="size-4" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-medium text-foreground leading-relaxed">
+                        {n.text}
+                      </p>
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        {formatDistanceToNowStrict(new Date(n.created_at))} ago
+                      </p>
+                    </div>
+                  </Link>
+                ))
+              )}
+            </div>
           </div>
         </SheetContent>
       </Sheet>

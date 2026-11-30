@@ -7,12 +7,6 @@ import { SplashScreen } from "@capacitor/splash-screen";
 import { Share } from "@capacitor/share";
 import { Keyboard } from "@capacitor/keyboard";
 import { Network } from "@capacitor/network";
-import {
-  PushNotifications,
-  type ActionPerformed,
-  type PushNotificationSchema,
-  type Token,
-} from "@capacitor/push-notifications";
 import { toast } from "sonner";
 import { buildAuthRedirectUri, buildSignupConfirmationRedirect } from "@/lib/auth-return";
 import {
@@ -20,6 +14,35 @@ import {
   captureVideoWithCamera,
   pickMediaFromGallery,
 } from "@/lib/media-picker";
+import {
+  NOTIFICATION_SOUNDS,
+  clearDeliveredPushNotifications,
+  clearPushNotificationsOnSignOut,
+  deliverPushAlertWithCustomSound,
+  enablePushNotifications,
+  ensureAndroidPushChannels,
+  ensureLocalNotificationSoundChannels,
+  getNativePushState,
+  playChimePreview,
+  readStoredNotificationSound,
+  readStoredPushToken,
+  refreshDeliveredPushNotifications,
+  rehydrateNativePushIfGranted,
+  resolvePushHapticProfile,
+  setNotificationSound,
+  setPushRuntimeContext,
+  syncPushTokenWithUser,
+  triggerPushNotificationHaptic,
+  usePushNotificationState,
+  type IncomingPushAlert,
+  type NativePushPermissionState,
+  type NotificationSoundId,
+  type NotificationSoundOption,
+  type PushHapticProfile,
+  type PushNotificationStoreState,
+  type PushRegistrationResult,
+  type PushRuntimeCallbacks,
+} from "@/lib/push-notifications";
 import {
   APP_BASE_PATH,
   PUBLIC_WEB_APP_BASE_PATH,
@@ -35,7 +58,6 @@ export const isNative = Capacitor.isNativePlatform();
 export const platform = Capacitor.getPlatform(); // 'android' | 'ios' | 'web'
 
 export const NATIVE_APP_SCHEME = "pingbydot://";
-const PUSH_TOKEN_KEY = "ping_native_push_token_v1";
 
 /* -------------------------------------------------------------------------- */
 /*                                 DEEP LINKS                                 */
@@ -74,10 +96,7 @@ export function getAuthRedirectUri(nextPath: string): string {
 
 export function getSignupConfirmationRedirectUri(nextPath: string): string {
   if (isNative) {
-    return buildSignupConfirmationRedirect(
-      nextPath,
-      `${SITE_ORIGIN}${PUBLIC_WEB_APP_BASE_PATH}`,
-    );
+    return buildSignupConfirmationRedirect(nextPath, `${SITE_ORIGIN}${PUBLIC_WEB_APP_BASE_PATH}`);
   }
   return buildSignupConfirmationRedirect(nextPath, getWebAuthOriginBase());
 }
@@ -125,15 +144,21 @@ function setKeyboardOpen(next: boolean) {
   }
 }
 
+function subscribeKeyboard(cb: () => void): () => void {
+  keyboardListeners.add(cb);
+  return () => keyboardListeners.delete(cb);
+}
+
+function getKeyboardSnapshot(): boolean {
+  return keyboardOpen;
+}
+
+function getServerKeyboardSnapshot(): boolean {
+  return false;
+}
+
 export function useKeyboardOpen(): boolean {
-  return useSyncExternalStore(
-    (cb) => {
-      keyboardListeners.add(cb);
-      return () => keyboardListeners.delete(cb);
-    },
-    () => keyboardOpen,
-    () => false,
-  );
+  return useSyncExternalStore(subscribeKeyboard, getKeyboardSnapshot, getServerKeyboardSnapshot);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -144,6 +169,11 @@ export interface NetworkSnapshot {
   connected: boolean;
   connectionType: string;
 }
+
+const SERVER_NETWORK_SNAPSHOT: NetworkSnapshot = {
+  connected: true,
+  connectionType: "unknown",
+};
 
 let networkSnapshot: NetworkSnapshot = {
   connected: typeof navigator === "undefined" ? true : navigator.onLine !== false,
@@ -162,15 +192,21 @@ function updateNetworkSnapshot(next: NetworkSnapshot) {
   networkListeners.forEach((fn) => fn());
 }
 
+function subscribeNetwork(cb: () => void): () => void {
+  networkListeners.add(cb);
+  return () => networkListeners.delete(cb);
+}
+
+function getNetworkSnapshot(): NetworkSnapshot {
+  return networkSnapshot;
+}
+
+function getServerNetworkSnapshot(): NetworkSnapshot {
+  return SERVER_NETWORK_SNAPSHOT;
+}
+
 export function useNetworkStatus(): NetworkSnapshot {
-  return useSyncExternalStore(
-    (cb) => {
-      networkListeners.add(cb);
-      return () => networkListeners.delete(cb);
-    },
-    () => networkSnapshot,
-    () => networkSnapshot,
-  );
+  return useSyncExternalStore(subscribeNetwork, getNetworkSnapshot, getServerNetworkSnapshot);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -191,9 +227,14 @@ const nativeHandles: PluginListenerHandle[] = [];
 export async function initializeNativeApp(
   navigate?: (path: string) => void,
   onHardwareBack?: () => boolean,
+  pushCallbacks?: Omit<PushRuntimeCallbacks, "navigate">,
 ): Promise<void> {
   latestNavigate = navigate;
   latestOnHardwareBack = onHardwareBack;
+  setPushRuntimeContext({
+    navigate,
+    ...pushCallbacks,
+  });
 
   if (typeof window !== "undefined" && !webConnectivityBound) {
     webConnectivityBound = true;
@@ -296,7 +337,7 @@ export async function initializeNativeApp(
       }),
     );
 
-    // 7. Refresh network status on foreground resume
+    // 7. Refresh network status & delivered push alerts on foreground resume
     nativeHandles.push(
       await App.addListener("appStateChange", ({ isActive }) => {
         if (!isActive) return;
@@ -308,8 +349,16 @@ export async function initializeNativeApp(
             }),
           )
           .catch(() => {});
+        void refreshDeliveredPushNotifications();
       }),
     );
+
+    // 8. Silently rehydrate push listeners & Android channels if user already granted permission
+    // (never prompts for permission during app startup).
+    void rehydrateNativePushIfGranted({
+      navigate: (path) => latestNavigate?.(path),
+      ...pushCallbacks,
+    });
   } catch (err) {
     console.warn("Native initialization error:", err);
   }
@@ -460,106 +509,35 @@ export async function chooseMultipleFromGallery(
 /*                       PUSH NOTIFICATIONS (OPT-IN)                          */
 /* -------------------------------------------------------------------------- */
 
-export type PushRegistrationResult =
-  | { status: "granted"; token: string | null }
-  | { status: "denied" }
-  | { status: "unavailable"; reason: string };
-
-let pushListenersBound = false;
-
-function bindPushListeners(navigate?: (path: string) => void): void {
-  if (!isNative || pushListenersBound) return;
-  pushListenersBound = true;
-
-  void PushNotifications.addListener("registration", (token: Token) => {
-    try {
-      window.localStorage.setItem(PUSH_TOKEN_KEY, token.value);
-    } catch {
-      // Ignore storage errors
-    }
-  });
-
-  void PushNotifications.addListener("registrationError", (err) => {
-    console.warn("Native push registration unavailable:", err);
-  });
-
-  void PushNotifications.addListener(
-    "pushNotificationReceived",
-    (notification: PushNotificationSchema) => {
-      if (notification.title || notification.body) {
-        toast(notification.title || "New activity on Ping", {
-          description: notification.body,
-        });
-      }
-    },
-  );
-
-  void PushNotifications.addListener(
-    "pushNotificationActionPerformed",
-    (action: ActionPerformed) => {
-      const rawUrl =
-        (action.notification.data?.["url"] as string | undefined) ||
-        (action.notification.data?.["href"] as string | undefined);
-      if (!rawUrl) return;
-      const route = normalizeDeepLinkPath(rawUrl);
-      if (!route) return;
-      if (navigate) {
-        navigate(route);
-      } else if (typeof window !== "undefined") {
-        window.location.href = appPath(route);
-      }
-    },
-  );
-}
-
-export function readStoredPushToken(): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage.getItem(PUSH_TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export async function getNativePushState(): Promise<"granted" | "denied" | "prompt" | "web"> {
-  if (!isNative) return "web";
-  try {
-    const status = await PushNotifications.checkPermissions();
-    if (status.receive === "granted") return "granted";
-    if (status.receive === "denied") return "denied";
-    return "prompt";
-  } catch {
-    return "prompt";
-  }
-}
-
-/**
- * Requests push permissions and registers the device ONLY when triggered by user interaction.
- */
-export async function enablePushNotifications(
-  navigate?: (path: string) => void,
-): Promise<PushRegistrationResult> {
-  if (!isNative) {
-    return { status: "unavailable", reason: "Push alerts require the Ping mobile app." };
-  }
-
-  try {
-    let status = await PushNotifications.checkPermissions();
-    if (status.receive !== "granted") {
-      status = await PushNotifications.requestPermissions();
-    }
-    if (status.receive !== "granted") {
-      return { status: "denied" };
-    }
-
-    bindPushListeners(navigate);
-    await PushNotifications.register();
-    return { status: "granted", token: readStoredPushToken() };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Push setup unavailable cleanly.";
-    return { status: "unavailable", reason: msg };
-  }
-}
+export {
+  NOTIFICATION_SOUNDS,
+  clearDeliveredPushNotifications,
+  clearPushNotificationsOnSignOut,
+  deliverPushAlertWithCustomSound,
+  enablePushNotifications,
+  ensureAndroidPushChannels,
+  ensureLocalNotificationSoundChannels,
+  getNativePushState,
+  playChimePreview,
+  readStoredNotificationSound,
+  readStoredPushToken,
+  refreshDeliveredPushNotifications,
+  rehydrateNativePushIfGranted,
+  resolvePushHapticProfile,
+  setNotificationSound,
+  setPushRuntimeContext,
+  syncPushTokenWithUser,
+  triggerPushNotificationHaptic,
+  usePushNotificationState,
+  type IncomingPushAlert,
+  type NativePushPermissionState,
+  type NotificationSoundId,
+  type NotificationSoundOption,
+  type PushHapticProfile,
+  type PushNotificationStoreState,
+  type PushRegistrationResult,
+  type PushRuntimeCallbacks,
+};
 
 export interface NativeRuntimeDiagnostics {
   isNative: boolean;

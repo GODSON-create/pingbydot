@@ -111,6 +111,34 @@ export const Route = createFileRoute("/api/v1/business/messages")({
           }
         }
 
+        // Enforce Builder Pro `developer.api_access` membership entitlement server-side
+        const { data: entCheck, error: entErr } = await adminClient.rpc(
+          "check_feature_entitlement",
+          {
+            p_user_id: keyMeta.owner_id,
+            p_feature_key: "developer.api_access",
+            p_min_tier: "builder_pro",
+            p_log_denial: true,
+            p_surface: "api_v1_business_messages",
+          },
+        );
+        if (
+          !entErr &&
+          entCheck &&
+          typeof entCheck === "object" &&
+          (entCheck as { allowed?: boolean }).allowed === false
+        ) {
+          return new Response(
+            JSON.stringify({
+              error:
+                "Active Builder Pro membership or administrator grant required for Developer API access.",
+              code: (entCheck as { reason?: string }).reason ?? "tier_required",
+              requiredTier: "builder_pro",
+            }),
+            { status: 403, headers: { "Content-Type": "application/json" } },
+          );
+        }
+
         const now = new Date().toISOString();
         const { data: updated, error: updateErr } = await adminClient
           .from("business_enquiries")

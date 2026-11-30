@@ -1,0 +1,129 @@
+{
+  "entities": {
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Public-safe Ping user profile synced after Google OAuth sign-in, isolated from private account PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this profile.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "description": "Unique Ping handle (lowercase letters, digits, underscore).",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "display_name": {
+          "type": "string",
+          "description": "User display name shown across Ping.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "bio": {
+          "type": "string",
+          "description": "Short user bio.",
+          "maxLength": 280
+        },
+        "avatar_url": {
+          "type": "string",
+          "description": "Verified HTTPS profile image URL or empty string.",
+          "maxLength": 1024
+        },
+        "country": {
+          "type": "string",
+          "description": "Optional country or region selected during onboarding.",
+          "maxLength": 80
+        },
+        "interests": {
+          "type": "array",
+          "description": "Bounded list of selected onboarding interests (up to 12)."
+        },
+        "participation_pathways": {
+          "type": "array",
+          "description": "Bounded list of participation pathways (up to 8)."
+        },
+        "onboarding_completed_at": {
+          "type": "string",
+          "description": "ISO-8601 completion timestamp or empty string while incomplete.",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "display_name",
+        "bio",
+        "avatar_url",
+        "country",
+        "interests",
+        "participation_pathways",
+        "onboarding_completed_at",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivateAccount": {
+      "title": "UserPrivateAccount",
+      "description": "Owner-only PII record storing verified Google OAuth email and sign-in provider.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this account.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address.",
+          "maxLength": 254
+        },
+        "provider": {
+          "type": "string",
+          "description": "Identity provider identifier.",
+          "enum": ["google"],
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the account record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the account record was last updated."
+        }
+      },
+      "required": ["uid", "email", "provider", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/public/profile": {
+      "schema": { "$ref": "#/entities/UserPublicProfile" },
+      "description": "Owner-scoped public profile fields for Google OAuth users (zero PII)."
+    },
+    "/users/{userId}/private/account": {
+      "schema": { "$ref": "#/entities/UserPrivateAccount" },
+      "description": "Owner-only private account PII (email, OAuth provider)."
+    }
+  }
+}

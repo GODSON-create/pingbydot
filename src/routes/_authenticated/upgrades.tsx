@@ -47,6 +47,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PingMark } from "@/components/BrandLogo";
 import { cn } from "@/lib/utils";
+import { useUserEntitlements } from "@/lib/use-entitlements";
+import {
+  FEATURE_CATEGORY_LABELS,
+  FEATURE_ENTITLEMENT_LIST,
+  MEMBERSHIP_STATUS_META,
+  MEMBERSHIP_TIERS,
+  MEMBERSHIP_TIER_META,
+  getFeatureQuotaLimit,
+  tierSatisfiesRequirement,
+  type FeatureCategory,
+} from "@/lib/entitlements";
 
 export const Route = createFileRoute("/_authenticated/upgrades")({
   staticData: { sitemap: false },
@@ -88,6 +99,7 @@ function UpgradesPage() {
   const { data: entitlement } = useQuery(mySubscriptionEntitlementQuery(user?.id));
   const { data: receipts = [] } = useQuery(mySubscriptionReceiptsQuery(user?.id));
   const { data: foundation } = useQuery(monetizationCatalogQuery());
+  const userEntitlements = useUserEntitlements();
 
   const subscribeMutation = useSubscribeWithDots();
   const cancelMutation = useCancelDotSubscription();
@@ -107,6 +119,9 @@ function UpgradesPage() {
     ? activeEntitlement.plan_slug
     : legacyTierToSlug(summary?.subscription.tier ?? "free");
   const currentPlanObj = plans.find((p) => p.slug === currentPlanSlug) ?? plans[0];
+  const canonicalTier = userEntitlements.effectiveTier ?? "standard";
+  const canonicalStatus = userEntitlements.status ?? "standard";
+  const statusMeta = MEMBERSHIP_STATUS_META[canonicalStatus] ?? MEMBERSHIP_STATUS_META.standard;
 
   const openSubscribeConfirm = (plan: MembershipPlan) => {
     if (!user?.id || plan.slug === "free") return;
@@ -248,32 +263,35 @@ function UpgradesPage() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                Active Subscription Entitlement
+                Active Membership Entitlement
               </p>
               <div className="mt-1 flex items-center gap-2 flex-wrap">
                 <h2 className="font-display text-2xl font-extrabold">
-                  {currentPlanObj?.name ?? "Free"} Membership
+                  {MEMBERSHIP_TIER_META[canonicalTier].label} Membership
                 </h2>
                 <span
+                  data-testid="membership-status-badge"
                   className={cn(
                     "rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider",
-                    entitlement?.status === "cancelled"
+                    statusMeta.tone === "warning"
                       ? "bg-amber-500/15 text-amber-400 border border-amber-500/30"
-                      : currentPlanSlug === "free"
-                        ? "bg-secondary text-secondary-foreground"
-                        : "bg-primary/15 text-primary border border-primary/30",
+                      : statusMeta.tone === "danger"
+                        ? "bg-destructive/15 text-destructive border border-destructive/30"
+                        : statusMeta.tone === "success"
+                          ? "bg-primary/15 text-primary border border-primary/30"
+                          : "bg-secondary text-secondary-foreground",
                   )}
                 >
-                  {entitlement?.status === "cancelled"
-                    ? "Cancelled · Ends Soon"
-                    : currentPlanSlug === "free"
-                      ? "Free Access"
-                      : "Active"}
+                  {statusMeta.label}
                 </span>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                Entitlements are stored independently from your DOT wallet ledger. Spending DOT for
-                memberships never grants identity verification.
+                Server-verified entitlements are stored separately from your DOT wallet, identity
+                verification, and paid promotion boosts.
+                {canonicalStatus === "expired" &&
+                  " Your previous paid membership expired — core Standard access remains uninterrupted."}
+                {canonicalStatus === "suspended" &&
+                  " Paid entitlements are suspended pending review — core messaging and account security remain available."}
               </p>
             </div>
 
@@ -310,34 +328,33 @@ function UpgradesPage() {
             <div className="rounded-2xl bg-secondary/45 px-3 py-2">
               <span className="text-[10px] text-muted-foreground block">Profile Links</span>
               <span className="font-bold tabular-nums">
-                {activeEntitlement?.entitlements.max_profile_links ??
-                  currentPlanObj?.benefits.max_profile_links ??
+                {getFeatureQuotaLimit("profile.advanced_customization", canonicalTier) ??
+                  activeEntitlement?.entitlements.max_profile_links ??
                   3}
               </span>
             </div>
             <div className="rounded-2xl bg-secondary/45 px-3 py-2">
               <span className="text-[10px] text-muted-foreground block">Analytics Window</span>
               <span className="font-bold tabular-nums">
-                {activeEntitlement?.entitlements.analytics_days ??
-                  currentPlanObj?.benefits.analytics_days ??
-                  7}
-                d
+                {getFeatureQuotaLimit("analytics.advanced", canonicalTier) ?? 7}d
               </span>
             </div>
             <div className="rounded-2xl bg-secondary/45 px-3 py-2">
               <span className="text-[10px] text-muted-foreground block">Scheduling</span>
               <span className="font-bold">
-                {(activeEntitlement?.entitlements.scheduling ?? currentPlanObj?.benefits.scheduling)
+                {userEntitlements.evaluate("content.scheduling").allowed
                   ? "Enabled"
-                  : "Standard"}
+                  : "Builder Plus"}
               </span>
             </div>
             <div className="rounded-2xl bg-secondary/45 px-3 py-2">
               <span className="text-[10px] text-muted-foreground block">Period Ends</span>
               <span className="font-bold">
-                {activeEntitlement?.expires_at
-                  ? format(new Date(activeEntitlement.expires_at), "MMM d, yyyy")
-                  : "No expiry"}
+                {userEntitlements.expiresAt
+                  ? format(new Date(userEntitlements.expiresAt), "MMM d, yyyy")
+                  : activeEntitlement?.expires_at
+                    ? format(new Date(activeEntitlement.expires_at), "MMM d, yyyy")
+                    : "No expiry"}
               </span>
             </div>
           </div>
@@ -523,6 +540,116 @@ function UpgradesPage() {
             })}
           </div>
         )}
+      </section>
+
+      {/* Centralized Standard / Builder Plus / Builder Pro Comparison Matrix */}
+      <section
+        data-testid="membership-comparison-matrix"
+        aria-labelledby="membership-comparison-heading"
+        className="mt-10"
+      >
+        <div className="surface-card rounded-3xl p-6 border border-border/70">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2
+                id="membership-comparison-heading"
+                className="font-display text-xl font-extrabold"
+              >
+                Standard, Builder Plus &amp; Builder Pro Comparison
+              </h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Every paid membership inherits all lower-tier capabilities. Essential messaging,
+                account security, and organic reach never require a paid plan; paid promotions
+                remain a separate purchase.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5 overflow-x-auto">
+            <table className="w-full min-w-[560px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-border/70 text-[11px] uppercase tracking-wider text-muted-foreground">
+                  <th className="py-2.5 pr-4 font-bold">Capability</th>
+                  {MEMBERSHIP_TIERS.map((tier) => (
+                    <th key={tier} className="py-2.5 px-3 font-bold text-center">
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5",
+                          canonicalTier === tier ? "bg-primary/15 text-primary" : "text-foreground",
+                        )}
+                      >
+                        {MEMBERSHIP_TIER_META[tier].label}
+                      </span>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/50">
+                {(Object.keys(FEATURE_CATEGORY_LABELS) as FeatureCategory[]).map((cat) => {
+                  const catFeatures = FEATURE_ENTITLEMENT_LIST.filter((f) => f.category === cat);
+                  if (catFeatures.length === 0) return null;
+                  return [
+                    <tr key={`cat-${cat}`} className="bg-secondary/35">
+                      <td
+                        colSpan={4}
+                        className="py-2 px-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
+                      >
+                        {FEATURE_CATEGORY_LABELS[cat]}
+                      </td>
+                    </tr>,
+                    ...catFeatures.map((feat) => (
+                      <tr key={feat.key} className="hover:bg-secondary/20 transition-colors">
+                        <td className="py-2.5 pr-4 pl-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-semibold text-foreground">{feat.name}</span>
+                            {feat.availability === "coming_soon" && (
+                              <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                                Coming Soon
+                              </span>
+                            )}
+                            {feat.requiresSeparatePurchase && (
+                              <span className="rounded-full bg-gold/15 px-2 py-0.5 text-[10px] font-semibold text-gold">
+                                Separate Purchase
+                              </span>
+                            )}
+                            {feat.requiresSeparateApproval && (
+                              <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                                Approval Required
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-muted-foreground mt-0.5">
+                            {feat.description}
+                          </p>
+                        </td>
+                        {MEMBERSHIP_TIERS.map((tier) => {
+                          const included = tierSatisfiesRequirement(tier, feat.minTier);
+                          const quota = feat.quota?.limits[tier];
+                          return (
+                            <td key={tier} className="py-2.5 px-3 text-center align-middle">
+                              {included ? (
+                                <span className="inline-flex items-center justify-center gap-1 font-semibold text-primary">
+                                  <Check className="size-3.5" />
+                                  {typeof quota === "number" ? (
+                                    <span className="tabular-nums text-[11px]">{quota}</span>
+                                  ) : feat.quota && quota === null ? (
+                                    <span className="text-[11px]">Max</span>
+                                  ) : null}
+                                </span>
+                              ) : (
+                                <span className="text-muted-foreground/50">—</span>
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    )),
+                  ];
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </section>
 
       {/* Subscription History & Transaction Receipts */}

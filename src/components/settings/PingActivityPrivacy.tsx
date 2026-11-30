@@ -13,6 +13,9 @@ import {
   type ChatRetentionPolicy,
 } from "@/lib/chat-retention";
 import { cn } from "@/lib/utils";
+import { SettingsGroupRow, SettingsGroupSection } from "@/components/creation/CreationPrimitives";
+import { FeatureGate } from "@/components/entitlements/FeatureGate";
+import { useUserEntitlements } from "@/lib/use-entitlements";
 
 interface PingActivityPrivacyProps {
   userId: string;
@@ -27,7 +30,7 @@ const DM_PERMISSION_OPTIONS: Array<{
     value: "requests",
     label: "Message requests (Recommended)",
     description:
-      "Mutual connections message freely. Others can send a single text-only request for you to accept, decline, or block.",
+      "Mutual connections message freely. Others send a single text-only request for you to accept or block.",
   },
   {
     value: "mutual_follows",
@@ -42,7 +45,7 @@ const DM_PERMISSION_OPTIONS: Array<{
   {
     value: "nobody",
     label: "No new direct messages",
-    description: "Pause new unsolicited conversations. Mutual connections can still message you.",
+    description: "Pause unsolicited conversations. Mutual connections can still message you.",
   },
 ];
 
@@ -50,7 +53,10 @@ export function PingActivityPrivacy({ userId }: PingActivityPrivacyProps) {
   const { preferences, updatePrivacy, isLoading } = useUserPrivacy(userId);
   const { data: retentionEntitlement } = useMyChatRetentionEntitlement(userId);
   const setDefaultRetention = useSetDefaultChatRetention(userId);
+  const entitlements = useUserEntitlements();
   const [updatingField, setUpdatingField] = useState<string | null>(null);
+
+  const advancedPrivacyDecision = entitlements.evaluate("privacy.advanced_controls");
 
   const handleToggle = async (
     field: "read_receipts_enabled" | "active_presence_enabled" | "last_active_enabled",
@@ -98,56 +104,164 @@ export function PingActivityPrivacy({ userId }: PingActivityPrivacyProps) {
   };
 
   return (
-    <div className="surface-card mt-6 rounded-3xl p-6 sm:p-8">
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <Shield className="h-5 w-5" />
+    <SettingsGroupSection
+      title="Privacy & Messaging Activity"
+      subtitle="Essential privacy controls are always included on Standard. Reciprocal visibility applies to read receipts and presence."
+    >
+      {/* Direct Message Request Permissions */}
+      <div className="p-4 sm:p-5 space-y-3">
+        <div className="flex items-start gap-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary/80 text-primary">
+            <MessageSquareLock className="size-4" />
+          </span>
+          <div>
+            <Label className="text-sm font-semibold text-foreground">
+              Direct Message Permissions
+            </Label>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Enforced at the database layer. Private profiles always restrict unsolicited contact.
+            </p>
+          </div>
         </div>
-        <div>
-          <h2 className="font-display text-lg font-bold">Privacy → Ping Activity & Messaging</h2>
-          <p className="text-sm text-muted-foreground">
-            Control message requests, read receipts, live presence, and visibility.
-          </p>
+
+        <div
+          role="radiogroup"
+          aria-label="Direct message permissions"
+          className="grid gap-2 sm:grid-cols-2"
+        >
+          {DM_PERMISSION_OPTIONS.map((opt) => {
+            const selected = preferences.dm_permission === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                disabled={isLoading || updatingField === "dm_permission"}
+                onClick={() => void handleDmPermissionChange(opt.value)}
+                className={cn(
+                  "rounded-2xl border p-3 text-left transition-colors",
+                  selected
+                    ? "border-primary bg-primary/10"
+                    : "border-border/70 bg-secondary/30 hover:bg-secondary/55",
+                )}
+              >
+                <p className="text-xs font-semibold text-foreground">{opt.label}</p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground leading-relaxed">
+                  {opt.description}
+                </p>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      <div className="mt-6 divide-y divide-border/60">
-        {/* Direct Message Request Permissions */}
-        <div className="py-4 space-y-3">
-          <div className="flex items-start gap-3">
-            <MessageSquareLock className="h-5 w-5 mt-0.5 text-muted-foreground shrink-0" />
-            <div>
-              <Label className="text-base font-semibold">Direct Message Permissions</Label>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Enforced at the database layer. Private profiles always restrict unsolicited contact
-                to mutual connections.
-              </p>
+      {/* Grouped Switch Rows (Reference 1 style) */}
+      <SettingsGroupRow
+        icon={<Eye className="size-4 text-primary" />}
+        title="Read Receipts"
+        subtitle="Reciprocal: disabling hides when you read messages and hides others' receipts."
+        trailing={
+          <Switch
+            id="read-receipts"
+            aria-label="Read Receipts"
+            checked={preferences.read_receipts_enabled}
+            disabled={isLoading || updatingField === "read_receipts_enabled"}
+            onCheckedChange={(checked) => handleToggle("read_receipts_enabled", checked)}
+          />
+        }
+      />
+
+      <SettingsGroupRow
+        icon={<Activity className="size-4 text-primary" />}
+        title="Active Reading Status"
+        subtitle="Shows when you have a Hub conversation open in an active foreground tab."
+        trailing={
+          <Switch
+            id="active-presence"
+            aria-label="Active Reading Status"
+            checked={preferences.active_presence_enabled}
+            disabled={isLoading || updatingField === "active_presence_enabled"}
+            onCheckedChange={(checked) => handleToggle("active_presence_enabled", checked)}
+          />
+        }
+      />
+
+      <SettingsGroupRow
+        icon={<Clock className="size-4 text-primary" />}
+        title="Last Active Visibility"
+        subtitle="Allows fellow Hub members to see your approximate recent activity."
+        trailing={
+          <Switch
+            id="last-active"
+            aria-label="Last Active Visibility"
+            checked={preferences.last_active_enabled}
+            disabled={isLoading || updatingField === "last_active_enabled"}
+            onCheckedChange={(checked) => handleToggle("last_active_enabled", checked)}
+          />
+        }
+      />
+
+      {/* Default Private Chat Retention (Feature-Flagged) */}
+      {retentionEntitlement?.feature_enabled && (
+        <div className="p-4 sm:p-5 space-y-3" data-testid="default-chat-retention-section">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary/80 text-primary">
+                <Timer className="size-4" />
+              </span>
+              <div>
+                <Label className="text-sm font-semibold text-foreground">
+                  Default Private Chat Retention
+                </Label>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Applies to new private messages and attachments. Saved-in-chat items survive
+                  automatic expiry within your storage quota.
+                </p>
+              </div>
             </div>
+            <span className="text-[11px] font-mono text-muted-foreground shrink-0">
+              Saved: {formatStorageBytes(retentionEntitlement.saved_storage_used_bytes)} /{" "}
+              {formatStorageBytes(retentionEntitlement.saved_storage_quota_bytes)}
+            </span>
           </div>
 
           <div
             role="radiogroup"
-            aria-label="Direct message permissions"
-            className="grid gap-2 sm:grid-cols-2 pl-0 sm:pl-8"
+            aria-label="Default private chat retention"
+            className="grid gap-2 sm:grid-cols-2"
           >
-            {DM_PERMISSION_OPTIONS.map((opt) => {
-              const selected = preferences.dm_permission === opt.value;
+            {CHAT_RETENTION_POLICIES.map((opt) => {
+              const allowed = isPolicyAllowedByMax(
+                opt.value,
+                retentionEntitlement.max_retention_policy,
+              );
+              const selected = retentionEntitlement.default_chat_retention_policy === opt.value;
               return (
                 <button
                   key={opt.value}
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  disabled={isLoading || updatingField === "dm_permission"}
-                  onClick={() => void handleDmPermissionChange(opt.value)}
+                  disabled={!allowed || updatingField === "chat_retention"}
+                  onClick={() => void handleDefaultRetentionChange(opt.value)}
                   className={cn(
                     "rounded-2xl border p-3 text-left transition-colors",
                     selected
                       ? "border-primary bg-primary/10"
-                      : "border-border/70 bg-secondary/30 hover:bg-secondary/60",
+                      : allowed
+                        ? "border-border/70 bg-secondary/30 hover:bg-secondary/60"
+                        : "border-border/40 bg-muted/30 opacity-60 cursor-not-allowed",
                   )}
                 >
-                  <p className="text-xs font-semibold text-foreground">{opt.label}</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-foreground">{opt.label}</p>
+                    {!allowed && (
+                      <span className="text-[10px] font-medium text-muted-foreground">
+                        {opt.requiredTierLabel}
+                      </span>
+                    )}
+                  </div>
                   <p className="mt-0.5 text-[11px] text-muted-foreground leading-relaxed">
                     {opt.description}
                   </p>
@@ -156,152 +270,23 @@ export function PingActivityPrivacy({ userId }: PingActivityPrivacyProps) {
             })}
           </div>
         </div>
+      )}
 
-        {/* Read Receipts */}
-        <div className="flex items-start justify-between py-4 gap-4">
-          <div className="flex items-start gap-3">
-            <Eye className="h-5 w-5 mt-0.5 text-muted-foreground shrink-0" />
-            <div>
-              <Label htmlFor="read-receipts" className="text-base font-semibold cursor-pointer">
-                Read Receipts
-              </Label>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Shows when you have opened and read messages or Hub Pings. When disabled, others
-                cannot see when you read their messages, and you will not see read receipts from
-                others.
-              </p>
-            </div>
-          </div>
-          <Switch
-            id="read-receipts"
-            checked={preferences.read_receipts_enabled}
-            disabled={isLoading || updatingField === "read_receipts_enabled"}
-            onCheckedChange={(checked) => handleToggle("read_receipts_enabled", checked)}
-            className="data-[state=checked]:bg-primary"
-          />
+      {/* Advanced Privacy Controls (Builder Pro — visibly surfaced, never hidden) */}
+      {!advancedPrivacyDecision.allowed && (
+        <div className="p-4 sm:p-5 bg-secondary/20">
+          <FeatureGate featureKey="privacy.advanced_controls" compact />
         </div>
+      )}
 
-        {/* Active Reading Status */}
-        <div className="flex items-start justify-between py-4 gap-4">
-          <div className="flex items-start gap-3">
-            <Activity className="h-5 w-5 mt-0.5 text-muted-foreground shrink-0" />
-            <div>
-              <Label htmlFor="active-presence" className="text-base font-semibold cursor-pointer">
-                Active Reading Status
-              </Label>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Displays a breathing green dot when you currently have a Hub conversation open in an
-                active foreground tab.
-              </p>
-            </div>
-          </div>
-          <Switch
-            id="active-presence"
-            checked={preferences.active_presence_enabled}
-            disabled={isLoading || updatingField === "active_presence_enabled"}
-            onCheckedChange={(checked) => handleToggle("active_presence_enabled", checked)}
-            className="data-[state=checked]:bg-primary"
-          />
-        </div>
-
-        {/* Last Active Visibility */}
-        <div className="flex items-start justify-between py-4 gap-4">
-          <div className="flex items-start gap-3">
-            <Clock className="h-5 w-5 mt-0.5 text-muted-foreground shrink-0" />
-            <div>
-              <Label htmlFor="last-active" className="text-base font-semibold cursor-pointer">
-                Last Active Visibility
-              </Label>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Allows other hub members to see your approximate recent activity timestamp.
-              </p>
-            </div>
-          </div>
-          <Switch
-            id="last-active"
-            checked={preferences.last_active_enabled}
-            disabled={isLoading || updatingField === "last_active_enabled"}
-            onCheckedChange={(checked) => handleToggle("last_active_enabled", checked)}
-            className="data-[state=checked]:bg-primary"
-          />
-        </div>
-
-        {/* Default Private Chat Retention (Feature-Flagged) */}
-        {retentionEntitlement?.feature_enabled && (
-          <div className="py-4 space-y-3" data-testid="default-chat-retention-section">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <Timer className="h-5 w-5 mt-0.5 text-primary shrink-0" />
-                <div>
-                  <Label className="text-base font-semibold">Default Private Chat Retention</Label>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Applies to new private messages and attachments (public Pings, profiles,
-                    Moments, and Hubs are never affected). Saved-in-chat items survive automatic
-                    expiry within your storage quota.
-                  </p>
-                </div>
-              </div>
-              <span className="text-[11px] font-mono text-muted-foreground shrink-0">
-                Saved: {formatStorageBytes(retentionEntitlement.saved_storage_used_bytes)} /{" "}
-                {formatStorageBytes(retentionEntitlement.saved_storage_quota_bytes)}
-              </span>
-            </div>
-
-            <div
-              role="radiogroup"
-              aria-label="Default private chat retention"
-              className="grid gap-2 sm:grid-cols-2 pl-0 sm:pl-8"
-            >
-              {CHAT_RETENTION_POLICIES.map((opt) => {
-                const allowed = isPolicyAllowedByMax(
-                  opt.value,
-                  retentionEntitlement.max_retention_policy,
-                );
-                const selected = retentionEntitlement.default_chat_retention_policy === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    disabled={!allowed || updatingField === "chat_retention"}
-                    onClick={() => void handleDefaultRetentionChange(opt.value)}
-                    className={cn(
-                      "rounded-2xl border p-3 text-left transition-colors",
-                      selected
-                        ? "border-primary bg-primary/10"
-                        : allowed
-                          ? "border-border/70 bg-secondary/30 hover:bg-secondary/60"
-                          : "border-border/40 bg-muted/30 opacity-60 cursor-not-allowed",
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-foreground">{opt.label}</p>
-                      {!allowed && (
-                        <span className="text-[10px] font-medium text-muted-foreground">
-                          {opt.requiredTierLabel}
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground leading-relaxed">
-                      {opt.description}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="mt-4 rounded-xl bg-muted/40 p-3.5 text-xs text-muted-foreground flex items-center gap-2">
-        <Shield className="h-4 w-4 shrink-0 text-primary" />
+      {/* Reciprocal Privacy Note */}
+      <div className="px-4 py-3 bg-secondary/25 text-xs text-muted-foreground flex items-center gap-2.5">
+        <Shield className="size-4 shrink-0 text-primary" />
         <span>
-          <strong>Reciprocal Privacy:</strong> Ping strictly enforces mutual visibility. If you turn
-          off read receipts or active status, you will not receive those indicators from other
-          builders.
+          <strong className="text-foreground">Reciprocal Privacy:</strong> Essential security and
+          mutual visibility rules remain free on every Ping account.
         </span>
       </div>
-    </div>
+    </SettingsGroupSection>
   );
 }

@@ -49,6 +49,13 @@ function Edit() {
       return data as
         | (Pick<Ping, "id" | "user_id" | "content" | "category" | "cta_url" | "cta_label"> & {
             hidden_at: string | null;
+            image_url?: string | null;
+            media_urls?: string[] | null;
+            headline?: string | null;
+            needs?: string[] | null;
+            offers?: string[] | null;
+            desired_outcome?: string | null;
+            location_tag?: string | null;
           })
         | null;
     },
@@ -57,7 +64,13 @@ function Edit() {
     mutationFn: async (d: PingDraft) => {
       if (!user) throw new Error("Please log in again.");
       const draft = pingSchema.parse(d);
-      const imageUrl = d.image_url?.trim() || null;
+      const mediaUrls =
+        d.media_urls && d.media_urls.length > 0
+          ? d.media_urls
+          : d.image_url?.trim()
+            ? [d.image_url.trim()]
+            : null;
+      const imageUrl = mediaUrls?.[0] ?? null;
       const { data: saved, error } = await supabase
         .from("pings")
         .update({
@@ -68,7 +81,7 @@ function Edit() {
           offers: d.offers && d.offers.length > 0 ? d.offers : null,
           desired_outcome: d.desired_outcome?.trim() || null,
           image_url: imageUrl,
-          media_urls: imageUrl ? [imageUrl] : null,
+          media_urls: mediaUrls,
           cta_url: draft.cta_url || null,
           cta_label: draft.cta_label || null,
         })
@@ -109,21 +122,32 @@ function Edit() {
     );
 
   return (
-    <div className="mx-auto max-w-2xl px-5 py-12">
-      <h1 className="font-display text-4xl font-extrabold">Edit your Ping</h1>
-      <p className="mt-2 text-muted-foreground">The link stays the same.</p>
+    <div className="mx-auto max-w-2xl px-5 py-10 pb-24">
+      <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+        Edit your Ping
+      </h1>
+      <p className="mt-1.5 text-sm text-muted-foreground">
+        Update text, carousel slides, or links — your share link stays the same.
+      </p>
       {ping.hidden_at && (
-        <p role="status" className="mt-4 text-muted-foreground">
+        <p role="status" className="mt-4 text-xs text-muted-foreground">
           This Ping is hidden by moderation. Saving changes does not restore public visibility.
         </p>
       )}
-      <div className="mt-8">
+      <div className="mt-6">
         <PingComposer
           initial={{
             category: ping.category as Category,
             content: ping.content,
             cta_url: ping.cta_url ?? "",
             cta_label: ping.cta_label ?? "",
+            image_url: ping.image_url ?? null,
+            media_urls: ping.media_urls ?? (ping.image_url ? [ping.image_url] : null),
+            headline: ping.headline ?? null,
+            needs: ping.needs ?? [],
+            offers: ping.offers ?? [],
+            desired_outcome: ping.desired_outcome ?? null,
+            location_tag: ping.location_tag ?? null,
           }}
           submitLabel="Save changes"
           pending={m.isPending}

@@ -1,6 +1,6 @@
 import { useDeferredValue, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Search, Users } from "lucide-react";
+import { AlignLeft, Check, Megaphone, Search, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { FounderAvatar } from "@/components/ping/Avatar";
 import { Button } from "@/components/ui/button";
@@ -12,11 +12,17 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
 import { useCreateGroupConversation } from "@/lib/messages";
 import type { Profile } from "@/lib/pings";
 import { cn } from "@/lib/utils";
+import {
+  InlineFieldGroup,
+  InlineFieldRow,
+  SettingTileCard,
+  SheetGrabHandle,
+} from "@/components/creation/CreationPrimitives";
 
 export function NewGroupChatDialog({
   open,
@@ -90,72 +96,101 @@ export function NewGroupChatDialog({
     }
   };
 
+  const selectedProfiles = candidates.filter((c) => selectedIds.includes(c.id));
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md rounded-3xl p-6 max-h-[88vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="font-display text-xl flex items-center gap-2">
-            <Users className="size-5 text-primary" /> New Group Conversation
+      <DialogContent className="sm:max-w-md rounded-[2rem] p-5 sm:p-6 max-h-[90dvh] overflow-y-auto">
+        <SheetGrabHandle />
+        <DialogHeader className="text-left">
+          <DialogTitle className="font-display text-2xl font-extrabold flex items-center gap-2">
+            <Users className="size-5 text-primary" /> Create a Room
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
-            Create a private group chat for your team, collaborators, or friends.
+            Start a private group conversation for your team, collaborators, or circle.
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="mt-3 space-y-3.5">
-          <div>
-            <Label htmlFor="group-title" className="text-xs">
-              Group name
-            </Label>
-            <Input
-              id="group-title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Product Launch Crew"
-              minLength={2}
-              maxLength={80}
-              required
-              className="mt-1 rounded-xl"
-            />
-          </div>
+        <form onSubmit={handleSubmit} className="mt-3 space-y-4">
+          {/* Unified Inline Identity Container (Reference 3) */}
+          <InlineFieldGroup>
+            <InlineFieldRow
+              icon={<Users className="size-4" />}
+              label="Room Name"
+              htmlFor="group-title"
+            >
+              <input
+                id="group-title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Product Launch Crew"
+                minLength={2}
+                maxLength={80}
+                required
+                className="w-full bg-transparent text-sm font-bold text-foreground placeholder:text-muted-foreground/70 outline-none"
+              />
+            </InlineFieldRow>
+            <InlineFieldRow
+              icon={<AlignLeft className="size-4" />}
+              label="Description"
+              htmlFor="group-desc"
+            >
+              <input
+                id="group-desc"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Weekly updates & coordination"
+                maxLength={160}
+                className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground/70 outline-none"
+              />
+            </InlineFieldRow>
+          </InlineFieldGroup>
 
-          <div>
-            <Label htmlFor="group-desc" className="text-xs">
-              Description (optional)
-            </Label>
-            <Input
-              id="group-desc"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Weekly updates & coordination"
-              maxLength={160}
-              className="mt-1 rounded-xl"
-            />
-          </div>
+          {/* Horizontal Selected Members Avatar Row (Reference 3) */}
+          {selectedProfiles.length > 0 && (
+            <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
+              {selectedProfiles.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => toggleMember(p.id)}
+                  className="flex flex-col items-center gap-1 shrink-0 group"
+                  aria-label={`Remove ${p.display_name || p.username}`}
+                >
+                  <div className="relative">
+                    <FounderAvatar
+                      name={p.display_name || p.username}
+                      src={p.avatar_url}
+                      size="sm"
+                    />
+                    <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-foreground text-background">
+                      <X className="size-2.5" />
+                    </span>
+                  </div>
+                  <span className="max-w-[54px] truncate text-[10px] font-medium text-muted-foreground">
+                    {p.display_name || p.username}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
 
-          <label className="flex items-center gap-2.5 rounded-xl border border-border/60 bg-secondary/35 px-3 py-2 text-xs cursor-pointer">
-            <input
-              type="checkbox"
-              checked={onlyAdminsCanPost}
-              onChange={(e) => setOnlyAdminsCanPost(e.target.checked)}
-              className="rounded border-border"
-            />
-            <span>Announcement mode (only admins can post messages)</span>
-          </label>
-
+          {/* Member Picker */}
           <div>
-            <Label className="text-xs">Add participants ({selectedIds.length} selected)</Label>
-            <div className="relative mt-1">
+            <p className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Add People ({selectedIds.length} selected)
+            </p>
+            <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search people by @username or name…"
-                className="pl-8 rounded-xl h-9 text-xs"
+                className="pl-8 rounded-2xl h-10 text-xs bg-secondary/35 border-border/70"
               />
             </div>
 
-            <div className="mt-2 max-h-48 overflow-y-auto space-y-1.5 pr-1">
+            <div className="mt-2 max-h-44 overflow-y-auto space-y-1.5 pr-1">
               {isLoading ? (
                 <p className="py-4 text-center text-xs text-muted-foreground">Loading people…</p>
               ) : candidates.length === 0 ? (
@@ -171,10 +206,10 @@ export function NewGroupChatDialog({
                       type="button"
                       onClick={() => toggleMember(p.id)}
                       className={cn(
-                        "w-full flex items-center justify-between gap-2 rounded-xl border p-2 text-left transition-colors",
+                        "w-full min-h-[48px] flex items-center justify-between gap-2 rounded-2xl border px-3 py-2 text-left transition-colors",
                         chosen
                           ? "border-primary bg-primary/10"
-                          : "border-border/60 bg-secondary/30 hover:bg-secondary/60",
+                          : "border-border/60 bg-secondary/30 hover:bg-secondary/55",
                       )}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -209,24 +244,29 @@ export function NewGroupChatDialog({
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              className="rounded-full"
-              onClick={() => onOpenChange(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              variant="hero"
-              className="rounded-full"
-              disabled={createGroup.isPending || title.trim().length < 2}
-            >
-              {createGroup.isPending ? "Creating…" : "Create Group"}
-            </Button>
-          </div>
+          {/* Contextual Setting Tile */}
+          <SettingTileCard
+            icon={<Megaphone className="size-4" />}
+            title="Announcement Mode"
+            description="Only room admins can post messages; members can read and react."
+            active={onlyAdminsCanPost}
+            control={
+              <Switch
+                aria-label="Enable announcement mode"
+                checked={onlyAdminsCanPost}
+                onCheckedChange={setOnlyAdminsCanPost}
+              />
+            }
+          />
+
+          <Button
+            type="submit"
+            variant="hero"
+            className="w-full min-h-[48px] rounded-2xl font-bold shadow-lift"
+            disabled={createGroup.isPending || title.trim().length < 2}
+          >
+            {createGroup.isPending ? "Creating…" : "Create Group"}
+          </Button>
         </form>
       </DialogContent>
     </Dialog>

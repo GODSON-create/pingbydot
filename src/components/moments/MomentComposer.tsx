@@ -15,6 +15,10 @@ import {
   Clock,
   Settings2,
   Video,
+  Type,
+  SlidersHorizontal,
+  Building2,
+  Check,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -27,7 +31,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
@@ -47,6 +50,22 @@ import {
   validateMediaUpload,
 } from "@/lib/shield";
 import { CloseCircleDialog } from "./CloseCircleDialog";
+import {
+  getMomentOverlayPreset,
+  MOMENT_DURATION_OPTIONS,
+  MOMENT_OVERLAY_PRESETS,
+  type MomentOverlayPreset,
+} from "@/lib/creation-helpers";
+import {
+  InlineFieldGroup,
+  InlineFieldRow,
+  SettingTileCard,
+  SheetGrabHandle,
+  VisualOptionCard,
+} from "@/components/creation/CreationPrimitives";
+import { FeatureGate } from "@/components/entitlements/FeatureGate";
+import { useUserEntitlements } from "@/lib/use-entitlements";
+import { cn } from "@/lib/utils";
 
 interface MomentDraft {
   mediaFile: File | null;
@@ -54,6 +73,7 @@ interface MomentDraft {
   mediaType: MomentMediaType;
   caption: string;
   overlayText: string;
+  overlayStyle: MomentOverlayPreset["id"];
   stickers: MomentSticker[];
   mentionsText: string;
   location: string;
@@ -65,6 +85,8 @@ interface MomentDraft {
   allowSharing: boolean;
   allowRepings: boolean;
 }
+
+type MomentStudioTab = "creative" | "audience" | "controls";
 
 const EMOJI_STICKERS = ["🔥", "🚀", "💡", "💯", "✨", "🙌", "🛠️", "🎯", "📈", "❤️"];
 
@@ -78,6 +100,7 @@ export function MomentComposer({ open, onOpenChange, onPublished }: MomentCompos
   const { user } = useAuth();
   const qc = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const entitlements = useUserEntitlements();
 
   const { data: myHubs = [] } = useQuery(myHubsQuery(user?.id));
   const { data: closeCircle = [] } = useQuery(closeCircleQuery(user?.id));
@@ -86,12 +109,14 @@ export function MomentComposer({ open, onOpenChange, onPublished }: MomentCompos
   const draftsRef = useRef<MomentDraft[]>([]);
   draftsRef.current = drafts;
   const [activeDraftIdx, setActiveDraftIdx] = useState(0);
+  const [activeTab, setActiveTab] = useState<MomentStudioTab>("creative");
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [publishError, setPublishError] = useState<string | null>(null);
   const [closeCircleOpen, setCloseCircleOpen] = useState(false);
 
   const activeDraft: MomentDraft | undefined = drafts[activeDraftIdx];
+  const expandedMediaDecision = entitlements.evaluate("media.expanded_uploads");
 
   useEffect(() => {
     if (!open && draftsRef.current.length > 0) {
@@ -100,6 +125,7 @@ export function MomentComposer({ open, onOpenChange, onPublished }: MomentCompos
       });
       setDrafts([]);
       setActiveDraftIdx(0);
+      setActiveTab("creative");
       setPublishError(null);
     }
   }, [open]);
@@ -134,6 +160,7 @@ export function MomentComposer({ open, onOpenChange, onPublished }: MomentCompos
         mediaType: mediaKind,
         caption: "",
         overlayText: "",
+        overlayStyle: "emerald_glass",
         stickers: [],
         mentionsText: "",
         location: "",
@@ -375,19 +402,25 @@ export function MomentComposer({ open, onOpenChange, onPublished }: MomentCompos
     }
   };
 
+  const activePreset = activeDraft
+    ? getMomentOverlayPreset(activeDraft.overlayStyle)
+    : MOMENT_OVERLAY_PRESETS[0]!;
+
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-xl rounded-3xl p-6 max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <div className="flex items-center gap-2 text-primary font-bold text-sm">
-              <Sparkles className="size-4" />
-              <span>Moments Composer</span>
-            </div>
-            <DialogTitle className="font-display text-2xl">Create a Moment</DialogTitle>
+        <DialogContent
+          data-testid="moment-studio-dialog"
+          className="sm:max-w-3xl rounded-[2rem] p-5 sm:p-6 max-h-[92dvh] overflow-y-auto"
+        >
+          <SheetGrabHandle />
+          <DialogHeader className="text-left">
+            <DialogTitle className="font-display text-2xl font-extrabold flex items-center gap-2">
+              <Sparkles className="size-5 text-primary" /> Create a Moment
+            </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Share what's happening around you with photos, video clips, captions, and audience
-              controls.
+              Capture or pick a photo or vertical clip, layer text and stickers, and pick your
+              audience.
             </DialogDescription>
           </DialogHeader>
 
@@ -401,384 +434,497 @@ export function MomentComposer({ open, onOpenChange, onPublished }: MomentCompos
           />
 
           {drafts.length === 0 ? (
-            <div className="mt-6 flex flex-col items-center justify-center rounded-3xl border-2 border-dashed border-border/80 p-10 text-center bg-card/40">
-              <div className="flex size-16 items-center justify-center rounded-full bg-primary/10 text-primary">
-                <Camera className="size-8" />
+            <div className="mt-4 space-y-4">
+              {/* Media-first Studio Capture Canvas */}
+              <div className="relative overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-neutral-950 via-emerald-950/90 to-neutral-900 p-7 sm:p-9 text-center text-white border border-emerald-500/20">
+                <div className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-300 border border-emerald-400/25">
+                  <Camera className="size-8" />
+                </div>
+                <h3 className="mt-4 font-display text-xl font-extrabold">
+                  Start with your camera or gallery
+                </h3>
+                <p className="mt-1.5 mx-auto max-w-sm text-xs text-white/70 leading-relaxed">
+                  Photos up to 10 MB or vertical video clips up to 50 MB. Add styled overlays,
+                  stickers, and choose Public, Followers, Close Circle, or a Hub.
+                </p>
+
+                <div className="mt-6 grid gap-2.5 sm:grid-cols-3">
+                  <button
+                    type="button"
+                    onClick={() => void handleTakePhoto()}
+                    className="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl bg-emerald-500 text-neutral-950 font-bold text-xs px-4 py-3 transition-transform active:scale-95 hover:bg-emerald-400"
+                  >
+                    <Camera className="size-5" />
+                    <span>Take Photo</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleRecordVideo()}
+                    className="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/15 bg-white/10 text-white font-semibold text-xs px-4 py-3 backdrop-blur-md transition-all active:scale-95 hover:bg-white/15"
+                  >
+                    <Video className="size-5 text-amber-300" />
+                    <span>Record Video</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleChooseFromGallery()}
+                    className="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-white/15 bg-white/10 text-white font-semibold text-xs px-4 py-3 backdrop-blur-md transition-all active:scale-95 hover:bg-white/15"
+                  >
+                    <Upload className="size-5 text-emerald-300" />
+                    <span>Choose from Gallery</span>
+                  </button>
+                </div>
               </div>
-              <h3 className="mt-4 font-display text-lg font-bold">Capture or upload media</h3>
-              <p className="mt-1 text-xs text-muted-foreground max-w-xs">
-                Upload photos (up to 10MB) or short vertical videos (up to 50MB). Add captions,
-                overlays, stickers, locations, and audience controls.
-              </p>
-              <div className="mt-6 flex flex-wrap justify-center gap-2.5">
-                <Button
-                  type="button"
-                  variant="hero"
-                  onClick={() => void handleTakePhoto()}
-                  className="rounded-2xl gap-2"
-                >
-                  <Camera className="size-4" /> Take Photo
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => void handleRecordVideo()}
-                  className="rounded-2xl gap-2"
-                >
-                  <Video className="size-4" /> Record Video
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => void handleChooseFromGallery()}
-                  className="rounded-2xl gap-2"
-                >
-                  <Upload className="size-4" /> Choose from Gallery
-                </Button>
-              </div>
+
+              {!expandedMediaDecision.allowed && (
+                <FeatureGate featureKey="media.expanded_uploads" compact />
+              )}
             </div>
           ) : (
-            <div className="mt-4 space-y-5">
-              {/* Sequence Selector Pill Bar */}
-              <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-                {drafts.map((d, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setActiveDraftIdx(idx)}
-                    className={`relative shrink-0 size-14 rounded-xl overflow-hidden border-2 transition-all ${
-                      idx === activeDraftIdx
-                        ? "border-primary ring-2 ring-primary/30"
-                        : "border-border opacity-70"
-                    }`}
-                  >
-                    {d.mediaType === "video" ? (
-                      <video src={d.mediaUrl} className="h-full w-full object-cover" />
-                    ) : (
-                      <img
-                        src={d.mediaUrl}
-                        alt="Thumbnail"
-                        className="h-full w-full object-cover"
-                      />
-                    )}
-                    <span className="absolute bottom-0 inset-x-0 bg-black/60 text-[9px] text-white text-center font-bold">
-                      #{idx + 1}
-                    </span>
-                  </button>
-                ))}
-
-                <button
-                  type="button"
-                  onClick={() => void handleChooseFromGallery()}
-                  className="size-14 rounded-xl border border-dashed border-border flex items-center justify-center text-muted-foreground hover:bg-muted/40 transition-colors shrink-0"
-                  title="Add another moment to sequence"
-                >
-                  <Plus className="size-5" />
-                </button>
-              </div>
-
-              {/* Media Canvas Preview */}
-              {activeDraft && (
-                <div
-                  onClick={handleCanvasStickerPlace}
-                  className="relative aspect-[9/14] w-full max-h-72 rounded-2xl overflow-hidden bg-black flex items-center justify-center shadow-inner cursor-crosshair"
-                  title={
-                    activeDraft.stickers.length > 0
-                      ? "Click anywhere on preview to move the latest sticker"
-                      : undefined
-                  }
-                >
-                  {activeDraft.mediaType === "video" ? (
-                    <video
-                      src={activeDraft.mediaUrl}
-                      controls
-                      className="h-full w-full object-contain"
-                    />
-                  ) : (
-                    <img
-                      src={activeDraft.mediaUrl}
-                      alt="Preview"
-                      className="h-full w-full object-contain"
-                    />
-                  )}
-
-                  {activeDraft.overlayText && (
-                    <div className="absolute inset-x-4 top-1/3 text-center pointer-events-none">
-                      <span className="inline-block rounded-xl bg-black/70 px-3 py-1.5 font-display text-sm font-bold text-white backdrop-blur-sm">
-                        {activeDraft.overlayText}
-                      </span>
-                    </div>
-                  )}
-
-                  {activeDraft.stickers.map((s) => (
-                    <button
-                      type="button"
-                      key={s.id}
-                      className="absolute text-2xl cursor-pointer hover:scale-125 transition-transform"
-                      style={{ left: `${s.x}%`, top: `${s.y}%` }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        removeSticker(s.id);
-                      }}
-                      title="Tap sticker to remove"
+            <div className="mt-4 space-y-4">
+              {/* Two-column studio layout on desktop, stacked canvas-first on mobile */}
+              <div className="grid gap-5 md:grid-cols-[260px_minmax(0,1fr)] md:items-start">
+                {/* LEFT — Vertical 9:16 Live Canvas & Frame Tray */}
+                <div className="space-y-3">
+                  {activeDraft && (
+                    <div
+                      data-testid="moment-canvas-preview"
+                      onClick={handleCanvasStickerPlace}
+                      className="relative aspect-[9/14] w-full max-h-[420px] rounded-[1.5rem] overflow-hidden bg-neutral-950 flex items-center justify-center shadow-lg border border-border/60 cursor-crosshair"
+                      title={
+                        activeDraft.stickers.length > 0
+                          ? "Tap preview to position your latest sticker"
+                          : undefined
+                      }
                     >
-                      {s.emoji}
-                    </button>
-                  ))}
-
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      removeDraft(activeDraftIdx);
-                    }}
-                    className="absolute top-2 right-2 rounded-full bg-black/60 p-1.5 text-white hover:bg-destructive transition-colors"
-                    title="Remove this draft"
-                  >
-                    <Trash2 className="size-4" />
-                  </button>
-                </div>
-              )}
-
-              {/* Editing Controls */}
-              {activeDraft && (
-                <div className="space-y-4">
-                  {/* Text Overlay */}
-                  <div>
-                    <Label className="text-xs font-semibold">Banner Overlay Text (Optional)</Label>
-                    <Input
-                      value={activeDraft.overlayText}
-                      onChange={(e) => updateActiveDraft({ overlayText: e.target.value })}
-                      placeholder="e.g. Day 1 of Launch / Shipped v2.0"
-                      className="mt-1 rounded-xl h-10"
-                      maxLength={80}
-                    />
-                  </div>
-
-                  {/* Stickers */}
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <Label className="text-xs font-semibold flex items-center gap-1.5">
-                        <Smile className="size-3.5" /> Stickers
-                      </Label>
-                      {activeDraft.stickers.length > 0 && (
-                        <span className="text-[11px] text-muted-foreground">
-                          Tap preview to position · Tap sticker to remove
-                        </span>
+                      {activeDraft.mediaType === "video" ? (
+                        <video
+                          src={activeDraft.mediaUrl}
+                          controls
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <img
+                          src={activeDraft.mediaUrl}
+                          alt="Moment preview"
+                          className="h-full w-full object-cover"
+                        />
                       )}
-                    </div>
-                    <div className="mt-1.5 flex items-center gap-2 overflow-x-auto pb-1">
-                      {EMOJI_STICKERS.map((emoji) => (
-                        <button
-                          key={emoji}
-                          type="button"
-                          onClick={() => addSticker(emoji)}
-                          className="flex size-8 items-center justify-center rounded-lg bg-secondary/80 text-lg hover:scale-110 transition-transform shrink-0"
+
+                      {/* Top Audience & Duration Strip */}
+                      <div className="pointer-events-none absolute top-3 inset-x-3 flex items-center justify-between text-[11px] font-semibold text-white">
+                        <span className="rounded-full bg-black/55 px-2.5 py-1 backdrop-blur-md capitalize">
+                          {activeDraft.audience.replace("_", " ")}
+                        </span>
+                        <span className="rounded-full bg-black/55 px-2.5 py-1 backdrop-blur-md">
+                          {activeDraft.duration}s
+                        </span>
+                      </div>
+
+                      {/* Styled Live Text Overlay */}
+                      {activeDraft.overlayText.trim() && (
+                        <div
+                          className={cn(
+                            "absolute inset-x-4 text-center pointer-events-none",
+                            activePreset.containerClass,
+                          )}
                         >
-                          {emoji}
+                          <span className={cn("inline-block", activePreset.badgeClass)}>
+                            {activeDraft.overlayText}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Interactive Stickers */}
+                      {activeDraft.stickers.map((s) => (
+                        <button
+                          type="button"
+                          key={s.id}
+                          className="absolute text-2xl cursor-pointer hover:scale-125 transition-transform"
+                          style={{ left: `${s.x}%`, top: `${s.y}%` }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removeSticker(s.id);
+                          }}
+                          aria-label={`Remove ${s.emoji} sticker`}
+                          title="Tap sticker to remove"
+                        >
+                          {s.emoji}
                         </button>
                       ))}
-                    </div>
-                  </div>
 
-                  {/* Caption */}
-                  <div>
-                    <Label className="text-xs font-semibold">Caption</Label>
-                    <Textarea
-                      value={activeDraft.caption}
-                      onChange={(e) => updateActiveDraft({ caption: e.target.value })}
-                      placeholder="Tell your founders network what's happening…"
-                      rows={2}
-                      maxLength={400}
-                      className="mt-1 rounded-xl resize-none text-sm"
-                    />
-                  </div>
-
-                  {/* Location, Mentions & Duration */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div>
-                      <Label className="text-xs font-semibold flex items-center gap-1">
-                        <MapPin className="size-3" /> Location
-                      </Label>
-                      <Input
-                        value={activeDraft.location}
-                        onChange={(e) => updateActiveDraft({ location: e.target.value })}
-                        placeholder="San Francisco"
-                        maxLength={60}
-                        className="mt-1 rounded-xl h-9 text-xs"
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-xs font-semibold flex items-center gap-1">
-                        <AtSign className="size-3" /> Mentions
-                      </Label>
-                      <Input
-                        value={activeDraft.mentionsText}
-                        onChange={(e) => updateActiveDraft({ mentionsText: e.target.value })}
-                        placeholder="@alice @bob"
-                        maxLength={120}
-                        className="mt-1 rounded-xl h-9 text-xs"
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-xs font-semibold flex items-center gap-1">
-                        <Clock className="size-3" /> Duration
-                      </Label>
-                      <select
-                        value={activeDraft.duration}
-                        onChange={(e) => updateActiveDraft({ duration: Number(e.target.value) })}
-                        className="mt-1 h-9 w-full rounded-xl border border-input bg-card px-2.5 text-xs"
-                      >
-                        <option value={5}>5 seconds</option>
-                        <option value={10}>10 seconds</option>
-                        <option value={15}>15 seconds</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Audience Selection */}
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <Label className="text-xs font-semibold">Audience &amp; Privacy</Label>
-                      <button
-                        type="button"
-                        onClick={() => setCloseCircleOpen(true)}
-                        className="text-[11px] font-semibold text-primary hover:underline flex items-center gap-1"
-                      >
-                        <Settings2 className="size-3" /> Manage Close Circle ({closeCircle.length})
-                      </button>
-                    </div>
-                    <div className="mt-1.5 grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => updateActiveDraft({ audience: "public" })}
-                        className={`rounded-xl border p-2 text-xs font-semibold flex items-center gap-2 ${
-                          activeDraft.audience === "public"
-                            ? "border-primary bg-primary/10 text-primary"
-                            : "border-border text-muted-foreground hover:bg-muted/50"
-                        }`}
-                      >
-                        <Globe className="size-3.5" /> Public Network
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => updateActiveDraft({ audience: "followers" })}
-                        className={`rounded-xl border p-2 text-xs font-semibold flex items-center gap-2 ${
-                          activeDraft.audience === "followers"
-                            ? "border-primary bg-primary/10 text-primary"
-                            : "border-border text-muted-foreground hover:bg-muted/50"
-                        }`}
-                      >
-                        <Users className="size-3.5" /> Followers Only
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => updateActiveDraft({ audience: "close_circle" })}
-                        className={`rounded-xl border p-2 text-xs font-semibold flex items-center gap-2 ${
-                          activeDraft.audience === "close_circle"
-                            ? "border-primary bg-primary/10 text-primary"
-                            : "border-border text-muted-foreground hover:bg-muted/50"
-                        }`}
-                      >
-                        <Lock className="size-3.5" /> Close Circle ({closeCircle.length})
-                      </button>
-                      {myHubs.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateActiveDraft({
-                              audience: "hub",
-                              hubId: activeDraft.hubId ?? myHubs[0]?.hub.id ?? null,
-                            })
-                          }
-                          className={`rounded-xl border p-2 text-xs font-semibold flex items-center gap-2 ${
-                            activeDraft.audience === "hub"
-                              ? "border-primary bg-primary/10 text-primary"
-                              : "border-border text-muted-foreground hover:bg-muted/50"
-                          }`}
-                        >
-                          <Users className="size-3.5" /> Specific Hub
-                        </button>
+                      {/* Caption bar preview */}
+                      {activeDraft.caption.trim() && (
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-3.5 pt-8">
+                          <p className="text-xs text-white/95 line-clamp-2">
+                            {activeDraft.caption}
+                          </p>
+                        </div>
                       )}
-                    </div>
-                  </div>
 
-                  {/* Hub Selection Dropdown if audience === 'hub' */}
-                  {activeDraft.audience === "hub" && myHubs.length > 0 && (
-                    <div>
-                      <Label className="text-xs font-semibold">Select Target Hub</Label>
-                      <select
-                        value={activeDraft.hubId || myHubs[0]?.hub.id}
-                        onChange={(e) => updateActiveDraft({ hubId: e.target.value })}
-                        className="mt-1 w-full rounded-xl border border-input bg-background p-2 text-xs"
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeDraft(activeDraftIdx);
+                        }}
+                        aria-label="Remove this moment slide"
+                        className="absolute bottom-3 right-3 rounded-full bg-black/65 p-2 text-white hover:bg-destructive transition-colors"
                       >
-                        {myHubs.map((h) => (
-                          <option key={h.hub.id} value={h.hub.id}>
-                            {h.hub.name}
-                          </option>
-                        ))}
-                      </select>
+                        <Trash2 className="size-3.5" />
+                      </button>
                     </div>
                   )}
 
-                  {/* Interaction Controls */}
-                  <div className="space-y-2">
-                    {activeDraft.audience === "public" && (
-                      <div className="flex items-center justify-between rounded-xl bg-secondary/50 p-3 border border-border/50">
-                        <div>
-                          <Label
-                            htmlFor="discoverable-toggle"
-                            className="text-xs font-semibold cursor-pointer"
+                  {/* Sequence Strip */}
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    {drafts.map((d, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setActiveDraftIdx(idx)}
+                        className={cn(
+                          "relative shrink-0 size-12 rounded-xl overflow-hidden border-2 transition-all",
+                          idx === activeDraftIdx
+                            ? "border-primary ring-2 ring-primary/25"
+                            : "border-border opacity-70 hover:opacity-100",
+                        )}
+                      >
+                        {d.mediaType === "video" ? (
+                          <video src={d.mediaUrl} className="h-full w-full object-cover" />
+                        ) : (
+                          <img
+                            src={d.mediaUrl}
+                            alt={`Moment frame ${idx + 1}`}
+                            className="h-full w-full object-cover"
+                          />
+                        )}
+                        <span className="absolute bottom-0 inset-x-0 bg-black/65 text-[9px] text-white text-center font-bold">
+                          {idx + 1}
+                        </span>
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => void handleChooseFromGallery()}
+                      className="size-12 rounded-xl border border-dashed border-border flex items-center justify-center text-muted-foreground hover:bg-secondary/60 transition-colors shrink-0"
+                      aria-label="Add another moment"
+                    >
+                      <Plus className="size-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* RIGHT — Contextual Studio Controls (3 focused tabs, zero form walls) */}
+                {activeDraft && (
+                  <div className="space-y-4 min-w-0">
+                    <div
+                      role="tablist"
+                      aria-label="Moment studio tools"
+                      className="grid grid-cols-3 gap-1.5 rounded-2xl bg-secondary/55 p-1"
+                    >
+                      {(
+                        [
+                          { id: "creative", label: "Overlay", icon: Type },
+                          { id: "audience", label: "Audience", icon: Globe },
+                          { id: "controls", label: "Settings", icon: SlidersHorizontal },
+                        ] as const
+                      ).map((tab) => {
+                        const Icon = tab.icon;
+                        const active = activeTab === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            onClick={() => setActiveTab(tab.id)}
+                            className={cn(
+                              "flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-all",
+                              active
+                                ? "bg-card text-foreground shadow-xs"
+                                : "text-muted-foreground hover:text-foreground",
+                            )}
                           >
-                            Opt into "For You" Feed
-                          </Label>
-                          <p className="text-[11px] text-muted-foreground">
-                            Allow great moments to be discovered beyond your existing network.
+                            <Icon className="size-3.5" />
+                            {tab.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {activeTab === "creative" && (
+                      <div className="space-y-4">
+                        <InlineFieldGroup>
+                          <InlineFieldRow icon={<Type className="size-4" />} label="Text Overlay">
+                            <input
+                              value={activeDraft.overlayText}
+                              onChange={(e) => updateActiveDraft({ overlayText: e.target.value })}
+                              placeholder="e.g. Shipped v2.0 live"
+                              maxLength={80}
+                              className="w-full bg-transparent text-sm font-semibold text-foreground placeholder:text-muted-foreground/70 outline-none"
+                            />
+                          </InlineFieldRow>
+                          <InlineFieldRow icon={<Sparkles className="size-4" />} label="Caption">
+                            <Textarea
+                              value={activeDraft.caption}
+                              onChange={(e) => updateActiveDraft({ caption: e.target.value })}
+                              placeholder="Add context for your network…"
+                              rows={2}
+                              maxLength={400}
+                              className="min-h-[54px] resize-none border-0 bg-transparent px-0 py-0 text-sm shadow-none focus-visible:ring-0"
+                            />
+                          </InlineFieldRow>
+                        </InlineFieldGroup>
+
+                        {/* Overlay Style Presets */}
+                        <div>
+                          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            Overlay Style
                           </p>
+                          <div className="grid grid-cols-2 gap-2">
+                            {MOMENT_OVERLAY_PRESETS.map((preset) => (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                onClick={() => updateActiveDraft({ overlayStyle: preset.id })}
+                                aria-pressed={activeDraft.overlayStyle === preset.id}
+                                className={cn(
+                                  "min-h-[38px] rounded-xl border px-3 py-1.5 text-xs font-semibold text-left transition-colors flex items-center justify-between",
+                                  activeDraft.overlayStyle === preset.id
+                                    ? "border-primary bg-primary/10 text-primary"
+                                    : "border-border/70 bg-card text-muted-foreground hover:bg-secondary/50",
+                                )}
+                              >
+                                <span>{preset.label}</span>
+                                {activeDraft.overlayStyle === preset.id && (
+                                  <Check className="size-3.5" />
+                                )}
+                              </button>
+                            ))}
+                          </div>
                         </div>
-                        <Switch
-                          id="discoverable-toggle"
-                          checked={activeDraft.isDiscoverable}
-                          onCheckedChange={(c) => updateActiveDraft({ isDiscoverable: c })}
-                        />
+
+                        {/* Stickers Tray */}
+                        <div>
+                          <div className="flex items-center justify-between mb-1.5">
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                              <Smile className="size-3.5" /> Stickers
+                            </span>
+                            {activeDraft.stickers.length > 0 && (
+                              <span className="text-[11px] text-muted-foreground">
+                                Tap preview to move
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                            {EMOJI_STICKERS.map((emoji) => (
+                              <button
+                                key={emoji}
+                                type="button"
+                                onClick={() => addSticker(emoji)}
+                                className="flex size-10 items-center justify-center rounded-xl bg-secondary/75 text-lg hover:scale-110 transition-transform shrink-0"
+                              >
+                                {emoji}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Location & Mentions */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div className="relative">
+                            <MapPin className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+                            <Input
+                              value={activeDraft.location}
+                              onChange={(e) => updateActiveDraft({ location: e.target.value })}
+                              placeholder="Location (optional)"
+                              maxLength={60}
+                              className="pl-8 rounded-xl h-10 text-xs"
+                            />
+                          </div>
+                          <div className="relative">
+                            <AtSign className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+                            <Input
+                              value={activeDraft.mentionsText}
+                              onChange={(e) => updateActiveDraft({ mentionsText: e.target.value })}
+                              placeholder="Tag @builders"
+                              maxLength={120}
+                              className="pl-8 rounded-xl h-10 text-xs"
+                            />
+                          </div>
+                        </div>
                       </div>
                     )}
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <div className="flex items-center justify-between rounded-xl bg-secondary/40 p-2.5 border border-border/40">
-                        <Label
-                          htmlFor="allow-replies-toggle"
-                          className="text-xs font-medium cursor-pointer"
-                        >
-                          Allow private replies
-                        </Label>
-                        <Switch
-                          id="allow-replies-toggle"
-                          checked={activeDraft.allowComments}
-                          onCheckedChange={(c) => updateActiveDraft({ allowComments: c })}
-                        />
-                      </div>
-
-                      {(activeDraft.audience === "public" ||
-                        activeDraft.audience === "followers") && (
-                        <div className="flex items-center justify-between rounded-xl bg-secondary/40 p-2.5 border border-border/40">
-                          <Label
-                            htmlFor="allow-repings-toggle"
-                            className="text-xs font-medium cursor-pointer"
+                    {activeTab === "audience" && (
+                      <div className="space-y-4">
+                        <div className="flex items-center justify-between">
+                          <p className="text-xs font-semibold text-foreground">Who can view this</p>
+                          <button
+                            type="button"
+                            onClick={() => setCloseCircleOpen(true)}
+                            className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
                           >
-                            Allow Re-Pings
-                          </Label>
-                          <Switch
-                            id="allow-repings-toggle"
-                            checked={activeDraft.allowRepings}
-                            onCheckedChange={(c) => updateActiveDraft({ allowRepings: c })}
-                          />
+                            <Settings2 className="size-3.5" /> Close Circle ({closeCircle.length})
+                          </button>
                         </div>
-                      )}
-                    </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <VisualOptionCard
+                            selected={activeDraft.audience === "public"}
+                            onClick={() => updateActiveDraft({ audience: "public" })}
+                            icon={<Globe className="size-4" />}
+                            title="Public Network"
+                            subtitle="Visible to everyone on Ping"
+                          />
+                          <VisualOptionCard
+                            selected={activeDraft.audience === "followers"}
+                            onClick={() => updateActiveDraft({ audience: "followers" })}
+                            icon={<Users className="size-4" />}
+                            title="Followers Only"
+                            subtitle="Private signed delivery to followers"
+                          />
+                          <VisualOptionCard
+                            selected={activeDraft.audience === "close_circle"}
+                            onClick={() => updateActiveDraft({ audience: "close_circle" })}
+                            icon={<Lock className="size-4" />}
+                            title={`Close Circle (${closeCircle.length})`}
+                            subtitle="Inner circle members only"
+                          />
+                          {myHubs.length > 0 && (
+                            <VisualOptionCard
+                              selected={activeDraft.audience === "hub"}
+                              onClick={() =>
+                                updateActiveDraft({
+                                  audience: "hub",
+                                  hubId: activeDraft.hubId ?? myHubs[0]?.hub.id ?? null,
+                                })
+                              }
+                              icon={<Building2 className="size-4" />}
+                              title="Specific Hub"
+                              subtitle="Share inside a member community"
+                            />
+                          )}
+                        </div>
+
+                        {activeDraft.audience === "hub" && myHubs.length > 0 && (
+                          <div className="space-y-2">
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                              Select Target Hub
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              {myHubs.map((h) => {
+                                const chosen =
+                                  (activeDraft.hubId ?? myHubs[0]?.hub.id) === h.hub.id;
+                                return (
+                                  <button
+                                    key={h.hub.id}
+                                    type="button"
+                                    onClick={() => updateActiveDraft({ hubId: h.hub.id })}
+                                    className={cn(
+                                      "min-h-[38px] rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors",
+                                      chosen
+                                        ? "border-primary bg-primary/12 text-primary"
+                                        : "border-border bg-card text-muted-foreground hover:bg-secondary",
+                                    )}
+                                  >
+                                    {h.hub.name}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {activeTab === "controls" && (
+                      <div className="space-y-4">
+                        {/* Visual Duration Cards (no <select>) */}
+                        <div>
+                          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                            <Clock className="size-3.5" /> Frame Duration
+                          </p>
+                          <div className="grid grid-cols-3 gap-2">
+                            {MOMENT_DURATION_OPTIONS.map((opt) => (
+                              <button
+                                key={opt.seconds}
+                                type="button"
+                                onClick={() => updateActiveDraft({ duration: opt.seconds })}
+                                aria-pressed={activeDraft.duration === opt.seconds}
+                                className={cn(
+                                  "rounded-2xl border p-2.5 text-center transition-colors",
+                                  activeDraft.duration === opt.seconds
+                                    ? "border-primary bg-primary/12 text-primary"
+                                    : "border-border/75 bg-card text-muted-foreground hover:bg-secondary",
+                                )}
+                              >
+                                <span className="block font-display text-sm font-extrabold">
+                                  {opt.label}
+                                </span>
+                                <span className="block text-[10px]">{opt.hint}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="grid gap-2.5 sm:grid-cols-2">
+                          {activeDraft.audience === "public" && (
+                            <SettingTileCard
+                              icon={<Sparkles className="size-4" />}
+                              title="For You Discovery"
+                              description="Surface this Moment beyond your immediate followers."
+                              active={activeDraft.isDiscoverable}
+                              control={
+                                <Switch
+                                  id="discoverable-toggle"
+                                  aria-label="Opt into For You Feed"
+                                  checked={activeDraft.isDiscoverable}
+                                  onCheckedChange={(c) => updateActiveDraft({ isDiscoverable: c })}
+                                />
+                              }
+                            />
+                          )}
+
+                          <SettingTileCard
+                            icon={<Users className="size-4" />}
+                            title="Private Replies"
+                            description="Let viewers send direct responses to this Moment."
+                            active={activeDraft.allowComments}
+                            control={
+                              <Switch
+                                id="allow-replies-toggle"
+                                aria-label="Allow private replies"
+                                checked={activeDraft.allowComments}
+                                onCheckedChange={(c) => updateActiveDraft({ allowComments: c })}
+                              />
+                            }
+                          />
+
+                          {(activeDraft.audience === "public" ||
+                            activeDraft.audience === "followers") && (
+                            <SettingTileCard
+                              icon={<ArrowRight className="size-4" />}
+                              title="Allow Re-Pings"
+                              description="Allow builders to quote or re-share this Moment."
+                              active={activeDraft.allowRepings}
+                              control={
+                                <Switch
+                                  id="allow-repings-toggle"
+                                  aria-label="Allow Re-Pings"
+                                  checked={activeDraft.allowRepings}
+                                  onCheckedChange={(c) => updateActiveDraft({ allowRepings: c })}
+                                />
+                              }
+                            />
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                </div>
-              )}
+                )}
+              </div>
 
               {publishError && (
                 <div
@@ -790,9 +936,8 @@ export function MomentComposer({ open, onOpenChange, onPublished }: MomentCompos
                 </div>
               )}
 
-              {/* Publishing Progress Bar */}
               {isUploading && (
-                <div className="mt-4 space-y-1">
+                <div className="space-y-1">
                   <div className="flex justify-between text-xs font-semibold text-primary">
                     <span>Uploading Moments…</span>
                     <span>{uploadProgress}%</span>
@@ -806,23 +951,23 @@ export function MomentComposer({ open, onOpenChange, onPublished }: MomentCompos
                 </div>
               )}
 
-              {/* Action Bar */}
-              <div className="pt-3 border-t border-border flex items-center justify-between">
+              {/* Bottom Publishing Bar */}
+              <div className="pt-3 border-t border-border/70 flex flex-wrap items-center justify-between gap-2">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => void handleChooseFromGallery()}
-                  className="rounded-xl text-xs"
+                  className="rounded-xl min-h-[42px] text-xs font-semibold"
                 >
-                  + Add another
+                  + Add frame
                 </Button>
 
-                <div className="flex gap-2">
+                <div className="flex items-center gap-2">
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="ghost"
                     onClick={() => onOpenChange(false)}
-                    className="rounded-xl text-xs"
+                    className="rounded-xl min-h-[42px] text-xs"
                   >
                     Cancel
                   </Button>
@@ -831,7 +976,7 @@ export function MomentComposer({ open, onOpenChange, onPublished }: MomentCompos
                     variant="hero"
                     disabled={isUploading}
                     onClick={handlePublishAll}
-                    className="rounded-xl text-xs gap-1.5"
+                    className="rounded-2xl min-h-[44px] px-5 text-xs font-bold gap-1.5"
                   >
                     {isUploading ? "Publishing…" : `Publish Moment (${drafts.length})`}
                     <ArrowRight className="size-3.5" />
