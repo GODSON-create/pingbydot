@@ -281,7 +281,52 @@ export function formatGoogleAuthError(error: unknown): {
 export type GoogleAuthStrategy = "lovable_broker" | "supabase_oauth" | "firebase_popup";
 
 export const SUPABASE_GOOGLE_OAUTH_SETUP_GUIDANCE =
-  "Google sign-in needs the Google OAuth Client ID and Client Secret enabled in Supabase Authentication → Providers → Google. Use email & password in the meantime.";
+  "Google sign-in is temporarily unavailable because the Google OAuth Client ID and Client Secret are not yet saved in Supabase Authentication → Providers → Google. Sign in with your email & password in the meantime.";
+
+/**
+ * Detects canonical production Ping domains where Supabase Auth is unconditionally
+ * the sole web identity & session provider.
+ */
+export function isProductionWebDomain(hostname: string | null | undefined): boolean {
+  const host = (hostname || "").trim().toLowerCase();
+  if (!host) return false;
+  return /(?:^|\.)justping\.cv$/i.test(host);
+}
+
+/**
+ * Firebase Web Auth is strictly opt-in for isolated non-production preview/dev hosts
+ * (`VITE_ENABLE_FIREBASE_PREVIEW_AUTH=true`). It is unconditionally disabled on
+ * production domains (`justping.cv`, `www.justping.cv`) and default web deployments
+ * so Firebase can never create a competing production web identity or session.
+ */
+export function isFirebaseWebPreviewAuthAllowed(
+  hostname?: string | null,
+  env?: Record<string, unknown>,
+): boolean {
+  const resolvedHost =
+    (hostname ?? (typeof window !== "undefined" ? window.location.hostname : ""))
+      .trim()
+      .toLowerCase();
+  if (isProductionWebDomain(resolvedHost)) {
+    return false;
+  }
+  const sourceEnv =
+    env ??
+    (typeof import.meta !== "undefined" && import.meta.env
+      ? (import.meta.env as Record<string, unknown>)
+      : undefined);
+  const rawFlag = sourceEnv?.["VITE_ENABLE_FIREBASE_PREVIEW_AUTH"];
+  if (String(rawFlag ?? "").toLowerCase() !== "true") {
+    return false;
+  }
+  return (
+    resolvedHost === "localhost" ||
+    resolvedHost === "127.0.0.1" ||
+    /(?:^|\.)(?:run\.app|web\.app|firebaseapp\.com|aistudio\.google\.com|googleusercontent\.com)$/i.test(
+      resolvedHost,
+    )
+  );
+}
 
 /**
  * Detects the canonical Supabase Auth missing Google OAuth provider configuration error.
@@ -295,13 +340,12 @@ export function isSupabaseMissingOAuthSecretError(message: string | null | undef
  * Determines the authoritative Google OAuth sign-in strategy for the current host/runtime:
  * - Native Capacitor (Android/iOS `app.lovable.pingbydot`): always uses Supabase OAuth PKCE
  *   returning via `pingbydot://login` so users receive a real Supabase RLS JWT.
- * - Production custom domains (`justping.cv`, `www.justping.cv`): uses Supabase OAuth PKCE
- *   returning via `https://www.justping.cv/app/login` so production accounts, profiles,
- *   DOT wallets, Clips, and Hubs all share a single authoritative Supabase Auth identity.
  * - Lovable hosted preview/published domains (`*.lovable.app`, `*.lovable.dev`, `*.lovableproject.com`):
- *   uses the Lovable OAuth broker when active.
- * - Preview/sandbox/local hosts with Firebase configured: uses iframe-safe Firebase Google popup
- *   with automatic Supabase `signInWithIdToken` exchange.
+ *   uses the Lovable OAuth broker when active (which immediately establishes a Supabase session).
+ * - Production custom domains (`justping.cv`, `www.justping.cv`) and all standard web hosts:
+ *   always use authoritative Supabase OAuth PKCE returning via `/app/login`.
+ * - Firebase popup is NEVER used on production web or by default; only when explicitly
+ *   opted-in on a non-production preview host (`allowFirebasePreviewAuth: true`).
  */
 export function resolveGoogleAuthStrategy(input: {
   hostname: string;
@@ -309,6 +353,7 @@ export function resolveGoogleAuthStrategy(input: {
   isFirebaseConfigured: boolean;
   canUseLovableBroker: boolean;
   forceSupabaseOAuth?: boolean;
+  allowFirebasePreviewAuth?: boolean;
 }): GoogleAuthStrategy {
   if (input.isNative) {
     return "supabase_oauth";
@@ -317,11 +362,10 @@ export function resolveGoogleAuthStrategy(input: {
     return "lovable_broker";
   }
   const host = (input.hostname || "").trim().toLowerCase();
-  const isProductionDomain = /(?:^|\.)justping\.cv$/i.test(host);
-  if (input.forceSupabaseOAuth || isProductionDomain) {
+  if (input.forceSupabaseOAuth || isProductionWebDomain(host)) {
     return "supabase_oauth";
   }
-  if (input.isFirebaseConfigured) {
+  if (input.allowFirebasePreviewAuth === true && input.isFirebaseConfigured) {
     return "firebase_popup";
   }
   return "supabase_oauth";

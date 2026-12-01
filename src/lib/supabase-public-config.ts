@@ -51,6 +51,58 @@ function normalizeSupabaseUrl(rawUrl: string | undefined): string | undefined {
   }
 }
 
+const LOVABLE_PREVIEW_HOST_RE =
+  /(?:^|\.)(?:lovable\.(?:app|dev)|lovableproject(?:-dev)?\.com|gpt-eng\.com|gptengineer\.run)$/i;
+const VALID_PROJECT_REF_RE = /^[a-z0-9]{10,40}$/i;
+
+export function isLovableHostedDomain(hostname?: string | null): boolean {
+  const host = (hostname ?? "").trim().toLowerCase();
+  if (!host) return false;
+  return LOVABLE_PREVIEW_HOST_RE.test(host);
+}
+
+/**
+ * Normalizes Lovable Cloud proxy URLs (`https://c--...lovable.cloud`) to the
+ * canonical Supabase project origin (`https://<project_ref>.supabase.co`) outside
+ * Lovable-hosted preview domains so production OAuth PKCE, cookies, storage keys,
+ * and server JWT checks talk directly to Supabase without a third-party proxy hop.
+ */
+export function resolveCanonicalSupabaseUrl(
+  rawUrl: string | undefined,
+  projectId?: string | null,
+  hostname?: string | null,
+): string | undefined {
+  const normalized = normalizeSupabaseUrl(rawUrl);
+  if (!normalized) return undefined;
+
+  const cleanProjectId = readNonEmptyString(projectId)?.toLowerCase();
+  if (!cleanProjectId || !VALID_PROJECT_REF_RE.test(cleanProjectId)) {
+    return normalized;
+  }
+
+  const runtimeHost =
+    hostname !== undefined
+      ? hostname
+      : typeof window !== "undefined"
+        ? window.location.hostname
+        : null;
+
+  if (isLovableHostedDomain(runtimeHost)) {
+    return normalized;
+  }
+
+  try {
+    const parsed = new URL(normalized);
+    if (parsed.hostname.toLowerCase().endsWith(".lovable.cloud")) {
+      return `https://${cleanProjectId}.supabase.co`;
+    }
+  } catch {
+    return normalized;
+  }
+
+  return normalized;
+}
+
 export function extractSupabaseProjectRef(rawUrl: string | undefined): string | null {
   const normalized = normalizeSupabaseUrl(rawUrl);
   if (!normalized) return null;
@@ -107,6 +159,8 @@ export interface PublicSupabaseEnvSources {
   serverKey?: unknown;
   viteUrl?: unknown;
   viteKey?: unknown;
+  projectId?: unknown;
+  hostname?: string | null;
 }
 
 export function resolvePublicSupabaseConfigFromSources(
@@ -116,14 +170,15 @@ export function resolvePublicSupabaseConfigFromSources(
   const rawServerKey = readNonEmptyString(sources.serverKey);
   const rawViteUrl = readNonEmptyString(sources.viteUrl);
   const rawViteKey = readNonEmptyString(sources.viteKey);
+  const projectId = readNonEmptyString(sources.projectId);
 
   if (isPrivilegedSupabaseKey(rawServerKey) || isPrivilegedSupabaseKey(rawViteKey)) {
     throw new Error("Refusing to use a service-role or secret key for public Supabase access.");
   }
 
-  const serverUrl = normalizeSupabaseUrl(rawServerUrl);
+  const serverUrl = resolveCanonicalSupabaseUrl(rawServerUrl, projectId, sources.hostname);
   const serverKey = readNonEmptyString(rawServerKey);
-  const viteUrl = normalizeSupabaseUrl(rawViteUrl);
+  const viteUrl = resolveCanonicalSupabaseUrl(rawViteUrl, projectId, sources.hostname);
   const viteKey = readNonEmptyString(rawViteKey);
 
   const serverProjectRef = extractSupabaseProjectRef(serverUrl);
@@ -225,6 +280,11 @@ export function resolvePublicSupabaseConfig(
       ? import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"]
       : undefined,
   );
+  const viteStaticProjectId = readNonEmptyString(
+    typeof import.meta !== "undefined" && import.meta.env
+      ? import.meta.env["VITE_SUPABASE_PROJECT_ID"]
+      : undefined,
+  );
 
   return resolvePublicSupabaseConfigFromSources({
     serverUrl: readFromEnvMap("SUPABASE_URL", runtimeEnv, globalEnv, processEnv),
@@ -234,6 +294,10 @@ export function resolvePublicSupabaseConfig(
     viteKey:
       readFromEnvMap("VITE_SUPABASE_PUBLISHABLE_KEY", runtimeEnv, globalEnv, processEnv) ??
       viteStaticKey,
+    projectId:
+      readFromEnvMap("SUPABASE_PROJECT_ID", runtimeEnv, globalEnv, processEnv) ??
+      readFromEnvMap("VITE_SUPABASE_PROJECT_ID", runtimeEnv, globalEnv, processEnv) ??
+      viteStaticProjectId,
   });
 }
 
@@ -263,7 +327,11 @@ export function syncServerSupabaseProcessEnv(runtimeEnv?: Record<string, unknown
 
   try {
     const resolved = resolvePublicSupabaseConfig(workerEnv);
-    if (!readNonEmptyString(process.env["SUPABASE_URL"]) || resolved.mismatchDetected) {
+    if (
+      !readNonEmptyString(process.env["SUPABASE_URL"]) ||
+      resolved.mismatchDetected ||
+      process.env["SUPABASE_URL"] !== resolved.url
+    ) {
       process.env["SUPABASE_URL"] = resolved.url;
     }
     if (!readNonEmptyString(process.env["SUPABASE_PUBLISHABLE_KEY"]) || resolved.mismatchDetected) {

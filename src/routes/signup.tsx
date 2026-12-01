@@ -1,13 +1,14 @@
 import { createFileRoute, Link, useNavigate, type SearchSchemaInput } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { MailCheck } from "lucide-react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthShell, GoogleButton, OrDivider } from "@/components/AuthShell";
 import { PingMark } from "@/components/BrandLogo";
-import { useAuth } from "@/lib/auth";
+import { markIntentionalSignOut, useAuth } from "@/lib/auth";
 import { authDestination, unwrapOnboardingDestination } from "@/lib/auth-return";
 import { getSignupConfirmationRedirectUri } from "@/lib/native";
 import { markWelcomeSeen, needsOnboarding } from "@/lib/pathways";
@@ -46,15 +47,16 @@ function Signup() {
   const navigate = useNavigate();
   const { next: rawNext } = Route.useSearch();
   const next = rawNext ?? "/";
-  const { ready, user, profile, profileLoading } = useAuth();
+  const { ready, user, profile, profileLoading, profileError, refreshProfile } = useAuth();
   const [f, setF] = useState({ name: "", username: "", email: "", password: "" });
   const [err, setErr] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
+  const [resending, setResending] = useState(false);
 
   // Restore existing authenticated sessions straight into Ping (or onboarding if new)
   useEffect(() => {
-    if (!ready || !user || profileLoading) return;
+    if (!ready || !user || profileLoading || profileError) return;
     markWelcomeSeen();
     const isNew = needsOnboarding(profile);
     const resolvedNext = unwrapOnboardingDestination(next);
@@ -64,7 +66,7 @@ function Signup() {
     } else {
       navigate(buildInternalNavigateOptions(resolvedNext, { replace: true }) as any);
     }
-  }, [ready, user, profile, profileLoading, next, navigate]);
+  }, [ready, user, profile, profileLoading, profileError, next, navigate]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -127,6 +129,39 @@ function Signup() {
     }
   };
 
+  if (ready && user && profileError) {
+    return (
+      <AuthShell
+        title="Account ready, finishing setup"
+        subtitle="We authenticated your account, but couldn't load your Ping profile yet."
+        showWelcomeLink={false}
+      >
+        <div className="space-y-4">
+          <p
+            role="alert"
+            className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          >
+            {profileError}
+          </p>
+          <Button type="button" variant="hero" className="w-full" onClick={() => refreshProfile()}>
+            Retry loading profile
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            onClick={() => {
+              markIntentionalSignOut();
+              void supabase.auth.signOut({ scope: "local" }).catch(() => {});
+            }}
+          >
+            Sign out
+          </Button>
+        </div>
+      </AuthShell>
+    );
+  }
+
   if (!ready || user) {
     return (
       <div className="bg-hero flex min-h-[calc(100dvh-5rem)] items-center justify-center px-4 pb-24">
@@ -155,9 +190,39 @@ function Signup() {
             Click the link to verify your email, then continue straight into Ping. Can't find it?
             Check spam.
           </p>
-          <Button asChild variant="outline" className="mt-6">
-            <Link to="/login">Back to log in</Link>
-          </Button>
+          <div className="mt-6 flex w-full flex-col gap-2.5">
+            <Button
+              type="button"
+              variant="hero"
+              disabled={resending}
+              onClick={async () => {
+                const cleanEmail = f.email.trim();
+                if (!cleanEmail || resending) return;
+                setResending(true);
+                try {
+                  const { error } = await supabase.auth.resend({
+                    type: "signup",
+                    email: cleanEmail,
+                    options: { emailRedirectTo: getSignupConfirmationRedirectUri(next) },
+                  });
+                  if (error) {
+                    toast.error(error.message || "Couldn't resend confirmation email.");
+                  } else {
+                    toast.success(`Confirmation link resent to ${cleanEmail}`);
+                  }
+                } catch {
+                  toast.error("Couldn't connect to resend confirmation email.");
+                } finally {
+                  setResending(false);
+                }
+              }}
+            >
+              {resending ? "Resending…" : "Resend confirmation email"}
+            </Button>
+            <Button asChild variant="outline">
+              <Link to="/login">Back to log in</Link>
+            </Button>
+          </div>
         </div>
       </AuthShell>
     );
@@ -167,7 +232,7 @@ function Signup() {
       title="Create your Ping account"
       subtitle="Continue with Google or set up your account with email."
     >
-      <GoogleButton label="Continue with Google" next={next} />
+      <GoogleButton label="Continue with Google" next={next} onError={setErr} />
       <OrDivider />
       <form onSubmit={submit} className="grid gap-4">
         <div>

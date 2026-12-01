@@ -2,6 +2,7 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./types";
 import { brokeredPreviewStorage } from "./previewAuthStorage";
+import { resolveCanonicalSupabaseUrl } from "@/lib/supabase-public-config";
 
 function isNewSupabaseApiKey(value: string): boolean {
   return value.startsWith("sb_publishable_") || value.startsWith("sb_secret_");
@@ -56,10 +57,21 @@ function createSupabaseFetch(supabaseUrl: string, supabaseKey: string): typeof f
 
 function createSupabaseClient() {
   // Use import.meta.env for client-side (Vite build-time replacement)
-  // Fall back to process.env for SSR (server-side rendering)
-  const SUPABASE_URL = import.meta.env["VITE_SUPABASE_URL"] || process.env["SUPABASE_URL"];
+  // Fall back safely to process.env for SSR (server-side rendering)
+  const processEnv = typeof process !== "undefined" ? process.env : undefined;
+  const projectId =
+    import.meta.env["VITE_SUPABASE_PROJECT_ID"] ||
+    processEnv?.["SUPABASE_PROJECT_ID"] ||
+    processEnv?.["VITE_SUPABASE_PROJECT_ID"];
+  const rawSupabaseUrl =
+    import.meta.env["VITE_SUPABASE_URL"] ||
+    processEnv?.["SUPABASE_URL"] ||
+    processEnv?.["VITE_SUPABASE_URL"];
+  const SUPABASE_URL = resolveCanonicalSupabaseUrl(rawSupabaseUrl, projectId) ?? rawSupabaseUrl;
   const SUPABASE_PUBLISHABLE_KEY =
-    import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] || process.env["SUPABASE_PUBLISHABLE_KEY"];
+    import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] ||
+    processEnv?.["SUPABASE_PUBLISHABLE_KEY"] ||
+    processEnv?.["VITE_SUPABASE_PUBLISHABLE_KEY"];
 
   if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
     const missing = [
@@ -79,6 +91,8 @@ function createSupabaseClient() {
       storage: brokeredPreviewStorage(),
       persistSession: true,
       autoRefreshToken: true,
+      flowType: "pkce",
+      detectSessionInUrl: false,
     },
   });
 }

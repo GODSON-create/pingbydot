@@ -2,6 +2,7 @@
 import { createMiddleware } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { createClient } from "@supabase/supabase-js";
+import { resolvePublicSupabaseConfig, syncServerSupabaseProcessEnv } from "@/lib/supabase-public-config";
 import type { Database } from "./types";
 
 function isNewSupabaseApiKey(value: string): boolean {
@@ -33,8 +34,19 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 
 export const requireSupabaseAuth = createMiddleware({ type: "function" }).server(
   async ({ next }) => {
-    const SUPABASE_URL = process.env["SUPABASE_URL"];
-    const SUPABASE_PUBLISHABLE_KEY = process.env["SUPABASE_PUBLISHABLE_KEY"];
+    syncServerSupabaseProcessEnv();
+    let SUPABASE_URL = process.env["SUPABASE_URL"];
+    let SUPABASE_PUBLISHABLE_KEY = process.env["SUPABASE_PUBLISHABLE_KEY"];
+
+    if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
+      try {
+        const publicConfig = resolvePublicSupabaseConfig();
+        SUPABASE_URL = SUPABASE_URL || publicConfig.url;
+        SUPABASE_PUBLISHABLE_KEY = SUPABASE_PUBLISHABLE_KEY || publicConfig.publishableKey;
+      } catch {
+        // Fall through to explicit missing-variable error below
+      }
+    }
 
     if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
       const missing = [

@@ -60,6 +60,14 @@ vi.mock("@/lib/firebase", () => ({
   signOutFirebase: signOutFirebaseMock,
 }));
 
+vi.mock("@/lib/native", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/native")>();
+  return {
+    ...actual,
+    openNativeAuthBrowser: vi.fn().mockResolvedValue(undefined),
+  };
+});
+
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     auth: {
@@ -141,55 +149,69 @@ function renderWithQuery(ui: ReactNode) {
   );
 }
 
-describe("Google OAuth Popup Flow & Navigation Theme Removal", () => {
+describe("Authoritative Supabase Google OAuth Flow & Navigation Theme Removal", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    isFirebaseGoogleAuthConfiguredMock.mockReturnValue(true);
+    isFirebaseGoogleAuthConfiguredMock.mockReturnValue(false);
   });
 
-  it("signs in effortlessly via Firebase Google popup without hitting Supabase missing-secret redirect", async () => {
-    signInWithGooglePopupMock.mockResolvedValueOnce({
-      firebaseUser: {
-        uid: "fb-google-1",
-        displayName: "Victor Dum",
-        email: "victor@gmail.com",
+  it("uses Supabase OAuth PKCE directly on web and never invokes Firebase popup as primary auth", async () => {
+    supabaseSignInWithOAuthMock.mockResolvedValueOnce({
+      data: {
+        url: "https://exlttyafomvqfwgzzjrm.supabase.co/auth/v1/authorize?provider=google&code_challenge=abc&code_challenge_method=s256",
       },
-      idToken: "google-id-token-123",
-      profile: {
-        id: "fb-google-1",
-        username: "victor",
-        display_name: "Victor Dum",
-      },
+      error: null,
     });
-    supabaseSignInWithIdTokenMock.mockRejectedValueOnce(new Error("Unsupported provider"));
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce({ type: "opaqueredirect", status: 0 } as unknown as Response);
 
     renderWithQuery(<GoogleButton label="Continue with Google" next="/explore" />);
     fireEvent.click(screen.getByRole("button", { name: /Continue with Google/i }));
 
     await waitFor(() => {
-      expect(signInWithGooglePopupMock).toHaveBeenCalledTimes(1);
-      expect(toastSuccessMock).toHaveBeenCalledWith("Signed in with Google as Victor Dum");
+      expect(supabaseSignInWithOAuthMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          provider: "google",
+          options: expect.objectContaining({
+            skipBrowserRedirect: true,
+            redirectTo: expect.stringContaining("/app/login?next=%2Fexplore"),
+          }),
+        }),
+      );
     });
-    expect(supabaseSignInWithOAuthMock).not.toHaveBeenCalled();
+    expect(signInWithGooglePopupMock).not.toHaveBeenCalled();
     expect(toastErrorMock).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
   });
 
-  it("silently resets when the user closes the Google popup and surfaces clear guidance when popups are blocked", async () => {
-    signInWithGooglePopupMock.mockRejectedValueOnce({ code: "auth/popup-closed-by-user" });
+  it("surfaces a persistent inline alert and toast without falling back to Firebase when Supabase OAuth secret is missing", async () => {
+    supabaseSignInWithOAuthMock.mockResolvedValueOnce({
+      data: {
+        url: "https://exlttyafomvqfwgzzjrm.supabase.co/auth/v1/authorize?provider=google",
+      },
+      error: null,
+    });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          code: 400,
+          error_code: "validation_failed",
+          msg: "Unsupported provider: missing OAuth secret",
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
     const view = renderWithQuery(<GoogleButton label="Continue with Google" />);
     fireEvent.click(screen.getByRole("button", { name: /Continue with Google/i }));
 
     await waitFor(() => {
-      expect(signInWithGooglePopupMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("alert").textContent).toMatch(/Supabase Authentication/i);
+      expect(toastErrorMock).toHaveBeenCalledWith(expect.stringMatching(/Supabase Authentication/i));
     });
-    expect(toastErrorMock).not.toHaveBeenCalled();
-
-    signInWithGooglePopupMock.mockRejectedValueOnce({ code: "auth/popup-blocked" });
-    fireEvent.click(screen.getByRole("button", { name: /Continue with Google/i }));
-
-    await waitFor(() => {
-      expect(toastErrorMock).toHaveBeenCalledWith(expect.stringMatching(/allow popups/i));
-    });
+    expect(signInWithGooglePopupMock).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
     view.unmount();
   });
 

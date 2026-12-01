@@ -2,8 +2,11 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { extractAuthCallbackParams } from "@/lib/auth-return";
-import { sanitizeErrorMessage } from "@/lib/error-diagnostics";
+import {
+  exchangePkceCodeOnce,
+  extractAuthCallbackParams,
+  formatAuthCallbackError,
+} from "@/lib/auth-return";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -36,15 +39,31 @@ function Reset() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     let active = true;
-    const { code, accessToken, refreshToken, error } = extractAuthCallbackParams(
-      window.location.search,
-      window.location.hash,
-    );
+    const { code, tokenHash, accessToken, refreshToken, error, errorCode } =
+      extractAuthCallbackParams(window.location.search, window.location.hash);
+
+    const cleanRecoveryUrl = () => {
+      const cleaned = new URLSearchParams(window.location.search);
+      cleaned.delete("code");
+      cleaned.delete("state");
+      cleaned.delete("token_hash");
+      cleaned.delete("type");
+      cleaned.delete("error");
+      cleaned.delete("error_description");
+      cleaned.delete("error_code");
+      const nextQs = cleaned.toString();
+      window.history.replaceState(
+        window.history.state,
+        "",
+        `${window.location.pathname}${nextQs ? `?${nextQs}` : ""}`,
+      );
+    };
 
     const resolveSession = async () => {
       if (error) {
+        cleanRecoveryUrl();
         if (active) {
-          setErr(sanitizeErrorMessage(error));
+          setErr(formatAuthCallbackError(error, errorCode));
           setVerifying(false);
         }
         return;
@@ -55,19 +74,39 @@ function Reset() {
             access_token: accessToken,
             refresh_token: refreshToken,
           });
+          cleanRecoveryUrl();
           if (sessionErr && active) setErr("This reset link may have expired. Request a new one.");
+        } else if (tokenHash && typeof supabase.auth.verifyOtp === "function") {
+          const { error: otpErr } = await supabase.auth.verifyOtp({
+            token_hash: tokenHash,
+            type: "recovery",
+          });
+          cleanRecoveryUrl();
+          if (otpErr && active) {
+            setErr("This reset link may have expired. Request a new one.");
+          }
         } else if (code) {
           const { data: existing } = await supabase.auth.getSession();
           if (!existing.session) {
-            const { error: exchangeErr } = await supabase.auth.exchangeCodeForSession(code);
+            const { error: exchangeErr } = await exchangePkceCodeOnce(code, (authCode) =>
+              supabase.auth.exchangeCodeForSession(authCode),
+            );
+            cleanRecoveryUrl();
             if (exchangeErr && active) {
               setErr("This reset link may have expired. Request a new one.");
             }
+          } else {
+            cleanRecoveryUrl();
           }
         }
         const { data } = await supabase.auth.getSession();
         if (active) {
           setHasSession(Boolean(data.session));
+        }
+      } catch {
+        cleanRecoveryUrl();
+        if (active) {
+          setErr("Couldn't verify your reset link. Please request a fresh password reset email.");
         }
       } finally {
         if (active) setVerifying(false);
@@ -87,7 +126,13 @@ function Reset() {
     setPending(true);
     try {
       const { error } = await supabase.auth.updateUser({ password: pw });
-      if (error) return setErr("This reset link may have expired. Request a new one.");
+      if (error) {
+        const lowerMsg = (error.message || "").toLowerCase();
+        if (lowerMsg.includes("different from the old password") || lowerMsg.includes("same password")) {
+          return setErr("Please choose a new password different from your previous one.");
+        }
+        return setErr("This reset link may have expired. Request a new one.");
+      }
       toast.success("Password updated");
       navigate({ to: "/", replace: true });
     } catch {

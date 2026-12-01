@@ -8,7 +8,11 @@ import { Share } from "@capacitor/share";
 import { Keyboard } from "@capacitor/keyboard";
 import { Network } from "@capacitor/network";
 import { toast } from "sonner";
-import { buildAuthRedirectUri, buildSignupConfirmationRedirect } from "@/lib/auth-return";
+import {
+  buildAuthRedirectUri,
+  buildPasswordResetRedirect,
+  buildSignupConfirmationRedirect,
+} from "@/lib/auth-return";
 import {
   capturePhotoWithCamera,
   captureVideoWithCamera,
@@ -99,6 +103,13 @@ export function getSignupConfirmationRedirectUri(nextPath: string): string {
     return buildSignupConfirmationRedirect(nextPath, `${SITE_ORIGIN}${PUBLIC_WEB_APP_BASE_PATH}`);
   }
   return buildSignupConfirmationRedirect(nextPath, getWebAuthOriginBase());
+}
+
+export function getPasswordResetRedirectUri(): string {
+  if (isNative) {
+    return buildPasswordResetRedirect(`${SITE_ORIGIN}${PUBLIC_WEB_APP_BASE_PATH}`);
+  }
+  return buildPasswordResetRedirect(getWebAuthOriginBase());
 }
 
 export async function openNativeAuthBrowser(url: string): Promise<void> {

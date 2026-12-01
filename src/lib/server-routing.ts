@@ -53,16 +53,26 @@ const LEGACY_APP_PREFIXES = [
 const INTERNAL_REWRITE_PREFIXES = ["/api/", "/_serverFn/"];
 const INTERNAL_REWRITE_EXACT = new Set(["/api", "/sitemap.xml"]);
 
-function hasOAuthCallbackQuery(search: string): boolean {
-  if (!search || search === "?") return false;
+function classifyOAuthCallbackQuery(search: string): "login" | "reset-password" | null {
+  if (!search || search === "?") return null;
   const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
-  if (params.get("code")?.trim()) return true;
-  if (params.get("error_description")?.trim()) return true;
-  const err = params.get("error")?.trim();
-  if (err && (params.has("error_code") || params.has("state") || /access_denied|server_error|invalid_request|temporarily_unavailable/i.test(err))) {
-    return true;
+  const type = (params.get("type") ?? "").trim().toLowerCase();
+  if (params.get("code")?.trim() || params.get("token_hash")?.trim()) {
+    return type === "recovery" ? "reset-password" : "login";
   }
-  return false;
+  if (params.get("error_description")?.trim()) {
+    return type === "recovery" ? "reset-password" : "login";
+  }
+  const err = params.get("error")?.trim();
+  if (
+    err &&
+    (params.has("error_code") ||
+      params.has("state") ||
+      /access_denied|server_error|invalid_request|temporarily_unavailable/i.test(err))
+  ) {
+    return type === "recovery" ? "reset-password" : "login";
+  }
+  return null;
 }
 
 function isLegacyAppPath(pathname: string): boolean {
@@ -110,16 +120,18 @@ export function classifyServerRequest(
   const lowerBase = normalizedBase.toLowerCase();
   const upperMethod = method.toUpperCase();
 
-  // If Supabase Auth falls back to the origin root `/` or app root `/app` with PKCE `?code=` or OAuth error
-  // parameters, forward directly to `/app/login` preserving the query string so code exchange succeeds.
-  if (
+  // If Supabase Auth falls back to the origin root `/` or app root `/app` with PKCE `?code=`,
+  // OTP `?token_hash=`, or OAuth error parameters, forward directly to `/app/login` (or `/app/reset-password`
+  // for recovery) preserving the query string so code exchange succeeds.
+  const oauthCallbackTarget =
     (upperMethod === "GET" || upperMethod === "HEAD") &&
-    (lowerPath === "/" || lowerPath === lowerBase || lowerPath === `${lowerBase}/`) &&
-    hasOAuthCallbackQuery(search)
-  ) {
+    (lowerPath === "/" || lowerPath === lowerBase || lowerPath === `${lowerBase}/`)
+      ? classifyOAuthCallbackQuery(search)
+      : null;
+  if (oauthCallbackTarget) {
     return {
       type: "redirect",
-      location: `${normalizedBase}/login${search}`,
+      location: `${normalizedBase}/${oauthCallbackTarget}${search}`,
       status: 302,
     };
   }

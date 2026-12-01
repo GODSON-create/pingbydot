@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
+import { authDestination } from "@/lib/auth-return";
 
 export const Route = createFileRoute("/_authenticated")({
   staticData: { sitemap: "exclude-subtree" },
@@ -14,13 +15,27 @@ export const Route = createFileRoute("/_authenticated")({
       sessionData.session?.expires_at &&
       sessionData.session.expires_at * 1000 <= Date.now()
     ) {
-      const { data: userData, error: userErr } = await supabase.auth.getUser();
-      if (userErr || !userData.user) {
-        expired = true;
-        activeUser = null;
-        await supabase.auth.signOut({ scope: "local" }).catch(() => {});
-      } else {
-        activeUser = userData.user;
+      let refreshed = false;
+      if (
+        sessionData.session.refresh_token &&
+        typeof supabase.auth.refreshSession === "function"
+      ) {
+        const { data: refreshData, error: refreshErr } = await supabase.auth.refreshSession();
+        if (!refreshErr && refreshData?.session?.user) {
+          activeUser = refreshData.session.user;
+          refreshed = true;
+        }
+      }
+
+      if (!refreshed) {
+        const { data: userData, error: userErr } = await supabase.auth.getUser();
+        if (userErr || !userData.user) {
+          expired = true;
+          activeUser = null;
+          await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+        } else {
+          activeUser = userData.user;
+        }
       }
     } else if (!activeUser && !sessionErr) {
       const { data: userData } = await supabase.auth.getUser();
@@ -28,11 +43,13 @@ export const Route = createFileRoute("/_authenticated")({
     }
 
     if (!activeUser) {
-      const intended = `${location.pathname}${location.searchStr || ""}`;
+      const rawIntended = `${location.pathname}${location.searchStr || ""}`;
+      const intended =
+        rawIntended && rawIntended !== "/" ? authDestination(rawIntended) : "/";
       throw redirect({
         to: "/login",
         search: {
-          next: intended && intended !== "/" ? intended : "/",
+          next: intended,
           ...(expired ? { reason: "expired" as const } : {}),
         },
       });

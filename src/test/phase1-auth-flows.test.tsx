@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { clearPkceExchangeCacheForTests } from "@/lib/auth-return";
 
 const {
   navigateMock,
@@ -23,6 +24,7 @@ const {
     ready: true,
     profile: null as null | Record<string, unknown>,
     profileLoading: false,
+    profileError: null as string | null,
     sessionExpired: false,
     clearSessionExpired: vi.fn(),
     refreshProfile: vi.fn(),
@@ -31,10 +33,13 @@ const {
     auth: {
       getSession: vi.fn(),
       exchangeCodeForSession: vi.fn(),
+      verifyOtp: vi.fn(),
       setSession: vi.fn(),
       signInWithPassword: vi.fn(),
       signUp: vi.fn(),
       signInWithOAuth: vi.fn(),
+      resend: vi.fn(),
+      signOut: vi.fn(),
       updateUser: vi.fn(),
     },
     rpc: vi.fn(),
@@ -64,6 +69,7 @@ vi.mock("@tanstack/react-router", () => ({
 
 vi.mock("@/lib/auth", () => ({
   useAuth: () => mockAuthState,
+  markIntentionalSignOut: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -88,6 +94,7 @@ function renderWithQuery(ui: ReactNode) {
 describe("Phase 1 Workstream 1 Interactive Auth, OAuth Callback & Welcome Routing Flows", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearPkceExchangeCacheForTests();
     window.localStorage.clear();
     window.sessionStorage.clear();
     window.history.replaceState(null, "", "/");
@@ -298,14 +305,7 @@ describe("Phase 1 Workstream 1 Interactive Auth, OAuth Callback & Welcome Routin
     fireEvent.click(screen.getByRole("button", { name: /Skip for now/i }));
     await waitFor(() => {
       expect(supabaseMock.rpc).toHaveBeenCalledWith("complete_my_onboarding", {
-        _display_name: null,
-        _username: null,
-        _bio: null,
-        _avatar_url: null,
-        _participation_pathways: null,
         _skip: true,
-        _country: null,
-        _interests: null,
         _mark_complete: true,
       });
     });

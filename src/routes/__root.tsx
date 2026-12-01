@@ -189,22 +189,32 @@ function RootShellContent() {
     applyDocumentLocale(locale);
   }, [locale]);
 
-  // Recover implicit-grant OAuth hash callbacks (`#access_token=...` or `#error_description=...`)
-  // if Supabase Auth ever falls back to `/app` instead of `/app/login`.
+  // Recover OAuth / PKCE / email-confirmation / recovery callbacks (`?code=`, `?token_hash=`,
+  // `?error_description=`, `#access_token=`, `#error_description=`) if Supabase Auth ever
+  // falls back to `/app` instead of `/app/login` or `/app/reset-password`.
   useEffect(() => {
     if (typeof window === "undefined" || pathname === "/login" || pathname === "/reset-password") {
       return;
     }
+    const queryParams = new URLSearchParams(window.location.search.replace(/^\?/, ""));
     const hash = window.location.hash || "";
-    if (!hash || hash === "#") return;
-    const hashParams = new URLSearchParams(hash.slice(1));
+    const hashParams =
+      hash && hash !== "#" ? new URLSearchParams(hash.slice(1)) : new URLSearchParams();
+
+    const hasPkceOrOtp = Boolean(queryParams.get("code")?.trim() || queryParams.get("token_hash")?.trim());
+    const hasQueryOAuthError = Boolean(
+      queryParams.get("error_description")?.trim() ||
+        (queryParams.get("error")?.trim() &&
+          (queryParams.has("error_code") || queryParams.has("state"))),
+    );
     const hasImplicitTokens = hashParams.has("access_token") && hashParams.has("refresh_token");
     const hasOAuthHashError = hashParams.has("error_description") && hashParams.has("error");
-    if (hasImplicitTokens || hasOAuthHashError) {
-      const type = hashParams.get("type");
+
+    if (hasPkceOrOtp || hasQueryOAuthError || hasImplicitTokens || hasOAuthHashError) {
+      const type = (queryParams.get("type") || hashParams.get("type") || "").toLowerCase();
       const targetRoute = type === "recovery" ? "/reset-password" : "/login";
       navigate(
-        buildInternalNavigateOptions(`${targetRoute}${searchStr || ""}${hash}`, {
+        buildInternalNavigateOptions(`${targetRoute}${window.location.search || ""}${hash}`, {
           replace: true,
         }) as any,
       );

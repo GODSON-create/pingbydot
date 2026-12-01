@@ -214,9 +214,12 @@ describe("Phase 1 Onboarding, Welcome Experience & Primary Google Auth", () => {
 
     expect(extractAuthCallbackParams("?code=pkce_123&next=%2F", "#error=access_denied")).toEqual({
       code: "pkce_123",
+      tokenHash: null,
+      type: null,
       accessToken: null,
       refreshToken: null,
       error: "access_denied",
+      errorCode: null,
     });
 
     expect(normalizeDeepLinkPath("https://pingbydot.lovable.app/login?code=abc#x")).toBe(

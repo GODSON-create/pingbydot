@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthShell } from "@/components/AuthShell";
-import { appUrl } from "@/lib/site";
+import { getPasswordResetRedirectUri } from "@/lib/native";
 
 export const Route = createFileRoute("/forgot-password")({
   staticData: { sitemap: false },
@@ -30,13 +30,21 @@ function Forgot() {
   const [err, setErr] = useState<string | null>(null);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErr(null);
     setPending(true);
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: appUrl("/reset-password"),
-    });
-    setPending(false);
-    if (error) return setErr(error.message);
-    setSent(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: getPasswordResetRedirectUri(),
+      });
+      if (error) {
+        return setErr(error.message);
+      }
+      setSent(true);
+    } catch {
+      setErr("Couldn't connect. Please try again.");
+    } finally {
+      setPending(false);
+    }
   };
   return (
     <AuthShell title="Forgot your password?" subtitle="We'll email you a link to set a new one.">

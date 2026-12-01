@@ -1,18 +1,21 @@
 import { createFileRoute, Link, useNavigate, type SearchSchemaInput } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthShell, GoogleButton, OrDivider } from "@/components/AuthShell";
 import { PingMark } from "@/components/BrandLogo";
-import { useAuth } from "@/lib/auth";
+import { markIntentionalSignOut, useAuth } from "@/lib/auth";
 import {
   authDestination,
+  exchangePkceCodeOnce,
   extractAuthCallbackParams,
+  formatAuthCallbackError,
   unwrapOnboardingDestination,
 } from "@/lib/auth-return";
-import { sanitizeErrorMessage } from "@/lib/error-diagnostics";
+import { getSignupConfirmationRedirectUri } from "@/lib/native";
 import { markWelcomeSeen, needsOnboarding } from "@/lib/pathways";
 import { buildInternalNavigateOptions } from "@/lib/site";
 import { trackEvent, trackSessionRestoredOnce } from "@/lib/telemetry";
@@ -24,8 +27,11 @@ export const Route = createFileRoute("/login")({
       next?: unknown;
       reason?: unknown;
       code?: unknown;
+      token_hash?: unknown;
+      type?: unknown;
       error?: unknown;
       error_description?: unknown;
+      error_code?: unknown;
     },
   ) => ({
     ...(typeof search.next === "string" && search.next.trim()
@@ -33,10 +39,13 @@ export const Route = createFileRoute("/login")({
       : {}),
     ...(search.reason === "expired" ? { reason: "expired" as const } : {}),
     ...(typeof search.code === "string" ? { code: search.code } : {}),
+    ...(typeof search.token_hash === "string" ? { token_hash: search.token_hash } : {}),
+    ...(typeof search.type === "string" ? { type: search.type } : {}),
     ...(typeof search.error === "string" ? { error: search.error } : {}),
     ...(typeof search.error_description === "string"
       ? { error_description: search.error_description }
       : {}),
+    ...(typeof search.error_code === "string" ? { error_code: search.error_code } : {}),
   }),
   head: () => ({
     meta: [
@@ -58,40 +67,63 @@ function Login() {
     next?: string | undefined;
     reason?: "expired" | undefined;
     code?: string | undefined;
+    token_hash?: string | undefined;
+    type?: string | undefined;
     error?: string | undefined;
     error_description?: string | undefined;
+    error_code?: string | undefined;
   };
   const next = search.next ?? "/";
-  const { reason, code: routeCode, error: routeError, error_description: routeErrorDesc } = search;
-  const { ready, user, profile, profileLoading, sessionExpired, clearSessionExpired } = useAuth();
+  const {
+    reason,
+    code: routeCode,
+    token_hash: routeTokenHash,
+    type: routeType,
+    error: routeError,
+    error_description: routeErrorDesc,
+    error_code: routeErrorCode,
+  } = search;
+  const {
+    ready,
+    user,
+    profile,
+    profileLoading,
+    profileError,
+    sessionExpired,
+    clearSessionExpired,
+    refreshProfile,
+  } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [needsEmailConfirm, setNeedsEmailConfirm] = useState(false);
+  const [resendingConfirm, setResendingConfirm] = useState(false);
   const [callbackPending, setCallbackPending] = useState(false);
-  const processedCodesRef = useRef<Set<string>>(new Set());
   const isExpiredNotice = reason === "expired" || sessionExpired;
 
-  // Handle OAuth redirect tokens (both PKCE ?code= and hash #access_token=) or URL errors cleanly
+  // Handle OAuth / email-confirmation callbacks (PKCE ?code=, OTP ?token_hash=, hash #access_token=, or errors)
   useEffect(() => {
     if (typeof window === "undefined") return;
     let active = true;
     const urlParams = extractAuthCallbackParams(window.location.search, window.location.hash);
     const code = urlParams.code ?? routeCode ?? null;
+    const tokenHash = urlParams.tokenHash ?? routeTokenHash ?? null;
+    const callbackType = urlParams.type ?? routeType ?? null;
     const accessToken = urlParams.accessToken;
     const refreshToken = urlParams.refreshToken;
     const oauthError = urlParams.error ?? routeErrorDesc ?? routeError ?? null;
+    const oauthErrorCode = urlParams.errorCode ?? routeErrorCode ?? null;
 
-    if (oauthError) {
-      trackEvent("auth_failed", { method: "oauth_callback" });
-      setErr(sanitizeErrorMessage(oauthError));
-      return;
-    }
-
-    const cleanSearch = () => {
+    const cleanCallbackUrl = () => {
       const cleaned = new URLSearchParams(window.location.search);
       cleaned.delete("code");
       cleaned.delete("state");
+      cleaned.delete("token_hash");
+      cleaned.delete("type");
+      cleaned.delete("error");
+      cleaned.delete("error_description");
+      cleaned.delete("error_code");
       const nextQs = cleaned.toString();
       window.history.replaceState(
         window.history.state,
@@ -100,17 +132,25 @@ function Login() {
       );
     };
 
+    if (oauthError) {
+      trackEvent("auth_failed", { method: "oauth_callback" });
+      setErr(formatAuthCallbackError(oauthError, oauthErrorCode));
+      cleanCallbackUrl();
+      return;
+    }
+
     if (accessToken && refreshToken) {
       setCallbackPending(true);
       void supabase.auth
         .setSession({ access_token: accessToken, refresh_token: refreshToken })
         .then(({ error }) => {
           if (!active) return;
+          cleanCallbackUrl();
           if (error) {
             trackEvent("auth_failed", { method: "oauth_callback" });
-            setErr(sanitizeErrorMessage(error.message));
+            setErr(formatAuthCallbackError(error.message));
           } else {
-            cleanSearch();
+            clearSessionExpired();
           }
         })
         .finally(() => {
@@ -121,29 +161,71 @@ function Login() {
       };
     }
 
-    if (code && !processedCodesRef.current.has(code)) {
-      processedCodesRef.current.add(code);
+    if (tokenHash && callbackType && typeof supabase.auth.verifyOtp === "function") {
+      setCallbackPending(true);
+      const otpType =
+        callbackType === "signup" ||
+        callbackType === "magiclink" ||
+        callbackType === "email" ||
+        callbackType === "invite" ||
+        callbackType === "email_change"
+          ? callbackType
+          : "email";
+      void supabase.auth
+        .verifyOtp({ token_hash: tokenHash, type: otpType })
+        .then(({ error }) => {
+          if (!active) return;
+          cleanCallbackUrl();
+          if (error) {
+            trackEvent("auth_failed", { method: "email_callback" });
+            setErr(formatAuthCallbackError(error.message));
+          } else {
+            clearSessionExpired();
+          }
+        })
+        .catch((callbackErr) => {
+          if (!active) return;
+          cleanCallbackUrl();
+          trackEvent("auth_failed", { method: "email_callback" });
+          setErr(formatAuthCallbackError(callbackErr));
+        })
+        .finally(() => {
+          if (active) setCallbackPending(false);
+        });
+      return () => {
+        active = false;
+      };
+    }
+
+    if (code) {
       setCallbackPending(true);
       void (async () => {
         try {
           const { data: sessionData } = await supabase.auth.getSession();
           if (!sessionData.session) {
-            const { error } = await supabase.auth.exchangeCodeForSession(code);
+            const { error } = await exchangePkceCodeOnce(code, (authCode) =>
+              supabase.auth.exchangeCodeForSession(authCode),
+            );
             if (!active) return;
             if (error) {
               const { data: retrySession } = await supabase.auth.getSession();
               if (!retrySession.session) {
+                cleanCallbackUrl();
                 trackEvent("auth_failed", { method: "oauth_callback" });
-                setErr(sanitizeErrorMessage(error.message));
+                setErr(formatAuthCallbackError(error.message));
                 return;
               }
             }
           }
-          if (active) cleanSearch();
+          if (active) {
+            clearSessionExpired();
+            cleanCallbackUrl();
+          }
         } catch (callbackErr) {
           if (!active) return;
+          cleanCallbackUrl();
           trackEvent("auth_failed", { method: "oauth_callback" });
-          setErr(sanitizeErrorMessage(callbackErr));
+          setErr(formatAuthCallbackError(callbackErr));
         } finally {
           if (active) setCallbackPending(false);
         }
@@ -153,10 +235,10 @@ function Login() {
     return () => {
       active = false;
     };
-  }, [routeCode, routeError, routeErrorDesc]);
+  }, [routeCode, routeTokenHash, routeType, routeError, routeErrorDesc, routeErrorCode, clearSessionExpired]);
 
   useEffect(() => {
-    if (!ready || !user || profileLoading || callbackPending) return;
+    if (!ready || !user || profileLoading || profileError || callbackPending) return;
     markWelcomeSeen();
     const isNew = needsOnboarding(profile);
     const resolvedNext = unwrapOnboardingDestination(next);
@@ -166,21 +248,30 @@ function Login() {
     } else {
       navigate(buildInternalNavigateOptions(resolvedNext, { replace: true }) as any);
     }
-  }, [ready, user, profile, profileLoading, callbackPending, next, navigate]);
+  }, [ready, user, profile, profileLoading, profileError, callbackPending, next, navigate]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr(null);
+    setNeedsEmailConfirm(false);
     setPending(true);
     trackEvent("auth_started", { method: "email" });
     try {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) {
         trackEvent("auth_failed", { method: "email" });
+        const lowerMsg = (error.message || "").toLowerCase();
+        if (lowerMsg.includes("confirm")) {
+          setNeedsEmailConfirm(true);
+          return setErr(
+            "Please verify your email first — check your inbox (and spam folder), or resend the confirmation email below.",
+          );
+        }
+        if (lowerMsg.includes("rate limit") || lowerMsg.includes("too many")) {
+          return setErr("Too many sign-in attempts. Please wait a moment and try again.");
+        }
         return setErr(
-          error.message.includes("confirm")
-            ? "Please verify your email first — check your inbox."
-            : "Couldn't log in. Check your email and password, then try again.",
+          "Couldn't log in. Check your email and password, or reset your password if needed.",
         );
       }
       markWelcomeSeen();
@@ -193,6 +284,61 @@ function Login() {
       setPending(false);
     }
   };
+
+  const resendConfirmation = async () => {
+    const cleanEmail = email.trim();
+    if (!cleanEmail || resendingConfirm) return;
+    setResendingConfirm(true);
+    try {
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: cleanEmail,
+        options: { emailRedirectTo: getSignupConfirmationRedirectUri(next) },
+      });
+      if (error) {
+        toast.error(error.message || "Couldn't resend confirmation email.");
+      } else {
+        toast.success(`Confirmation link resent to ${cleanEmail}`);
+      }
+    } catch {
+      toast.error("Couldn't connect to resend confirmation email.");
+    } finally {
+      setResendingConfirm(false);
+    }
+  };
+
+  if (ready && user && profileError) {
+    return (
+      <AuthShell
+        title="Signed in, finishing setup"
+        subtitle="We authenticated your account, but couldn't load your Ping profile yet."
+        showWelcomeLink={false}
+      >
+        <div className="space-y-4">
+          <p
+            role="alert"
+            className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          >
+            {profileError}
+          </p>
+          <Button type="button" variant="hero" className="w-full" onClick={() => refreshProfile()}>
+            Retry loading profile
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            onClick={() => {
+              markIntentionalSignOut();
+              void supabase.auth.signOut({ scope: "local" }).catch(() => {});
+            }}
+          >
+            Sign out
+          </Button>
+        </div>
+      </AuthShell>
+    );
+  }
 
   if (!ready || user) {
     return (
@@ -232,7 +378,7 @@ function Login() {
           Completing sign-in…
         </div>
       ) : null}
-      <GoogleButton label="Continue with Google" next={next} />
+      <GoogleButton label="Continue with Google" next={next} onError={setErr} />
       <OrDivider />
       <form onSubmit={submit} className="grid gap-4">
         <div>
@@ -265,12 +411,24 @@ function Login() {
           />
         </div>
         {err && (
-          <p
+          <div
             role="alert"
-            className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive"
+            className="space-y-2 rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive"
           >
-            {err}
-          </p>
+            <p>{err}</p>
+            {needsEmailConfirm && email.trim() ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={resendingConfirm}
+                onClick={() => void resendConfirmation()}
+                className="w-full"
+              >
+                {resendingConfirm ? "Resending…" : "Resend confirmation email"}
+              </Button>
+            ) : null}
+          </div>
         )}
         <Button type="submit" variant="outline" size="lg" disabled={pending || callbackPending}>
           {pending ? "Signing in…" : "Log in with Email"}

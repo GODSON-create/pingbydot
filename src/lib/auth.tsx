@@ -19,9 +19,11 @@ import { loadOrCreateFirebaseUserProfile, subscribeFirebaseAuth } from "@/lib/fi
 import {
   buildFirebaseProfileFields,
   isFirebaseAuthUser,
+  isFirebaseWebPreviewAuthAllowed,
   mapFirebaseProfileToPingProfile,
   mapFirebaseUserToAuthUser,
 } from "@/lib/google-oauth-helpers";
+import { sanitizeErrorMessage } from "@/lib/error-diagnostics";
 import { captureLandingAttribution, recordFirstMeaningfulSessionOnce } from "@/lib/economic-events";
 import { clearSessionRestoredFlag, trackSessionRestoredOnce } from "@/lib/telemetry";
 import { clearPwaCachesOnLogout, isRunningStandalonePwa } from "@/lib/pwa";
@@ -31,10 +33,19 @@ import { clearOfflineUserDataOnLogout } from "@/lib/offline-store";
 import { releaseAllRealtimeSubscriptions } from "@/lib/realtime";
 import { clearPrivateDmSignedUrlCache } from "@/lib/storage";
 
+const AUTH_LOGOUT_SYNC_KEY = "ping_auth_logout_sync_v1";
+
 let intentionalSignOut = false;
 
 export function markIntentionalSignOut(): void {
   intentionalSignOut = true;
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(AUTH_LOGOUT_SYNC_KEY, String(Date.now()));
+    } catch {
+      // Ignore storage write failures in restricted browsing contexts
+    }
+  }
 }
 
 type AuthCtx = {
@@ -42,6 +53,7 @@ type AuthCtx = {
   ready: boolean;
   profile: Profile | null;
   profileLoading: boolean;
+  profileError: string | null;
   sessionExpired: boolean;
   clearSessionExpired: () => void;
   refreshProfile: () => void;
@@ -51,18 +63,22 @@ const Ctx = createContext<AuthCtx>({
   ready: false,
   profile: null,
   profileLoading: false,
+  profileError: null,
   sessionExpired: false,
   clearSessionExpired: () => {},
   refreshProfile: () => {},
 });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const allowFirebasePreviewAuth =
+    typeof window !== "undefined" && isFirebaseWebPreviewAuthAllowed(window.location.hostname);
   const [supabaseUser, setSupabaseUser] = useState<User | null>(null);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [supabaseReady, setSupabaseReady] = useState(false);
-  const [firebaseReady, setFirebaseReady] = useState(false);
+  const [firebaseReady, setFirebaseReady] = useState(!allowFirebasePreviewAuth);
   const [sessionExpired, setSessionExpired] = useState(false);
   const wasSignedInRef = useRef(false);
+  const activeSupabaseUserIdRef = useRef<string | null>(null);
   const prevFirebaseUidRef = useRef<string | null>(null);
   const qc = useQueryClient();
   const router = useRouter();
@@ -73,9 +89,100 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true;
     captureLandingAttribution();
 
+    const cleanupLocalUserState = () => {
+      clearSessionRestoredFlag();
+      clearPrivateDmSignedUrlCache();
+      clearOfflineQueue();
+      releaseAllRealtimeSubscriptions();
+      void clearOfflineUserDataOnLogout();
+      void clearPwaCachesOnLogout();
+      void clearPushNotificationsOnSignOut();
+      qc.removeQueries({ queryKey: ["my-profile"] });
+      qc.removeQueries({ queryKey: ["user-entitlements"] });
+    };
+
+    const resolveValidSession = async (opts: { markExpiredOnInvalid: boolean }) => {
+      try {
+        const { data: s, error } = await supabase.auth.getSession();
+        if (!active) return;
+        if (error) {
+          if (opts.markExpiredOnInvalid) setSessionExpired(true);
+          await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+          if (active) {
+            activeSupabaseUserIdRef.current = null;
+            setSupabaseUser(null);
+            setSupabaseReady(true);
+          }
+          return;
+        }
+
+        const session = s.session;
+        if (session?.expires_at && session.expires_at * 1000 <= Date.now()) {
+          // Attempt token refresh first if a refresh token exists before declaring expiry
+          if (
+            session.refresh_token &&
+            typeof supabase.auth.refreshSession === "function"
+          ) {
+            const { data: refreshed, error: refreshErr } = await supabase.auth.refreshSession();
+            if (!active) return;
+            if (!refreshErr && refreshed?.session?.user) {
+              wasSignedInRef.current = true;
+              activeSupabaseUserIdRef.current = refreshed.session.user.id;
+              setSessionExpired(false);
+              setSupabaseUser(refreshed.session.user);
+              setSupabaseReady(true);
+              return;
+            }
+          }
+
+          const { data: userData, error: userErr } = await supabase.auth.getUser();
+          if (!active) return;
+          if (userErr || !userData.user) {
+            if (opts.markExpiredOnInvalid) setSessionExpired(true);
+            await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+            if (active) {
+              activeSupabaseUserIdRef.current = null;
+              setSupabaseUser(null);
+              setSupabaseReady(true);
+            }
+            return;
+          }
+          wasSignedInRef.current = true;
+          activeSupabaseUserIdRef.current = userData.user.id;
+          setSupabaseUser(userData.user);
+          setSupabaseReady(true);
+          return;
+        }
+
+        const restoredUser = session?.user ?? null;
+        const prevUserId = activeSupabaseUserIdRef.current;
+        if (restoredUser) {
+          wasSignedInRef.current = true;
+        }
+        activeSupabaseUserIdRef.current = restoredUser?.id ?? null;
+        setSupabaseUser(restoredUser);
+        setSupabaseReady(true);
+
+        if (prevUserId !== (restoredUser?.id ?? null)) {
+          if (!restoredUser) {
+            cleanupLocalUserState();
+          }
+          routerRef.current.invalidate();
+          if (restoredUser) {
+            qc.invalidateQueries();
+          }
+        }
+      } catch {
+        if (active) {
+          setSupabaseReady(true);
+        }
+      }
+    };
+
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       const nextUser = session?.user ?? null;
+      activeSupabaseUserIdRef.current = nextUser?.id ?? null;
       setSupabaseUser(nextUser);
       setSupabaseReady(true);
 
@@ -86,14 +193,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       if (event === "SIGNED_OUT") {
-        clearSessionRestoredFlag();
-        clearPrivateDmSignedUrlCache();
-        clearOfflineQueue();
-        releaseAllRealtimeSubscriptions();
-        void clearOfflineUserDataOnLogout();
-        void clearPwaCachesOnLogout();
-        void clearPushNotificationsOnSignOut();
-        qc.removeQueries({ queryKey: ["my-profile"] });
+        cleanupLocalUserState();
         if (wasSignedInRef.current && !intentionalSignOut && !prevFirebaseUidRef.current) {
           setSessionExpired(true);
         }
@@ -109,101 +209,110 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     });
 
-    const restoreSession = async () => {
-      try {
-        const { data: s, error } = await supabase.auth.getSession();
-        if (!active) return;
-        if (error) {
-          setSessionExpired(true);
-          await supabase.auth.signOut({ scope: "local" }).catch(() => {});
-          if (active) {
-            setSupabaseUser(null);
-            setSupabaseReady(true);
-          }
-          return;
-        }
-
-        const session = s.session;
-        if (session?.expires_at && session.expires_at * 1000 <= Date.now()) {
-          const { data: userData, error: userErr } = await supabase.auth.getUser();
-          if (!active) return;
-          if (userErr || !userData.user) {
-            setSessionExpired(true);
-            await supabase.auth.signOut({ scope: "local" }).catch(() => {});
-            if (active) {
-              setSupabaseUser(null);
-              setSupabaseReady(true);
-            }
-            return;
-          }
-          wasSignedInRef.current = true;
-          setSupabaseUser(userData.user);
-          setSupabaseReady(true);
-          return;
-        }
-
-        const restoredUser = session?.user ?? null;
-        if (restoredUser) {
-          wasSignedInRef.current = true;
-        }
-        setSupabaseUser(restoredUser);
-        setSupabaseReady(true);
-      } catch {
-        if (active) {
+    // Multi-tab session synchronization: mirror sign-outs and sign-ins across open tabs
+    const handleStorageSync = (e: StorageEvent) => {
+      if (!active) return;
+      if (e.key === AUTH_LOGOUT_SYNC_KEY) {
+        intentionalSignOut = true;
+        wasSignedInRef.current = false;
+        activeSupabaseUserIdRef.current = null;
+        setSessionExpired(false);
+        setSupabaseUser(null);
+        cleanupLocalUserState();
+        routerRef.current.invalidate();
+        return;
+      }
+      if (e.key && /^sb-.+-auth-token$/i.test(e.key)) {
+        if (!e.newValue) {
+          const hadUser = Boolean(activeSupabaseUserIdRef.current);
+          activeSupabaseUserIdRef.current = null;
           setSupabaseUser(null);
-          setSupabaseReady(true);
+          cleanupLocalUserState();
+          if (hadUser && !intentionalSignOut) {
+            setSessionExpired(true);
+          }
+          wasSignedInRef.current = false;
+          intentionalSignOut = false;
+          routerRef.current.invalidate();
+        } else {
+          void resolveValidSession({ markExpiredOnInvalid: false });
         }
       }
     };
 
-    const unsubscribeFirebase = subscribeFirebaseAuth((nextFbUser) => {
-      if (!active) return;
-      const prevUid = prevFirebaseUidRef.current;
-      const nextUid = nextFbUser?.uid ?? null;
-      prevFirebaseUidRef.current = nextUid;
-      setFirebaseUser(nextFbUser);
-      setFirebaseReady(true);
+    // Re-check session validity when user returns to a backgrounded tab
+    const handleVisibilityChange = () => {
+      if (!active || document.visibilityState !== "visible") return;
+      if (!activeSupabaseUserIdRef.current) return;
+      void resolveValidSession({ markExpiredOnInvalid: true });
+    };
 
-      if (nextFbUser) {
-        wasSignedInRef.current = true;
-        setSessionExpired(false);
-        intentionalSignOut = false;
-        if (prevUid !== nextUid) {
-          routerRef.current.invalidate();
-          qc.invalidateQueries({ queryKey: ["my-profile"] });
-        }
-      } else if (prevUid && !nextUid) {
-        clearSessionRestoredFlag();
-        clearOfflineQueue();
-        void clearOfflineUserDataOnLogout();
-        void clearPushNotificationsOnSignOut();
-        qc.removeQueries({ queryKey: ["my-profile"] });
-        routerRef.current.invalidate();
-      }
-    });
+    if (typeof window !== "undefined") {
+      window.addEventListener("storage", handleStorageSync);
+    }
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+    }
 
-    void restoreSession();
+    // Firebase preview auth is strictly opt-in on non-production preview hosts only.
+    // On production web (www.justping.cv) and standard deployments, Supabase is the sole auth provider.
+    const unsubscribeFirebase = allowFirebasePreviewAuth
+      ? subscribeFirebaseAuth((nextFbUser) => {
+          if (!active) return;
+          const prevUid = prevFirebaseUidRef.current;
+          const nextUid = nextFbUser?.uid ?? null;
+          prevFirebaseUidRef.current = nextUid;
+          setFirebaseUser(nextFbUser);
+          setFirebaseReady(true);
+
+          if (nextFbUser) {
+            wasSignedInRef.current = true;
+            setSessionExpired(false);
+            intentionalSignOut = false;
+            if (prevUid !== nextUid) {
+              routerRef.current.invalidate();
+              qc.invalidateQueries({ queryKey: ["my-profile"] });
+            }
+          } else if (prevUid && !nextUid) {
+            clearSessionRestoredFlag();
+            clearOfflineQueue();
+            void clearOfflineUserDataOnLogout();
+            void clearPushNotificationsOnSignOut();
+            qc.removeQueries({ queryKey: ["my-profile"] });
+            routerRef.current.invalidate();
+          }
+        })
+      : () => {};
+
+    void resolveValidSession({ markExpiredOnInvalid: true });
     return () => {
       active = false;
       data.subscription.unsubscribe();
       unsubscribeFirebase();
+      if (typeof window !== "undefined") {
+        window.removeEventListener("storage", handleStorageSync);
+      }
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+      }
     };
-  }, [qc]);
+  }, [qc, allowFirebasePreviewAuth]);
 
   const user = useMemo<User | null>(() => {
     if (supabaseUser) return supabaseUser;
-    if (firebaseUser) return mapFirebaseUserToAuthUser(firebaseUser);
+    if (allowFirebasePreviewAuth && firebaseUser) return mapFirebaseUserToAuthUser(firebaseUser);
     return null;
-  }, [supabaseUser, firebaseUser]);
+  }, [supabaseUser, firebaseUser, allowFirebasePreviewAuth]);
 
   const ready = supabaseReady && firebaseReady;
 
   const profileQ = useQuery({
     queryKey: ["my-profile", user?.id, isFirebaseAuthUser(user) ? "firebase" : "supabase"],
     enabled: !!user,
+    retry: 1,
     queryFn: async () => {
       if (!user) return null;
-      if (isFirebaseAuthUser(user) && firebaseUser) {
+      if (allowFirebasePreviewAuth && isFirebaseAuthUser(user) && firebaseUser) {
         try {
           return await loadOrCreateFirebaseUserProfile(firebaseUser);
         } catch {
@@ -246,6 +355,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.clearInterval(timer);
   }, [ready, user]);
 
+  const profileError =
+    Boolean(user) && profileQ.isError ? sanitizeErrorMessage(profileQ.error) : null;
+
   return (
     <Ctx.Provider
       value={{
@@ -253,6 +365,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ready,
         profile: profileQ.data ?? null,
         profileLoading: Boolean(user) && profileQ.isLoading,
+        profileError,
         sessionExpired,
         clearSessionExpired: () => setSessionExpired(false),
         refreshProfile: () => profileQ.refetch(),

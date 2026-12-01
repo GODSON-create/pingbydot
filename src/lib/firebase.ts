@@ -24,6 +24,7 @@ import firebaseConfig from "../../firebase-applet-config.json";
 import type { Profile } from "@/lib/pings";
 import {
   buildFirebaseProfileFields,
+  isFirebaseWebPreviewAuthAllowed,
   isValidFirebaseUid,
   mapFirebaseProfileToPingProfile,
   type FirebaseProfileFields,
@@ -70,7 +71,11 @@ let firestoreDb: Firestore | null = null;
 let connectionChecked = false;
 
 function ensureFirebaseClient(): { app: FirebaseApp; auth: Auth; db: Firestore } | null {
-  if (typeof window === "undefined" || !hasFirebaseConfig) {
+  if (
+    typeof window === "undefined" ||
+    !hasFirebaseConfig ||
+    !isFirebaseWebPreviewAuthAllowed(window.location.hostname)
+  ) {
     return null;
   }
   if (!firebaseApp) {
@@ -127,7 +132,11 @@ export function handleFirestoreError(
 }
 
 export function isFirebaseGoogleAuthConfigured(): boolean {
-  return hasFirebaseConfig;
+  return (
+    hasFirebaseConfig &&
+    typeof window !== "undefined" &&
+    isFirebaseWebPreviewAuthAllowed(window.location.hostname)
+  );
 }
 
 export function getFirebaseAuthInstance(): Auth | null {
@@ -395,10 +404,9 @@ export function subscribeFirebaseAuth(
 }
 
 export async function signOutFirebase(): Promise<void> {
-  const client = ensureFirebaseClient();
-  if (!client) return;
+  if (!firebaseAuth) return;
   try {
-    await firebaseSignOut(client.auth);
+    await firebaseSignOut(firebaseAuth);
   } catch {
     // Best-effort sign-out
   }

@@ -1,10 +1,18 @@
+import { sanitizeErrorMessage } from "./error-diagnostics";
+import {
+  isSupabaseMissingOAuthSecretError,
+  SUPABASE_GOOGLE_OAUTH_SETUP_GUIDANCE,
+} from "./google-oauth-helpers";
 import { stripAppBasePath } from "./site";
 
 export interface AuthCallbackParams {
   code: string | null;
+  tokenHash: string | null;
+  type: string | null;
   accessToken: string | null;
   refreshToken: string | null;
   error: string | null;
+  errorCode: string | null;
 }
 
 export function authDestination(value: unknown): string {
@@ -63,11 +71,17 @@ export function buildSignupConfirmationRedirect(nextPath: string, origin: string
   return `${joinRedirectBase(origin, "login")}?next=${encodeURIComponent(onboardingTarget)}`;
 }
 
+export function buildPasswordResetRedirect(origin: string): string {
+  return joinRedirectBase(origin, "reset-password");
+}
+
 export function extractAuthCallbackParams(searchStr: string, hashStr: string): AuthCallbackParams {
   const searchParams = new URLSearchParams(searchStr.replace(/^\?/, ""));
   const hashParams = new URLSearchParams(hashStr.replace(/^#/, ""));
   return {
     code: searchParams.get("code"),
+    tokenHash: searchParams.get("token_hash"),
+    type: searchParams.get("type") || hashParams.get("type"),
     accessToken: hashParams.get("access_token"),
     refreshToken: hashParams.get("refresh_token"),
     error:
@@ -75,5 +89,84 @@ export function extractAuthCallbackParams(searchStr: string, hashStr: string): A
       hashParams.get("error") ||
       searchParams.get("error_description") ||
       searchParams.get("error"),
+    errorCode: hashParams.get("error_code") || searchParams.get("error_code"),
   };
+}
+
+/**
+ * Formats OAuth / PKCE / email-link callback errors into clear, actionable messages.
+ */
+export function formatAuthCallbackError(
+  rawError: unknown,
+  errorCode?: string | null,
+): string {
+  const raw = rawError instanceof Error ? rawError.message : String(rawError ?? "");
+  const combined = `${errorCode ?? ""} ${raw}`.toLowerCase();
+
+  if (
+    combined.includes("access_denied") ||
+    combined.includes("cancelled") ||
+    combined.includes("canceled")
+  ) {
+    return "Google sign-in was cancelled. You can try again or sign in with email.";
+  }
+  if (isSupabaseMissingOAuthSecretError(raw)) {
+    return SUPABASE_GOOGLE_OAUTH_SETUP_GUIDANCE;
+  }
+  if (
+    combined.includes("code verifier") ||
+    combined.includes("invalid_grant") ||
+    combined.includes("otp_expired") ||
+    combined.includes("expired") ||
+    combined.includes("flow_state_not_found") ||
+    combined.includes("flow_state_expired")
+  ) {
+    return "Your sign-in link or authorization code expired. Please sign in again.";
+  }
+  if (combined.includes("bad_oauth_state") || combined.includes("invalid_state")) {
+    return "Your sign-in session could not be verified. Please start Google sign-in again from this browser.";
+  }
+  return sanitizeErrorMessage(rawError) || "Sign-in could not be completed. Please try again.";
+}
+
+type PkceExchangeResult = { error: { message: string } | null };
+
+const inFlightPkceExchanges = new Map<string, Promise<PkceExchangeResult>>();
+const completedPkceCodes = new Set<string>();
+
+/**
+ * Deduplicates PKCE `?code=` exchanges across React StrictMode double-mounts
+ * and concurrent route effects so single-use authorization codes are exchanged once.
+ */
+export function exchangePkceCodeOnce(
+  code: string,
+  exchangeFn: (authCode: string) => Promise<PkceExchangeResult>,
+): Promise<PkceExchangeResult> {
+  if (completedPkceCodes.has(code)) {
+    return Promise.resolve({ error: null });
+  }
+  const existing = inFlightPkceExchanges.get(code);
+  if (existing) {
+    return existing;
+  }
+
+  const run = Promise.resolve()
+    .then(() => exchangeFn(code))
+    .then((result) => {
+      if (!result?.error) {
+        completedPkceCodes.add(code);
+      }
+      return result;
+    })
+    .finally(() => {
+      inFlightPkceExchanges.delete(code);
+    });
+
+  inFlightPkceExchanges.set(code, run);
+  return run;
+}
+
+export function clearPkceExchangeCacheForTests(): void {
+  inFlightPkceExchanges.clear();
+  completedPkceCodes.clear();
 }

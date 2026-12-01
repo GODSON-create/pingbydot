@@ -26,14 +26,14 @@ export const Route = createFileRoute("/welcome")({
 });
 
 function WelcomePage() {
-  const { ready, user, profile, profileLoading } = useAuth();
+  const { ready, user, profile, profileLoading, profileError, refreshProfile } = useAuth();
   const { next: rawNext } = Route.useSearch();
   const next = rawNext ?? "/";
   const navigate = useNavigate();
 
   // Restore valid authenticated sessions directly into Ping without flashing logged-out slides
   useEffect(() => {
-    if (!ready || !user || profileLoading) return;
+    if (!ready || !user || profileLoading || profileError) return;
     markWelcomeSeen();
     const isNew = needsOnboarding(profile);
     const resolvedNext = unwrapOnboardingDestination(next);
@@ -43,9 +43,30 @@ function WelcomePage() {
     } else {
       navigate(buildInternalNavigateOptions(resolvedNext, { replace: true }) as any);
     }
-  }, [ready, user, profile, profileLoading, next, navigate]);
+  }, [ready, user, profile, profileLoading, profileError, next, navigate]);
 
-  if (!ready || (user && (profileLoading || !profileLoading))) {
+  if (ready && user && profileError) {
+    return (
+      <div className="bg-hero flex min-h-[calc(100dvh-5rem)] items-center justify-center px-4 pb-24">
+        <div
+          role="alert"
+          className="surface-card flex max-w-sm flex-col items-center gap-3 rounded-3xl px-8 py-7 text-center shadow-lift"
+        >
+          <PingMark variant="lime" size="lg" alt="Ping by DOT" />
+          <p className="text-sm font-medium text-destructive">{profileError}</p>
+          <button
+            type="button"
+            onClick={() => refreshProfile()}
+            className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground"
+          >
+            Retry loading profile
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!ready || user) {
     return (
       <div className="bg-hero flex min-h-[calc(100dvh-5rem)] items-center justify-center px-4 pb-24">
         <div
