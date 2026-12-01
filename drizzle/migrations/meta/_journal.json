@@ -337,6 +337,20 @@
       "when": 1797800000002,
       "tag": "0047_allow_public_interaction_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798000000000,
+      "tag": "0048_admin_bootstrap_builder_pro_cohort_and_voice_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798000000001,
+      "tag": "0049_provision_clips_storage_bucket_and_rls",
+      "breakpoints": true
     }
   ]
 }

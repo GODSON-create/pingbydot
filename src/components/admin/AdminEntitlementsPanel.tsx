@@ -27,10 +27,12 @@ import {
   type MembershipTier,
 } from "@/lib/entitlements";
 import {
+  adminGetBuilderProTestCohort,
   adminGetEntitlementGovernance,
   adminInspectUserEntitlements,
   adminManageFeatureGrant,
   adminRevokeFeatureGrant,
+  adminSyncBuilderProTestAccount,
   adminUpdateUserMembership,
 } from "@/lib/entitlements.functions";
 import { Button } from "@/components/ui/button";
@@ -49,6 +51,8 @@ export function AdminEntitlementsPanel({ canManagePlans }: AdminEntitlementsPane
   const manageGrantFn = useServerFn(adminManageFeatureGrant);
   const revokeGrantFn = useServerFn(adminRevokeFeatureGrant);
   const governanceFn = useServerFn(adminGetEntitlementGovernance);
+  const cohortFn = useServerFn(adminGetBuilderProTestCohort);
+  const syncCohortAccountFn = useServerFn(adminSyncBuilderProTestAccount);
 
   const [lookupInput, setLookupInput] = useState("");
   const [activeQuery, setActiveQuery] = useState("");
@@ -86,6 +90,27 @@ export function AdminEntitlementsPanel({ canManagePlans }: AdminEntitlementsPane
     queryKey: ["admin-entitlement-governance"],
     queryFn: () => governanceFn(),
     retry: false,
+  });
+
+  const cohort = useQuery({
+    queryKey: ["admin-builder-pro-cohort"],
+    queryFn: () => cohortFn(),
+    retry: false,
+  });
+
+  const syncCohortMutation = useMutation({
+    mutationFn: async (username: string) => syncCohortAccountFn({ data: { username } }),
+    onSuccess: (res) => {
+      toast.success(`Builder Pro verified & logged for @${res.username}.`);
+      void qc.invalidateQueries({ queryKey: ["admin-builder-pro-cohort"] });
+      void qc.invalidateQueries({ queryKey: ["admin-entitlement-governance"] });
+      if (activeQuery) {
+        void qc.invalidateQueries({ queryKey: ["admin-entitlement-user", activeQuery] });
+      }
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : "Could not sync Builder Pro test account.");
+    },
   });
 
   const updateMembershipMutation = useMutation({
@@ -197,6 +222,7 @@ export function AdminEntitlementsPanel({ canManagePlans }: AdminEntitlementsPane
             onClick={() => {
               void inspected.refetch();
               void governance.refetch();
+              void cohort.refetch();
             }}
             className="rounded-full text-xs gap-1.5"
           >
@@ -238,6 +264,141 @@ export function AdminEntitlementsPanel({ canManagePlans }: AdminEntitlementsPane
           </p>
         )}
       </div>
+
+      {/* Builder Pro Test Cohort Governance */}
+      <section
+        data-testid="admin-builder-pro-cohort"
+        className="rounded-2xl border border-border bg-card p-5 space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display text-sm font-bold flex items-center gap-2">
+              <ShieldCheck className="size-4 text-primary" /> Builder Pro Test Cohort (8 Accounts)
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              Server-verified account resolution. Only{" "}
+              <span className="font-mono font-semibold text-foreground">@iamdumvictor1</span> holds
+              primary administrator access; the other 7 remain non-admin Builder Pro testers.
+            </p>
+          </div>
+        </div>
+
+        {cohort.isLoading ? (
+          <p className="text-xs text-muted-foreground">Resolving cohort accounts…</p>
+        ) : cohort.isError ? (
+          <p className="text-xs text-destructive">
+            {cohort.error instanceof Error
+              ? cohort.error.message
+              : "Could not load Builder Pro test cohort."}
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-border/70">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-secondary/50 text-[11px] uppercase tracking-wider text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2 font-semibold">Account</th>
+                  <th className="px-3 py-2 font-semibold">Resolved User ID</th>
+                  <th className="px-3 py-2 font-semibold">Effective Tier</th>
+                  <th className="px-3 py-2 font-semibold">Admin Scope</th>
+                  <th className="px-3 py-2 font-semibold text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {(cohort.data?.members ?? []).map((member) => {
+                  const isProActive =
+                    member.effectiveTier === "builder_pro" && member.status === "active";
+                  const hasAdminRole = member.adminRoles.some(
+                    (role) => role === "platform_owner" || role === "admin",
+                  );
+                  return (
+                    <tr key={member.username} className="hover:bg-secondary/25">
+                      <td className="px-3 py-2">
+                        <p className="font-semibold text-foreground">
+                          {member.profileDisplayName || member.label}
+                        </p>
+                        <p className="font-mono text-[11px] text-muted-foreground">
+                          @{member.username}
+                        </p>
+                      </td>
+                      <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">
+                        {member.resolvedUserId ? (
+                          <span title={member.resolvedUserId}>
+                            {member.resolvedUserId.slice(0, 8)}…{member.resolvedUserId.slice(-4)}
+                          </span>
+                        ) : (
+                          <span className="text-amber-600 dark:text-amber-400">
+                            Not found in profiles
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2">
+                        <span
+                          className={cn(
+                            "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                            isProActive
+                              ? "bg-primary/15 text-primary"
+                              : "bg-secondary text-muted-foreground",
+                          )}
+                        >
+                          {MEMBERSHIP_TIER_META[member.effectiveTier].label} ·{" "}
+                          {MEMBERSHIP_STATUS_META[member.status].label}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2">
+                        {member.isDesignatedAdmin ? (
+                          <span
+                            className={cn(
+                              "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                              hasAdminRole
+                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                : "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+                            )}
+                          >
+                            {hasAdminRole ? "Primary Admin" : "Pending Admin Migration"}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-muted-foreground">Standard Member</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 rounded-full px-2.5 text-[11px]"
+                            disabled={!member.resolvedUserId}
+                            onClick={() => {
+                              setLookupInput(`@${member.username}`);
+                              setActiveQuery(`@${member.username}`);
+                            }}
+                          >
+                            Inspect
+                          </Button>
+                          {canManagePlans &&
+                            member.resolvedUserId &&
+                            !isProActive &&
+                            !member.isSelf && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="h-7 rounded-full px-2.5 text-[11px]"
+                                disabled={syncCohortMutation.isPending}
+                                onClick={() => syncCohortMutation.mutate(member.username)}
+                              >
+                                Activate Pro
+                              </Button>
+                            )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       {/* Inspected member snapshot & actions */}
       {inspectedUser && (

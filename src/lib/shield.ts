@@ -166,16 +166,30 @@ const DANGEROUS_EXTENSIONS = [
 ];
 
 export function resolveNormalizedMime(file: { type: string; name: string }): string {
+  const lowerName = (file.name || "").toLowerCase();
+  const isVoiceNoteFilename = /(?:^|[_/-])voice-note-[^/]*\.(webm|mp4|m4a|ogg|aac)$/i.test(
+    lowerName,
+  );
   const rawType = (file.type || "").split(";")[0]?.trim().toLowerCase() ?? "";
+
   if (rawType === "image/jpg") return "image/jpeg";
   if (rawType === "video/x-m4v") return "video/mp4";
-  if (rawType === "audio/x-m4a" || rawType === "audio/m4a") return "audio/mp4";
+  if (rawType === "audio/x-m4a" || rawType === "audio/m4a" || rawType === "audio/mp4a-latm") {
+    return "audio/mp4";
+  }
+  if (rawType === "audio/mp3") return "audio/mpeg";
+  if (rawType === "audio/x-wav" || rawType === "audio/wave") return "audio/wav";
+  if (rawType === "audio/x-aac") return "audio/aac";
+  if (rawType === "audio/opus" || rawType === "application/ogg") return "audio/ogg";
+  if (isVoiceNoteFilename && rawType === "video/webm") return "audio/webm";
+  if (isVoiceNoteFilename && rawType === "video/mp4") return "audio/mp4";
   if (rawType) return rawType;
 
-  const lowerName = (file.name || "").toLowerCase();
   const dotIdx = lowerName.lastIndexOf(".");
   if (dotIdx >= 0) {
     const ext = lowerName.slice(dotIdx);
+    if (isVoiceNoteFilename && ext === ".webm") return "audio/webm";
+    if (isVoiceNoteFilename && ext === ".mp4") return "audio/mp4";
     if (EXTENSION_MIME_MAP[ext]) return EXTENSION_MIME_MAP[ext];
   }
   return "";

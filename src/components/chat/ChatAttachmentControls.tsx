@@ -33,13 +33,14 @@ import {
   isPrivateMediaRef,
 } from "@/lib/storage";
 import {
-  buildMediaRecorderOptions,
   buildVoiceNoteFile,
+  createSafeMediaRecorder,
   formatMicrophoneError,
   formatVoiceDuration,
   isVoiceRecordingSupported,
   selectSupportedAudioMimeType,
   VOICE_NOTE_MAX_DURATION_SEC,
+  VOICE_NOTE_TIMESLICE_MS,
   type NegotiatedVoiceFormat,
 } from "@/lib/voice-recorder";
 import { cn } from "@/lib/utils";
@@ -208,6 +209,7 @@ export function VoiceNoteButton({
   const canceledRef = useRef(false);
   const negotiatedRef = useRef<NegotiatedVoiceFormat | null>(null);
   const previewUrlRef = useRef<string | null>(null);
+  const recordingStartedAtRef = useRef<number>(0);
   const prevConvIdRef = useRef<string | undefined>(conversationId);
 
   const stopTracks = (stream?: MediaStream | null) => {
@@ -294,10 +296,11 @@ export function VoiceNoteButton({
       const negotiated = selectSupportedAudioMimeType();
       negotiatedRef.current = negotiated;
 
-      const recorder = new MediaRecorder(stream, buildMediaRecorderOptions(negotiated));
+      const recorder = createSafeMediaRecorder(stream, negotiated);
 
       chunksRef.current = [];
       canceledRef.current = false;
+      recordingStartedAtRef.current = Date.now();
       recorderRef.current = recorder;
 
       // Handle unexpected hardware/OS interruption while recording
@@ -365,13 +368,20 @@ export function VoiceNoteButton({
         revokePreviewUrl();
         const url = URL.createObjectURL(built.file);
         previewUrlRef.current = url;
+        const measuredSec = recordingStartedAtRef.current
+          ? Math.min(
+              VOICE_NOTE_MAX_DURATION_SEC,
+              Math.max(1, Math.round((Date.now() - recordingStartedAtRef.current) / 1000)),
+            )
+          : 1;
+        setElapsedSec((prev) => (prev > 0 ? prev : measuredSec));
         setRecordedFile(built.file);
         setPreviewUrl(url);
         setSendError(null);
         setStage("preview");
       };
 
-      recorder.start();
+      recorder.start(VOICE_NOTE_TIMESLICE_MS);
       setStage("recording");
       setElapsedSec(0);
 
@@ -404,6 +414,13 @@ export function VoiceNoteButton({
     clearTimer();
     try {
       if (recorderRef.current && recorderRef.current.state === "recording") {
+        if (!cancel && typeof recorderRef.current.requestData === "function") {
+          try {
+            recorderRef.current.requestData();
+          } catch {
+            // Ignore browsers that reject requestData right before stop()
+          }
+        }
         recorderRef.current.stop();
       } else {
         stopTracks(streamRef.current);
@@ -474,6 +491,7 @@ export function VoiceNoteButton({
     return (
       <div
         data-testid="voice-note-preview"
+        data-no-gesture="true"
         className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-primary/35 bg-primary/10 px-2.5 py-1.5 text-xs max-w-full shrink-0"
       >
         <audio
@@ -691,7 +709,7 @@ export function ResolvedChatMedia({
   }, [mediaUrl]);
 
   const handleMediaLoadError = async () => {
-    if (isPrivateMediaRef(mediaUrl) && retryCountRef.current < 1) {
+    if (isPrivateMediaRef(mediaUrl) && retryCountRef.current < 2) {
       retryCountRef.current += 1;
       setRefreshing(true);
       const freshUrl = await createAuthorizedMediaReadUrl(mediaUrl, { forceRefresh: true });
@@ -707,6 +725,7 @@ export function ResolvedChatMedia({
 
   const handleManualRefresh = async () => {
     setFailed(false);
+    retryCountRef.current = 0;
     if (!isPrivateMediaRef(mediaUrl)) {
       setResolvedUrl(mediaUrl);
       return;
@@ -721,16 +740,21 @@ export function ResolvedChatMedia({
     }
   };
 
+  const isAudioRef =
+    mediaType === "audio" ||
+    /voice-note-.*\.(webm|ogg|mp4|m4a|aac|wav|mp3)(\?|$)/i.test(mediaUrl) ||
+    /\.(mp3|m4a|ogg|wav|aac)(\?|$)/i.test(mediaUrl);
+
   if (failed) {
     return (
       <div className="flex items-center justify-between gap-2 rounded-xl bg-background/40 px-3 py-2 text-xs text-muted-foreground">
-        <span>Attachment unavailable</span>
+        <span>{isAudioRef ? "Voice note unavailable" : "Attachment unavailable"}</span>
         {isPrivateMediaRef(mediaUrl) && (
           <button
             type="button"
             onClick={() => void handleManualRefresh()}
             className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
-            aria-label="Retry loading attachment"
+            aria-label={isAudioRef ? "Retry loading voice note" : "Retry loading attachment"}
           >
             <RotateCcw className="size-3" /> Retry
           </button>
@@ -742,22 +766,26 @@ export function ResolvedChatMedia({
   if (!resolvedUrl || refreshing) {
     return (
       <div className="flex items-center gap-2 rounded-xl bg-background/30 px-3 py-2 text-xs text-muted-foreground">
-        <Loader2 className="size-3.5 animate-spin" /> Loading attachment…
+        <Loader2 className="size-3.5 animate-spin" />{" "}
+        {isAudioRef ? "Loading voice note…" : "Loading attachment…"}
       </div>
     );
   }
 
   const isVoiceNotePath =
-    /voice-note-.*\.(webm|ogg|mp4|m4a)(\?|$)/i.test(mediaUrl) ||
-    /voice-note-.*\.(webm|ogg|mp4|m4a)(\?|$)/i.test(resolvedUrl);
+    /voice-note-.*\.(webm|ogg|mp4|m4a|aac|wav|mp3)(\?|$)/i.test(mediaUrl) ||
+    /voice-note-.*\.(webm|ogg|mp4|m4a|aac|wav|mp3)(\?|$)/i.test(resolvedUrl);
 
   const inferredType =
     mediaType ??
-    (isVoiceNotePath || /\.(mp3|m4a|ogg|wav|aac)(\?|$)/i.test(resolvedUrl)
+    (isVoiceNotePath ||
+    /\.(mp3|m4a|ogg|wav|aac)(\?|$)/i.test(mediaUrl) ||
+    /\.(mp3|m4a|ogg|wav|aac)(\?|$)/i.test(resolvedUrl)
       ? "audio"
-      : /\.(mp4|webm|mov)(\?|$)/i.test(resolvedUrl)
+      : /\.(mp4|webm|mov)(\?|$)/i.test(mediaUrl) || /\.(mp4|webm|mov)(\?|$)/i.test(resolvedUrl)
         ? "video"
-        : /\.(pdf|txt|csv|doc|docx|xls|xlsx|ppt|pptx|zip)(\?|$)/i.test(resolvedUrl)
+        : /\.(pdf|txt|csv|doc|docx|xls|xlsx|ppt|pptx|zip)(\?|$)/i.test(mediaUrl) ||
+            /\.(pdf|txt|csv|doc|docx|xls|xlsx|ppt|pptx|zip)(\?|$)/i.test(resolvedUrl)
           ? "document"
           : "image");
 
@@ -790,6 +818,7 @@ export function ResolvedChatMedia({
     return (
       <div
         data-testid="voice-note-player"
+        data-no-gesture="true"
         className={cn(
           "flex flex-col gap-1.5 rounded-xl px-2.5 py-2 min-w-[220px] max-w-full",
           isOwnMessage
@@ -811,6 +840,7 @@ export function ResolvedChatMedia({
         <audio
           src={resolvedUrl}
           controls
+          controlsList="nodownload"
           preload="metadata"
           onError={() => void handleMediaLoadError()}
           className="h-9 w-full max-w-[260px]"

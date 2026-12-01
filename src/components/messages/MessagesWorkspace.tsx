@@ -309,6 +309,22 @@ export function MessagesWorkspace({
     </div>
   ) : null;
 
+  if (!ready && !user) {
+    return (
+      <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 pb-24">
+        {inboxHeader}
+        <section
+          aria-busy="true"
+          className="surface-card rounded-[2rem] p-8 sm:p-12 border border-border/70 animate-pulse"
+        >
+          <div className="mx-auto size-16 rounded-3xl bg-muted" />
+          <div className="mt-4 mx-auto h-7 w-64 rounded-full bg-muted" />
+          <div className="mt-3 mx-auto h-4 w-80 max-w-full rounded-full bg-muted/70" />
+        </section>
+      </div>
+    );
+  }
+
   if (ready && !user && !redirectUnauthenticated) {
     return (
       <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 pb-24">
@@ -321,7 +337,7 @@ export function MessagesWorkspace({
             Inbox · Private &amp; Group Chats
           </h2>
           <p className="mt-2 mx-auto max-w-md text-sm text-muted-foreground">
-            Direct messages, private group conversations, message requests, attachments, and voice
+            Direct messages, private group conversations, 24-hour Moments, attachments, and voice
             notes on PING. Sign in to access your chats.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">

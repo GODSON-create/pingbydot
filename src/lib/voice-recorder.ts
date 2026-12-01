@@ -10,6 +10,8 @@ export const VOICE_NOTE_MAX_DURATION_SEC = 180;
 /** Speech-grade Opus target bitrate (32 kbps ≈ 4 KB/s — crisp voice at ~75% lower bandwidth). */
 export const VOICE_NOTE_TARGET_BITRATE_BPS = 32_000;
 
+export const VOICE_NOTE_TIMESLICE_MS = 250;
+
 export function buildMediaRecorderOptions(
   negotiated: NegotiatedVoiceFormat | null,
 ): MediaRecorderOptions {
@@ -26,12 +28,13 @@ export const PREFERRED_VOICE_MIME_TYPES = [
   "audio/mp4",
   "audio/ogg;codecs=opus",
   "audio/ogg",
+  "audio/aac",
 ] as const;
 
 export interface NegotiatedVoiceFormat {
   recorderMimeType: string;
   baseMimeType: string;
-  extension: "webm" | "m4a" | "ogg";
+  extension: "webm" | "m4a" | "ogg" | "aac";
 }
 
 export function isVoiceRecordingSupported(): boolean {
@@ -40,6 +43,67 @@ export function isVoiceRecordingSupported(): boolean {
     typeof navigator.mediaDevices?.getUserMedia === "function" &&
     typeof MediaRecorder !== "undefined"
   );
+}
+
+/**
+ * Normalizes any MediaRecorder-reported MIME string into a canonical `audio/*`
+ * MIME type accepted by Ping Shield and Supabase Storage buckets.
+ */
+export function normalizeRecordedAudioMime(
+  recorderMimeType: string | undefined,
+  negotiated: NegotiatedVoiceFormat | null,
+): { mimeType: string; extension: "webm" | "m4a" | "ogg" | "aac" } {
+  const candidate = (recorderMimeType || negotiated?.baseMimeType || "audio/webm")
+    .split(";")[0]
+    ?.trim()
+    .toLowerCase();
+
+  let mimeType: string;
+  switch (candidate) {
+    case "video/webm":
+    case "audio/webm":
+      mimeType = "audio/webm";
+      break;
+    case "video/mp4":
+    case "audio/mp4":
+    case "audio/x-m4a":
+    case "audio/m4a":
+    case "audio/mp4a-latm":
+      mimeType = "audio/mp4";
+      break;
+    case "audio/ogg":
+    case "application/ogg":
+    case "audio/opus":
+      mimeType = "audio/ogg";
+      break;
+    case "audio/aac":
+    case "audio/x-aac":
+      mimeType = "audio/aac";
+      break;
+    case "audio/mpeg":
+    case "audio/mp3":
+      mimeType = "audio/mpeg";
+      break;
+    case "audio/wav":
+    case "audio/x-wav":
+    case "audio/wave":
+      mimeType = "audio/wav";
+      break;
+    default:
+      mimeType = negotiated?.baseMimeType || "audio/webm";
+      break;
+  }
+
+  const extension: "webm" | "m4a" | "ogg" | "aac" =
+    mimeType === "audio/mp4"
+      ? "m4a"
+      : mimeType === "audio/ogg"
+        ? "ogg"
+        : mimeType === "audio/aac"
+          ? "aac"
+          : "webm";
+
+  return { mimeType, extension };
 }
 
 /**
@@ -60,16 +124,11 @@ export function selectSupportedAudioMimeType(
   for (const candidate of PREFERRED_VOICE_MIME_TYPES) {
     try {
       if (mediaRecorderCtor.isTypeSupported(candidate)) {
-        const base = candidate.split(";")[0]?.trim().toLowerCase() || "audio/webm";
-        const extension: "webm" | "m4a" | "ogg" = base.includes("mp4")
-          ? "m4a"
-          : base.includes("ogg")
-            ? "ogg"
-            : "webm";
+        const normalized = normalizeRecordedAudioMime(candidate, null);
         return {
           recorderMimeType: candidate,
-          baseMimeType: base,
-          extension,
+          baseMimeType: normalized.mimeType,
+          extension: normalized.extension,
         };
       }
     } catch {
@@ -78,6 +137,36 @@ export function selectSupportedAudioMimeType(
   }
 
   return null;
+}
+
+/**
+ * Instantiates a `MediaRecorder` resiliently across Chrome, Android WebView,
+ * Firefox, and iOS/Safari WebKit (which can reject `audioBitsPerSecond` or specific
+ * codec strings with `NotSupportedError`).
+ */
+export function createSafeMediaRecorder(
+  stream: MediaStream,
+  negotiated: NegotiatedVoiceFormat | null,
+  MediaRecorderCtor: typeof MediaRecorder = MediaRecorder,
+): MediaRecorder {
+  const attempts: Array<MediaRecorderOptions | undefined> = [
+    buildMediaRecorderOptions(negotiated),
+    ...(negotiated ? [{ mimeType: negotiated.recorderMimeType }] : []),
+    undefined,
+  ];
+
+  let lastError: unknown;
+  for (const options of attempts) {
+    try {
+      return options ? new MediaRecorderCtor(stream, options) : new MediaRecorderCtor(stream);
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("Voice recording format is not supported on this device.");
 }
 
 export function formatVoiceDuration(seconds: number): string {
@@ -129,24 +218,15 @@ export function buildVoiceNoteFile(
   recorderMimeType: string | undefined,
   negotiated: NegotiatedVoiceFormat | null,
 ): { file: File; mimeType: string } | { error: string } {
-  const rawMime =
-    (recorderMimeType || negotiated?.baseMimeType || "audio/webm")
-      .split(";")[0]
-      ?.trim()
-      .toLowerCase() || "audio/webm";
-  const blob = new Blob(chunks, { type: rawMime });
+  const { mimeType, extension } = normalizeRecordedAudioMime(recorderMimeType, negotiated);
+  const blob = new Blob(chunks, { type: mimeType });
   if (blob.size <= 0) {
     return { error: "Recording was empty (0 bytes). Speak clearly and try again." };
   }
 
-  const ext = rawMime.includes("mp4")
-    ? "m4a"
-    : rawMime.includes("ogg")
-      ? "ogg"
-      : (negotiated?.extension ?? "webm");
-  const file = new File([blob], `voice-note-${Date.now()}.${ext}`, {
-    type: rawMime,
+  const file = new File([blob], `voice-note-${Date.now()}.${extension}`, {
+    type: mimeType,
     lastModified: Date.now(),
   });
-  return { file, mimeType: rawMime };
+  return { file, mimeType };
 }

@@ -340,6 +340,58 @@ export function HubChat({ hubId, isMember, isPrivate, isStaff = false }: HubChat
     }
   };
 
+  const handleSendVoiceNote = async (file: File) => {
+    if (!user) throw new Error("Sign in to send voice notes.");
+    const check = validateMediaUpload(
+      { type: file.type, size: file.size, name: file.name },
+      "audio",
+    );
+    if (!check.valid) {
+      throw new Error(check.error || "Invalid voice note audio.");
+    }
+    const rate = checkShieldRateLimit("send_message", user.id);
+    if (!rate.allowed) {
+      throw new Error(rate.reason || "Sending too fast.");
+    }
+
+    try {
+      const { uploadPrivateHubMedia } = await import("@/lib/storage");
+      const { storageRef } = await uploadPrivateHubMedia(hubId, user.id, file);
+
+      const insertPayload = {
+        hub_id: hubId,
+        sender_id: user.id,
+        content: "Voice message",
+        media_url: storageRef,
+        reply_to_id: replyTo?.id ?? null,
+      };
+
+      let { error } = await supabase
+        .from("hub_messages")
+        .insert(insertPayload)
+        .select("id")
+        .single();
+      if (error && error.code === "23503") {
+        const recovered = await ensureClientProfileRow(user);
+        if (recovered) {
+          const retry = await supabase
+            .from("hub_messages")
+            .insert(insertPayload)
+            .select("id")
+            .single();
+          error = retry.error;
+        }
+      }
+      if (error) throw error;
+
+      setReplyTo(null);
+      void qc.invalidateQueries({ queryKey: ["hub-messages", hubId] });
+    } catch (err: unknown) {
+      const { formatStorageUploadError, HUB_MEDIA_BUCKET } = await import("@/lib/storage");
+      throw new Error(formatStorageUploadError(err, "Voice note failed to send", HUB_MEDIA_BUCKET));
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if ((!content.trim() && !mediaUrl) || sendMutation.isPending) return;
@@ -505,11 +557,27 @@ export function HubChat({ hubId, isMember, isPrivate, isStaff = false }: HubChat
                       )}
                     >
                       {msg.media_url && (
-                        <div className="mb-2 rounded-xl overflow-hidden">
-                          <ResolvedChatMedia mediaUrl={msg.media_url} />
+                        <div className="mb-1.5 rounded-xl overflow-hidden">
+                          <ResolvedChatMedia
+                            mediaUrl={msg.media_url}
+                            mediaType={
+                              /voice-note-.*\.(webm|ogg|mp4|m4a|aac|wav|mp3)(\?|$)/i.test(
+                                msg.media_url,
+                              ) || /\.(mp3|m4a|ogg|wav|aac)(\?|$)/i.test(msg.media_url)
+                                ? "audio"
+                                : undefined
+                            }
+                            isOwnMessage={isMe}
+                          />
                         </div>
                       )}
                       {(() => {
+                        const isVoicePlaceholder =
+                          Boolean(msg.media_url) &&
+                          /^(?:🎙️\s*)?(?:voice\s+(?:note|message)|audio\s+message)$/i.test(
+                            msg.content.trim(),
+                          );
+                        if (isVoicePlaceholder) return null;
                         const sticker = !msg.media_url ? parseStickerMessage(msg.content) : null;
                         if (sticker) {
                           return <ChatStickerBubble sticker={sticker} />;
@@ -714,6 +782,7 @@ export function HubChat({ hubId, isMember, isPrivate, isStaff = false }: HubChat
             />
             <VoiceNoteButton
               conversationId={hubId}
+              onSendVoiceNote={handleSendVoiceNote}
               onRecorded={uploadHubFile}
               disabled={sendMutation.isPending || isUploading}
             />

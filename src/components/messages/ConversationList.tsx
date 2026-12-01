@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Archive, BellOff, Search, MessageSquare, Plus, Users } from "lucide-react";
 import { FounderAvatar } from "@/components/ping/Avatar";
+import { MomentsTray } from "@/components/moments/MomentsTray";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +23,8 @@ interface ConversationListProps {
   onSelect: (conv: Conversation) => void;
   onNewChat?: () => void;
   onNewGroup?: () => void;
+  /** Surface 24-hour Moments cleanly at the top of the Inbox Chats list. Defaults to true. */
+  showMoments?: boolean;
 }
 
 export function ConversationList({
@@ -31,9 +34,18 @@ export function ConversationList({
   onSelect,
   onNewChat,
   onNewGroup,
+  showMoments = true,
 }: ConversationListProps) {
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"active" | "requests" | "archived">("active");
+
+  const peerAuthorIds = useMemo(
+    () =>
+      conversations
+        .map((c) => c.other_member?.id)
+        .filter((id): id is string => Boolean(id && id !== currentUserId)),
+    [conversations, currentUserId],
+  );
 
   const isIncomingRequest = (c: Conversation) =>
     c.type === "direct" &&
@@ -109,6 +121,12 @@ export function ConversationList({
             className="pl-9 rounded-full bg-secondary/50 border-border/60 text-xs h-9"
           />
         </div>
+
+        {showMoments && view === "active" && !query.trim() && (
+          <div className="pt-1 border-t border-border/50">
+            <MomentsTray variant="inbox" priorityAuthorIds={peerAuthorIds} />
+          </div>
+        )}
 
         <div className="flex items-center gap-1.5">
           <button

@@ -23,6 +23,7 @@ import {
   type MembershipStatus,
   type MembershipTier,
 } from "@/lib/entitlements";
+import { BUILDER_PRO_TEST_COHORT, COHORT_AUDIT_REASON, normalizeHandle } from "@/lib/test-cohort";
 
 export interface UserEntitlementSnapshot {
   userId: string;
@@ -519,5 +520,197 @@ export const adminGetEntitlementGovernance = createServerFn({ method: "POST" })
     return {
       auditLogs: (Array.isArray(auditRes.data) ? auditRes.data : []) as EntitlementAuditEntry[],
       denialLogs: (Array.isArray(denialRes.data) ? denialRes.data : []) as EntitlementDenialEntry[],
+    };
+  });
+
+export interface BuilderProTestCohortMemberStatus {
+  label: string;
+  username: string;
+  isDesignatedAdmin: boolean;
+  resolvedUserId: string | null;
+  profileDisplayName: string | null;
+  effectiveTier: MembershipTier;
+  status: MembershipStatus;
+  adminRoles: string[];
+  isSelf: boolean;
+}
+
+const adminSyncCohortSchema = z.object({
+  username: z.string().trim().min(1).max(60),
+  reason: z.string().trim().min(3).max(500).default(COHORT_AUDIT_REASON),
+});
+
+/**
+ * Inspects the 8 designated Builder Pro test cohort accounts against live PostgreSQL
+ * (`profiles`, `subscription_entitlements`, `user_roles`). Strictly verifies caller
+ * administrator permission server-side BEFORE importing `supabaseAdmin`.
+ */
+export const adminGetBuilderProTestCohort = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<{ members: BuilderProTestCohortMemberStatus[] }> => {
+    const access = await resolveCallerAdminAccess(context.supabase);
+    assertAdminPermission(hasAdminPermission(access, "economy.view"), "economy.view");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const adminClient = supabaseAdmin as any;
+
+    const cohortHandles = BUILDER_PRO_TEST_COHORT.map((m) => m.username);
+    const orFilter = cohortHandles.map((h) => `username.ilike.${h}`).join(",");
+
+    const { data: profiles, error: profErr } = await adminClient
+      .from("profiles")
+      .select("id, username, display_name")
+      .or(orFilter);
+
+    if (profErr) {
+      throw new Error("Could not resolve Builder Pro test cohort profiles.");
+    }
+
+    const profileByHandle = new Map<
+      string,
+      { id: string; username: string; display_name: string | null }
+    >();
+    for (const row of (profiles ?? []) as Array<{
+      id: string;
+      username: string;
+      display_name: string | null;
+    }>) {
+      const key = normalizeHandle(row.username);
+      if (key && !profileByHandle.has(key)) {
+        profileByHandle.set(key, row);
+      }
+    }
+
+    const resolvedIds = Array.from(profileByHandle.values()).map((p) => p.id);
+
+    const [subsRes, rolesRes] =
+      resolvedIds.length > 0
+        ? await Promise.all([
+            adminClient
+              .from("subscription_entitlements")
+              .select("user_id, plan_slug, status, expires_at, suspended_reason")
+              .in("user_id", resolvedIds),
+            adminClient.from("user_roles").select("user_id, role").in("user_id", resolvedIds),
+          ])
+        : [{ data: [] }, { data: [] }];
+
+    const subByUser = new Map<string, any>();
+    for (const row of (subsRes.data ?? []) as any[]) {
+      if (row?.user_id) subByUser.set(String(row.user_id), row);
+    }
+
+    const rolesByUser = new Map<string, string[]>();
+    for (const row of (rolesRes.data ?? []) as Array<{ user_id: string; role: string }>) {
+      if (!row?.user_id || !row?.role) continue;
+      const list = rolesByUser.get(row.user_id) ?? [];
+      if (!list.includes(row.role)) list.push(row.role);
+      rolesByUser.set(row.user_id, list);
+    }
+
+    const members: BuilderProTestCohortMemberStatus[] = BUILDER_PRO_TEST_COHORT.map((spec) => {
+      const prof = profileByHandle.get(spec.username);
+      if (!prof) {
+        return {
+          label: spec.label,
+          username: spec.username,
+          isDesignatedAdmin: spec.isDesignatedAdmin,
+          resolvedUserId: null,
+          profileDisplayName: null,
+          effectiveTier: "standard",
+          status: "standard",
+          adminRoles: [],
+          isSelf: false,
+        };
+      }
+
+      const sub = subByUser.get(prof.id);
+      const resolved = resolveEffectiveMembership(
+        sub
+          ? {
+              userId: prof.id,
+              tier: sub.plan_slug,
+              status: sub.status,
+              expiresAt: sub.expires_at ?? null,
+              suspendedReason: sub.suspended_reason ?? null,
+            }
+          : null,
+      );
+
+      return {
+        label: spec.label,
+        username: spec.username,
+        isDesignatedAdmin: spec.isDesignatedAdmin,
+        resolvedUserId: prof.id,
+        profileDisplayName: prof.display_name,
+        effectiveTier: resolved.effectiveTier,
+        status: resolved.status,
+        adminRoles: rolesByUser.get(prof.id) ?? [],
+        isSelf: prof.id === context.userId,
+      };
+    });
+
+    return { members };
+  });
+
+/**
+ * Idempotently activates Builder Pro for one of the 8 designated test cohort accounts
+ * through the audited `admin_set_user_membership` RPC (never touches profiles or admin roles,
+ * and continues enforcing server-side self-grant prevention).
+ */
+export const adminSyncBuilderProTestAccount = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => adminSyncCohortSchema.parse(input))
+  .handler(async ({ context, data }) => {
+    const access = await resolveCallerAdminAccess(context.supabase);
+    assertAdminPermission(
+      hasAdminPermission(access, "economy.manage_plans"),
+      "economy.manage_plans",
+    );
+
+    const normalized = normalizeHandle(data.username);
+    const cohortSpec = BUILDER_PRO_TEST_COHORT.find((m) => m.username === normalized);
+    if (!cohortSpec) {
+      throw new Error("Account is not in the designated Builder Pro test cohort.");
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: profiles, error: profErr } = await supabaseAdmin
+      .from("profiles")
+      .select("id, username")
+      .ilike("username", cohortSpec.username)
+      .limit(1);
+
+    if (profErr) throw new Error("Could not resolve test account profile.");
+    const target = profiles?.[0];
+    if (!target) {
+      throw new Error(`No existing account found for @${cohortSpec.username}.`);
+    }
+
+    if (target.id === context.userId) {
+      throw new Error(
+        "Self-granting via UI is blocked server-side. Primary admin entitlement is applied via migration 0048.",
+      );
+    }
+
+    const { data: updated, error } = await (context.supabase as any).rpc(
+      "admin_set_user_membership",
+      {
+        p_target_user_id: target.id,
+        p_plan_slug: "pro",
+        p_status: "active",
+        p_expires_at: null,
+        p_reason: data.reason,
+      },
+    );
+
+    if (error) {
+      throw new Error(error.message || `Could not set Builder Pro for @${cohortSpec.username}.`);
+    }
+
+    return {
+      ok: true,
+      username: cohortSpec.username,
+      userId: target.id,
+      updated: updated as SerializableJsonValue,
     };
   });
