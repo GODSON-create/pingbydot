@@ -234,6 +234,31 @@ describe("Ping Stage 2 — Phase 1 P0 Security Remediation (Real PostgreSQL 17 I
       expect(reg.rows[0]?.res.status).toBe("ready");
     });
 
+    const ownerCanReadMedia = await asUser(VICTIM_ID, async () => {
+      const result = await db.query<{ cnt: number }>(
+        `SELECT count(*)::int AS cnt FROM storage.objects WHERE bucket_id = 'media' AND name = $1`,
+        [victimAvatarKey],
+      );
+      return result.rows[0]?.cnt ?? 0;
+    });
+    const attackerCanReadMedia = await asUser(ATTACKER_ID, async () => {
+      const result = await db.query<{ cnt: number }>(
+        `SELECT count(*)::int AS cnt FROM storage.objects WHERE bucket_id = 'media' AND name = $1`,
+        [victimAvatarKey],
+      );
+      return result.rows[0]?.cnt ?? 0;
+    });
+    const anonymousCanReadMedia = await asUser(null, async () => {
+      const result = await db.query<{ cnt: number }>(
+        `SELECT count(*)::int AS cnt FROM storage.objects WHERE bucket_id = 'media' AND name = $1`,
+        [victimAvatarKey],
+      );
+      return result.rows[0]?.cnt ?? 0;
+    });
+    expect(ownerCanReadMedia).toBe(1);
+    expect(attackerCanReadMedia).toBe(0);
+    expect(anonymousCanReadMedia).toBe(0);
+
     // Attacker attempts direct INSERT into public.media_assets targeting Victim's avatar with backdated staging status
     await expectPgReject(
       ATTACKER_ID,

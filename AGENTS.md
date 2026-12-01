@@ -21,3 +21,4 @@
 - Public origin, canonical/OG helpers and site JSON-LD live in src/lib/site.ts (VITE_SITE_ORIGIN override) so a custom-domain move changes one value.
 - Sitemap is router-derived (staticData.sitemap on every route) plus paginated public Ping/profile queries with the publishable client; private sections use exclude-subtree and noindex.
 - Connections use a SECURITY INVOKER owner-scoped atomic save RPC to switch primary without partial writes; public profile SSR explicitly selects only public connections and validates destinations again.
+- Public profile and social-edge reads must follow visible Ping or discussion activity, with owners retaining access to their own rows; media object reads stay owner-folder scoped while the media bucket is private.

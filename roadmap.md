@@ -12,6 +12,13 @@
 - [ ] Repair signup/login and verify authenticated publishing.
 - [ ] Run tests, browser checks, schema/security checks and report unverified launch risks.
 
+# Selected security findings
+
+- [x] Restrict profiles, likes, comment likes and follows to owners or visible public activity.
+- [x] Restrict media-object reads to the authenticated owner and verify cross-user denial.
+- [x] Re-scan selected findings and add PostgreSQL RLS regression tests.
+- [ ] Restore public Moment media through an explicitly approved, non-broad access path; one existing public Moment currently references the private media bucket.
+
 # Ping V2 (Connections and mobile navigation resumed; other modules out of scope)
 
 - [x] Day 1: SEO metadata, JSON-LD, sitemap.xml, robots.txt, logo integration points (official logo still pending).
