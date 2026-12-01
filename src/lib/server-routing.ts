@@ -53,6 +53,18 @@ const LEGACY_APP_PREFIXES = [
 const INTERNAL_REWRITE_PREFIXES = ["/api/", "/_serverFn/"];
 const INTERNAL_REWRITE_EXACT = new Set(["/api", "/sitemap.xml"]);
 
+function hasOAuthCallbackQuery(search: string): boolean {
+  if (!search || search === "?") return false;
+  const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  if (params.get("code")?.trim()) return true;
+  if (params.get("error_description")?.trim()) return true;
+  const err = params.get("error")?.trim();
+  if (err && (params.has("error_code") || params.has("state") || /access_denied|server_error|invalid_request|temporarily_unavailable/i.test(err))) {
+    return true;
+  }
+  return false;
+}
+
 function isLegacyAppPath(pathname: string): boolean {
   const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   if (LEGACY_APP_EXACT_PATHS.has(normalized)) return true;
@@ -96,6 +108,21 @@ export function classifyServerRequest(
 
   const lowerPath = pathname.toLowerCase();
   const lowerBase = normalizedBase.toLowerCase();
+  const upperMethod = method.toUpperCase();
+
+  // If Supabase Auth falls back to the origin root `/` or app root `/app` with PKCE `?code=` or OAuth error
+  // parameters, forward directly to `/app/login` preserving the query string so code exchange succeeds.
+  if (
+    (upperMethod === "GET" || upperMethod === "HEAD") &&
+    (lowerPath === "/" || lowerPath === lowerBase || lowerPath === `${lowerBase}/`) &&
+    hasOAuthCallbackQuery(search)
+  ) {
+    return {
+      type: "redirect",
+      location: `${normalizedBase}/login${search}`,
+      status: 302,
+    };
+  }
 
   // Exact `/app` (without trailing slash): rewrite internally to `/app/` so TanStack Start
   // serves HTTP 200 directly instead of issuing a 307 canonical redirect.
@@ -115,7 +142,6 @@ export function classifyServerRequest(
   }
 
   // Redirect GET/HEAD requests on `/` and legacy unprefixed app routes cleanly into `/app`.
-  const upperMethod = method.toUpperCase();
   if ((upperMethod === "GET" || upperMethod === "HEAD") && isLegacyAppPath(pathname)) {
     const targetPath =
       pathname === "/" ? normalizedBase : `${normalizedBase}${pathname.replace(/\/+$/, "")}`;

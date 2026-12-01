@@ -189,6 +189,28 @@ function RootShellContent() {
     applyDocumentLocale(locale);
   }, [locale]);
 
+  // Recover implicit-grant OAuth hash callbacks (`#access_token=...` or `#error_description=...`)
+  // if Supabase Auth ever falls back to `/app` instead of `/app/login`.
+  useEffect(() => {
+    if (typeof window === "undefined" || pathname === "/login" || pathname === "/reset-password") {
+      return;
+    }
+    const hash = window.location.hash || "";
+    if (!hash || hash === "#") return;
+    const hashParams = new URLSearchParams(hash.slice(1));
+    const hasImplicitTokens = hashParams.has("access_token") && hashParams.has("refresh_token");
+    const hasOAuthHashError = hashParams.has("error_description") && hashParams.has("error");
+    if (hasImplicitTokens || hasOAuthHashError) {
+      const type = hashParams.get("type");
+      const targetRoute = type === "recovery" ? "/reset-password" : "/login";
+      navigate(
+        buildInternalNavigateOptions(`${targetRoute}${searchStr || ""}${hash}`, {
+          replace: true,
+        }) as any,
+      );
+    }
+  }, [pathname, searchStr, navigate]);
+
   useEffect(() => {
     const refCode = captureInboundReferral(searchStr, pathname);
     if (refCode) {

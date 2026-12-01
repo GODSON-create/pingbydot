@@ -221,6 +221,31 @@ describe("Phase 2 & 3 — /app Base Path Routing, Auth Callbacks & Canonical And
       expect(classifyServerRequest("/wp-login.php", "", "GET", "/app")).toEqual({ type: "pass" });
     });
 
+    it("forwards OAuth callback query params landing on / or /app to /app/login", () => {
+      expect(classifyServerRequest("/", "?code=pkce_123&next=%2Finbox", "GET", "/app")).toEqual({
+        type: "redirect",
+        location: "/app/login?code=pkce_123&next=%2Finbox",
+        status: 302,
+      });
+      expect(classifyServerRequest("/app", "?code=pkce_456", "GET", "/app")).toEqual({
+        type: "redirect",
+        location: "/app/login?code=pkce_456",
+        status: 302,
+      });
+      expect(
+        classifyServerRequest(
+          "/app/",
+          "?error=access_denied&error_description=User+cancelled",
+          "GET",
+          "/app",
+        ),
+      ).toEqual({
+        type: "redirect",
+        location: "/app/login?error=access_denied&error_description=User+cancelled",
+        status: 302,
+      });
+    });
+
     it("is a complete pass-through when basePath is / (mobile SPA builds)", () => {
       expect(classifyServerRequest("/", "", "GET", "/")).toEqual({ type: "pass" });
       expect(classifyServerRequest("/inbox", "", "GET", "/")).toEqual({ type: "pass" });
