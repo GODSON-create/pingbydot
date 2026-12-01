@@ -17,4 +17,16 @@
     if (entry.isIntersecting) { entry.target.classList.add("visible"); reveal.unobserve(entry.target); }
   }), {threshold:.08});
   document.querySelectorAll("[data-reveal]").forEach(el => reveal.observe(el));
+  document.querySelectorAll("[data-copy-sha256]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const value = btn.getAttribute("data-copy-sha256") || "";
+      if (!value || !navigator.clipboard) return;
+      const original = btn.textContent;
+      try {
+        await navigator.clipboard.writeText(value);
+        btn.textContent = "SHA-256 Copied ✓";
+        setTimeout(() => { btn.textContent = original; }, 2200);
+      } catch {}
+    });
+  });
 })();
