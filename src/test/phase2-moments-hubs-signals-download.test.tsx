@@ -410,8 +410,11 @@ describe("Objectives D & E — Downloadable Ping (QR, PWA, Android, iOS) & Verce
     const earlyAccess = JSON.parse(
       readFileSync(resolve(process.cwd(), "public/releases/early-access-manifest.json"), "utf8"),
     );
-    // Honest manifest: no fake APK or TestFlight URLs fabricated
-    expect(earlyAccess.android.downloadUrl).toBeNull();
+    // Honest manifest: real verified signed Android APK published; TestFlight still pending Apple review
+    expect(earlyAccess.android.downloadUrl).toBe(
+      "https://godson-create.github.io/pingbydot/downloads/ping-by-dot-v1.0.0-b1-release.apk",
+    );
+    expect(earlyAccess.android.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(earlyAccess.ios.testFlightUrl).toBeNull();
 
     const vercelDoc = readFileSync(

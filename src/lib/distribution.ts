@@ -35,20 +35,21 @@ export interface EarlyAccessReleaseManifest {
 }
 
 export const FALLBACK_EARLY_ACCESS_MANIFEST: EarlyAccessReleaseManifest = {
-  version: "1.0.0-ea.1",
-  releaseChannel: "early-access",
-  releasedAt: "2026-11-20",
+  version: "1.0.0",
+  releaseChannel: "v1.0.0-b1",
+  releasedAt: "2026-11-29",
   appId: "app.lovable.pingbydot",
   android: {
-    status: "pending_signed_build",
-    versionName: "1.0.0-ea.1",
+    status: "available",
+    versionName: "1.0.0",
     versionCode: 1,
     minSdk: 24,
-    downloadUrl: null,
-    sha256: null,
+    downloadUrl:
+      "https://godson-create.github.io/pingbydot/downloads/ping-by-dot-v1.0.0-b1-release.apk",
+    sha256: "26d2b9b9869f61802a24543576894503cfbafcfd1792df2334d3c717ff0aaa8b",
     debugDistributionBlocked: true,
     statusMessage:
-      "Signed release APK awaits release keystore & Android SDK build pipeline. Debug APKs are intentionally never distributed publicly. Install the Ping Progressive Web App immediately on Android Chrome below.",
+      "Verified signed Android release (Version 1.0.0 / v1.0.0-b1, 6.43 MB) signed by Ping (app.lovable.pingbydot). Verify the published SHA-256 checksum before installing.",
   },
   pwa: {
     status: "available",
@@ -65,13 +66,13 @@ export const FALLBACK_EARLY_ACCESS_MANIFEST: EarlyAccessReleaseManifest = {
       "Native iOS TestFlight archive requires macOS, Xcode, and Apple Developer signing credentials. iPhone and iPad users can install Ping immediately via Safari Add to Home Screen (PWA) and join the TestFlight waitlist below.",
   },
   releaseNotes: [
-    "Unified 5-destination navigation across Home, Explore, Create, Hubs, and Inbox.",
-    "Ping Learn entitlements (Builder Plus Leapfrog entry + Builder Pro 10-course library), Ping Spotlight editorial hub, and Ping Clips vertical short-form video.",
+    "Official signed Android APK release v1.0.0-b1 (Android 7.0+ / API 24, 16 KB page-aligned, SHA-256 verified).",
+    "Canonical Ping web application hosted under https://www.justping.cv/app with verified Android App Links.",
+    "Unified 5-destination navigation across Explore, Clips, Create (+), Inbox (Chats, Hubs, Signals), and Profile.",
     "Progressive Web App installability with offline fallback, update notifications, and privacy-hardened caching.",
-    "Appointment-based Platform Owner administration and real database-backed analytics.",
   ],
   support: {
-    bugReportPath: "/download#early-access-signup",
+    bugReportPath: "/app/download#early-access-signup",
     helpEmail: "support@pingbydot.com",
   },
 };

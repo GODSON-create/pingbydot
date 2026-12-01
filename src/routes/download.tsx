@@ -275,7 +275,13 @@ function DownloadCentrePage() {
               <span className="inline-flex items-center gap-1.5 text-sm font-bold">
                 <ShieldCheck className="size-4 text-primary" /> Android Release APK
               </span>
-              <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+              <span
+                className={
+                  manifest.android.status === "available"
+                    ? "rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
+                    : "rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
+                }
+              >
                 {manifest.android.status === "available"
                   ? "Signed Release"
                   : "Pending Signed Build"}
@@ -528,9 +534,10 @@ function DownloadCentrePage() {
               full-screen launch.
             </li>
             <li>
-              <strong>Signed Release APK (Once published):</strong> Download exclusively from this
-              official page, verify the SHA-256 checksum matches, allow installs from your browser
-              when prompted by Android, and never install unofficial or debug APK files.
+              <strong>Signed Release APK (v1.0.0-b1):</strong> Download exclusively from this
+              official page or Ping&apos;s installation website, verify the SHA-256 checksum
+              matches, allow installs from your browser when prompted by Android, and never install
+              unofficial or debug APK files.
             </li>
           </ol>
         </div>

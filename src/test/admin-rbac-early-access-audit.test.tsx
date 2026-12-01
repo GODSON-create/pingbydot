@@ -403,13 +403,19 @@ describe("Workstream 2: PWA Hardening, Android Release Guard & Official Download
     expect(sw).toContain("CLEAR_ALL_CACHES");
   });
 
-  it("blocks public debug APK distribution and never fabricates SHA-256 checksums", () => {
+  it("blocks public debug APK distribution and publishes only verified signed release metadata", () => {
     const releaseManifest = JSON.parse(
       fs.readFileSync(path.join(ROOT, "public/releases/early-access-manifest.json"), "utf8"),
     );
     expect(releaseManifest.android.debugDistributionBlocked).toBe(true);
-    expect(releaseManifest.android.downloadUrl).toBeNull();
-    expect(releaseManifest.android.sha256).toBeNull();
+    expect(releaseManifest.android.status).toBe("available");
+    expect(releaseManifest.android.downloadUrl).toBe(
+      "https://godson-create.github.io/pingbydot/downloads/ping-by-dot-v1.0.0-b1-release.apk",
+    );
+    expect(releaseManifest.android.downloadUrl).not.toMatch(/debug/i);
+    expect(releaseManifest.android.sha256).toBe(
+      "26d2b9b9869f61802a24543576894503cfbafcfd1792df2334d3c717ff0aaa8b",
+    );
 
     const androidScript = fs.readFileSync(path.join(ROOT, "scripts/android-build.mjs"), "utf8");
     expect(androidScript).toContain("--require-signed");
@@ -435,7 +441,11 @@ describe("Workstream 2: PWA Hardening, Android Release Guard & Official Download
 
     expect(screen.getByText(/Install Ping on any device/i)).toBeInTheDocument();
     expect(screen.getByText(/joinarise\.cv/i)).toBeInTheDocument();
-    expect(screen.getByText(/Pending Signed Build/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Signed Release/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("link", { name: /Download Signed APK/i })).toHaveAttribute(
+      "href",
+      "https://godson-create.github.io/pingbydot/downloads/ping-by-dot-v1.0.0-b1-release.apk",
+    );
     expect(screen.getAllByText(/Add to Home Screen/i).length).toBeGreaterThanOrEqual(1);
 
     fireEvent.change(screen.getByLabelText(/Email Address/i), {
