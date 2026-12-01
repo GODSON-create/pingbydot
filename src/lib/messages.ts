@@ -462,8 +462,8 @@ export function useSendPrivateMessage() {
       const { data, error } = await supabase.rpc("send_private_message", {
         p_conversation_id: conversationId,
         p_content: content.trim(),
-        p_media_url: mediaUrl || null,
-        p_media_type: mediaType || null,
+        ...(mediaUrl ? { p_media_url: mediaUrl } : {}),
+        ...(mediaType ? { p_media_type: mediaType } : {}),
       });
 
       if (error) throw error;

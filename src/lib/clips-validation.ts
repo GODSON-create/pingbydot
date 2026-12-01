@@ -32,12 +32,12 @@ export interface ClipsUploadConfig {
 export function getClipsUploadConfig(
   envOverride?: Record<string, string | undefined>,
 ): ClipsUploadConfig {
-  const env =
-    envOverride ??
-    (typeof import.meta !== "undefined"
-      ? ((import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {})
-      : {}) ??
-    (typeof process !== "undefined" ? process.env : {});
+  const importMetaEnv =
+    typeof import.meta !== "undefined"
+      ? (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+      : undefined;
+  const processEnv = typeof process !== "undefined" ? process.env : undefined;
+  const env = envOverride ?? importMetaEnv ?? processEnv ?? {};
 
   const rawMaxMb = Number(env["VITE_CLIPS_MAX_SIZE_MB"] ?? "");
   const maxSizeMb =

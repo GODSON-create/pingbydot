@@ -666,9 +666,7 @@ export function useUpdateHighlight() {
       const { error } = await supabase.rpc("update_highlight", {
         _highlight_id: payload.highlightId,
         _title: payload.title.trim(),
-        ...(payload.cover_url !== undefined
-          ? { _cover_url: payload.cover_url.trim() || null }
-          : {}),
+        ...(payload.cover_url !== undefined ? { _cover_url: payload.cover_url.trim() } : {}),
         ...(payload.is_private !== undefined ? { _is_private: payload.is_private } : {}),
       });
 

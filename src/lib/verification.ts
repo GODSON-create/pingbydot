@@ -344,7 +344,7 @@ export function useSubmitVerificationRequest() {
         _verification_domain: parsed.verificationDomain,
         _pathway_type: parsed.pathwayType,
         _organization_name: parsed.organizationName,
-        _evidence_url: parsed.evidenceUrl || null,
+        ...(parsed.evidenceUrl ? { _evidence_url: parsed.evidenceUrl } : {}),
         _submission_note: parsed.submissionNote,
       });
       if (error) throw error;

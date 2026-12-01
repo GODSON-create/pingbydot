@@ -19,6 +19,10 @@
 - [x] Re-scan selected findings and add PostgreSQL RLS regression tests.
 - [ ] Restore public Moment media through an explicitly approved, non-broad access path; one existing public Moment currently references the private media bucket.
 
+# Preview typecheck repair
+
+- [x] Fix all current preview typecheck errors and verify a clean result.
+
 # Ping V2 (Connections and mobile navigation resumed; other modules out of scope)
 
 - [x] Day 1: SEO metadata, JSON-LD, sitemap.xml, robots.txt, logo integration points (official logo still pending).

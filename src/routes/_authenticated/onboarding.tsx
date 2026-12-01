@@ -302,14 +302,16 @@ function OnboardingPage() {
         }
 
         const { error } = await supabase.rpc("complete_my_onboarding", {
-          _display_name: skip ? null : cleanName,
-          _username: skip ? null : cleanUsername || null,
-          _bio: skip ? null : bio.trim(),
-          _avatar_url: skip ? null : avatarUrl.trim() || null,
-          _participation_pathways: skip ? null : selectedPathways,
+          ...(!skip ? { _display_name: cleanName } : {}),
+          ...(!skip && cleanUsername ? { _username: cleanUsername } : {}),
+          ...(!skip ? { _bio: bio.trim() } : {}),
+          ...(!skip && avatarUrl.trim() ? { _avatar_url: avatarUrl.trim() } : {}),
+          ...(!skip && selectedPathways !== null
+            ? { _participation_pathways: selectedPathways }
+            : {}),
           _skip: skip,
-          _country: skip ? null : country.trim(),
-          _interests: skip ? null : selectedInterests,
+          ...(!skip ? { _country: country.trim() } : {}),
+          ...(!skip && selectedInterests !== null ? { _interests: selectedInterests } : {}),
           _mark_complete: markComplete,
         });
 

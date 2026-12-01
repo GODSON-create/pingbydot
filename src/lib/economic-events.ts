@@ -258,12 +258,12 @@ export async function submitValidatedNetworkEvent(
 
   const { data, error } = await supabase.rpc("record_network_event", {
     _event_type: clean.eventType,
-    _target_type: clean.targetType,
-    _target_id: clean.targetId,
+    ...(clean.targetType !== null ? { _target_type: clean.targetType } : {}),
+    ...(clean.targetId !== null ? { _target_id: clean.targetId } : {}),
     _source: clean.source,
     _attribution: clean.attribution as Json,
     _metadata: clean.metadata as Json,
-    _dedupe_key: clean.dedupeKey,
+    ...(clean.dedupeKey !== null ? { _dedupe_key: clean.dedupeKey } : {}),
   });
   if (error) throw error;
   return (data as string | null) ?? null;

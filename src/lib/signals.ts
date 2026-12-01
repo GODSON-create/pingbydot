@@ -269,12 +269,8 @@ export function useUpdateSignal(signalId: string) {
         _name: payload.name.trim(),
         ...(payload.tagline !== undefined ? { _tagline: payload.tagline.trim() } : {}),
         ...(payload.description !== undefined ? { _description: payload.description.trim() } : {}),
-        ...(payload.website_url !== undefined
-          ? { _website_url: payload.website_url.trim() || null }
-          : {}),
-        ...(payload.avatar_url !== undefined
-          ? { _avatar_url: payload.avatar_url.trim() || null }
-          : {}),
+        ...(payload.website_url !== undefined ? { _website_url: payload.website_url.trim() } : {}),
+        ...(payload.avatar_url !== undefined ? { _avatar_url: payload.avatar_url.trim() } : {}),
         ...(payload.institution_type !== undefined
           ? { _institution_type: payload.institution_type }
           : {}),
