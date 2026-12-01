@@ -55,6 +55,7 @@ import {
 import { cn } from "@/lib/utils";
 import { isNative } from "@/lib/native";
 import { fetchPublicComments } from "@/lib/public-queries";
+import { isPublicCommentsPayload, withPublicServerFnFallback } from "@/lib/public-query-fallback";
 
 const threadKey = (pingId: string) => ["comments", pingId] as const;
 
@@ -70,13 +71,20 @@ export function CommentsSection({ ping }: { ping: Ping }) {
     queryKey: threadKey(ping.id),
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
-      isNative
-        ? fetchPublicComments(supabase, { pingId: ping.id, page: pageParam })
-        : readPublicComments({ data: { pingId: ping.id, page: pageParam } }),
-    getNextPageParam: (last, pages) => (last.hasMore ? pages.length : undefined),
+      withPublicServerFnFallback({
+        isNative,
+        runServerFn: () => readPublicComments({ data: { pingId: ping.id, page: pageParam } }),
+        runClientFallback: () =>
+          fetchPublicComments(supabase, { pingId: ping.id, page: pageParam }),
+        isValid: isPublicCommentsPayload,
+        emptyValue: { rows: [], hasMore: false },
+      }),
+    getNextPageParam: (last, pages) => (last?.hasMore ? pages.length : undefined),
   });
   const rows = useMemo(
-    () => (q.data?.pages.flatMap((p) => p.rows) ?? []) as unknown as CommentRow[],
+    () =>
+      (q.data?.pages.flatMap((p) => (Array.isArray(p?.rows) ? p.rows : [])) ??
+        []) as unknown as CommentRow[],
     [q.data],
   );
   const threads = useMemo(() => buildThreads(rows), [rows]);

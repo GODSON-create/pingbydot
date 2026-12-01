@@ -5,6 +5,11 @@ import type { RepingSource } from "@/lib/comments";
 import { isNative } from "@/lib/native";
 import { fetchPublicPings } from "@/lib/public-queries";
 import { readPublicPings } from "@/lib/public-pings.functions";
+import {
+  isPublicPingsPayload,
+  withPublicServerFnFallback,
+  type PublicPingsPayload,
+} from "@/lib/public-query-fallback";
 
 export type Profile = {
   id: string;
@@ -97,27 +102,33 @@ async function queryPublicPings(data: {
   kind: "feed" | "ping" | "profile";
   value: string | null;
   page: number;
-}) {
-  if (isNative) return fetchPublicPings(supabase, data);
-  return readPublicPings({ data });
+}): Promise<PublicPingsPayload> {
+  return withPublicServerFnFallback({
+    isNative,
+    runServerFn: () => readPublicPings({ data }),
+    runClientFallback: () => fetchPublicPings(supabase, data),
+    isValid: isPublicPingsPayload,
+    emptyValue: { profile: null, pings: [], connections: [] },
+  });
 }
 
 export const feedQuery = (category: string | null, page = 0) =>
   queryOptions({
     queryKey: ["feed", category, page],
-    queryFn: async () => {
+    queryFn: async (): Promise<Ping[]> => {
       const dbCat = category ? (DB_CATEGORY_MAP[category] ?? category) : null;
       const result = await queryPublicPings({ kind: "feed", value: dbCat, page });
-      return result.pings as unknown as Ping[];
+      return (Array.isArray(result?.pings) ? result.pings : []) as unknown as Ping[];
     },
   });
 
 export const pingQuery = (id: string) =>
   queryOptions({
     queryKey: ["ping", id],
-    queryFn: async () => {
+    queryFn: async (): Promise<Ping | null> => {
       const result = await queryPublicPings({ kind: "ping", value: id, page: 0 });
-      return (result.pings[0] ?? null) as unknown as Ping | null;
+      return ((Array.isArray(result?.pings) ? result.pings[0] : null) ??
+        null) as unknown as Ping | null;
     },
   });
 
@@ -126,11 +137,11 @@ export const profileQuery = (username: string) =>
     queryKey: ["profile", username],
     queryFn: async () => {
       const result = await queryPublicPings({ kind: "profile", value: username, page: 0 });
-      if (!result.profile) return null;
+      if (!result?.profile) return null;
       return {
         profile: result.profile as Profile,
-        pings: result.pings as unknown as Ping[],
-        connections: result.connections ?? [],
+        pings: (Array.isArray(result.pings) ? result.pings : []) as unknown as Ping[],
+        connections: Array.isArray(result.connections) ? result.connections : [],
       };
     },
   });

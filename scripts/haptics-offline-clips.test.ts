@@ -26,9 +26,11 @@ import {
   SUPABASE_GOOGLE_OAUTH_SETUP_GUIDANCE,
 } from "../src/lib/google-oauth-helpers";
 import {
+  getClipsFeatureConfig,
   getClipsUploadConfig,
   validateClipVideoFile,
 } from "../src/lib/clips-validation";
+import { FEATURE_FLAGS, isFeatureEnabled } from "../src/lib/feature-flags";
 import {
   isUploadCancelledError,
   UploadCancelledError,
@@ -120,8 +122,25 @@ test("Google OAuth strategy routes production www.justping.cv & native Android t
   assert.match(SUPABASE_GOOGLE_OAUTH_SETUP_GUIDANCE, /Supabase Authentication/i);
 });
 
-test("Clips upload configuration and pure validation enforce limits and formats", () => {
+test("Clips feature flags are unlocked by default and upload validation enforces env limits and formats", () => {
+  assert.equal(FEATURE_FLAGS.clips_enabled.defaultEnabled, true);
+  assert.equal(FEATURE_FLAGS.clips_uploads_enabled.defaultEnabled, true);
+  assert.equal(FEATURE_FLAGS.clips_preview_enabled.defaultEnabled, true);
+  assert.equal(isFeatureEnabled("clips_enabled"), true);
+  assert.equal(isFeatureEnabled("clips_uploads_enabled"), true);
+  assert.equal(isFeatureEnabled("clips_preview_enabled"), true);
+
+  const featureDefaults = getClipsFeatureConfig({});
+  assert.deepEqual(featureDefaults, {
+    clips_enabled: true,
+    clips_uploads_enabled: true,
+    clips_preview_enabled: true,
+  });
+
   const defaults = getClipsUploadConfig({});
+  assert.equal(defaults.clips_enabled, true);
+  assert.equal(defaults.clips_uploads_enabled, true);
+  assert.equal(defaults.clips_preview_enabled, true);
   assert.equal(defaults.maxSizeMb, 50);
   assert.equal(defaults.maxDurationSec, 180);
 
@@ -157,6 +176,13 @@ test("Clips upload configuration and pure validation enforce limits and formats"
   );
   assert.equal(sizeErr.valid, false);
   assert.match(sizeErr.error ?? "", /80 MB/i);
+
+  const zeroDurErr = validateClipVideoFile(
+    { name: "zero.mp4", type: "video/mp4", size: 1024, durationSec: 0 },
+    custom,
+  );
+  assert.equal(zeroDurErr.valid, false);
+  assert.match(zeroDurErr.error ?? "", /greater than 0 seconds/i);
 
   const durErr = validateClipVideoFile(
     { name: "long.mp4", type: "video/mp4", size: 1024, durationSec: 120 },

@@ -5,6 +5,11 @@ import type { Ping } from "@/lib/pings";
 import { PUBLIC_PING_SELECT } from "@/lib/public-pings.functions";
 import { fetchPublicHub, fetchPublicHubs } from "@/lib/public-queries";
 import { readPublicHub, readPublicHubs } from "@/lib/public-hubs.functions";
+import {
+  isPublicHubPayload,
+  isPublicHubsPayload,
+  withPublicServerFnFallback,
+} from "@/lib/public-query-fallback";
 import { safeResources, type Hub, type HubIntent, type HubRole } from "@/lib/hubs";
 
 export type HubFeedItem = {
@@ -23,9 +28,13 @@ export const hubsQuery = (q: string, category: string | null, page: number) =>
   queryOptions({
     queryKey: ["hubs", q, category, page],
     queryFn: async () => {
-      const rows = isNative
-        ? await fetchPublicHubs(supabase, { q, category, page })
-        : await readPublicHubs({ data: { q, category, page } });
+      const rows = await withPublicServerFnFallback({
+        isNative,
+        runServerFn: () => readPublicHubs({ data: { q, category, page } }),
+        runClientFallback: () => fetchPublicHubs(supabase, { q, category, page }),
+        isValid: isPublicHubsPayload,
+        emptyValue: [],
+      });
       return rows.map(toHub);
     },
   });
@@ -34,10 +43,19 @@ export const hubQuery = (slug: string, intent: string | null) =>
   queryOptions({
     queryKey: ["hub", slug, intent],
     queryFn: async () => {
-      const r = isNative
-        ? await fetchPublicHub(supabase, { slug, intent })
-        : await readPublicHub({ data: { slug, intent } });
-      return r.hub ? { hub: toHub(r.hub), feed: r.feed as unknown as HubFeedItem[] } : null;
+      const r = await withPublicServerFnFallback({
+        isNative,
+        runServerFn: () => readPublicHub({ data: { slug, intent } }),
+        runClientFallback: () => fetchPublicHub(supabase, { slug, intent }),
+        isValid: isPublicHubPayload,
+        emptyValue: { hub: null, feed: [] },
+      });
+      return r.hub
+        ? {
+            hub: toHub(r.hub),
+            feed: (Array.isArray(r.feed) ? r.feed : []) as unknown as HubFeedItem[],
+          }
+        : null;
     },
   });
 

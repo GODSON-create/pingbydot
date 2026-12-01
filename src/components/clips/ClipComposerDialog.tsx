@@ -27,6 +27,7 @@ import {
   type ClipVisibility,
   type PingClip,
 } from "@/lib/clips";
+import { isFeatureEnabled } from "@/lib/feature-flags";
 import { fireHaptic } from "@/lib/haptics";
 import { userActiveMomentsQuery, type Moment } from "@/lib/moments";
 import { probeVideoFile, validateVideoFileMeta } from "@/lib/media-pipeline";
@@ -34,6 +35,7 @@ import { isUploadCancelledError } from "@/lib/resumable-upload";
 import { validateMediaUpload } from "@/lib/shield";
 import {
   buildPublicMediaPath,
+  CLIPS_MEDIA_BUCKET,
   deleteOwnedPublicMedia,
   isPrivateMediaRef,
   uploadUserMedia,
@@ -87,6 +89,12 @@ export function ClipComposerDialog({
   });
 
   const uploadConfig = useMemo(() => getClipsUploadConfig(), []);
+  const clipsUploadsEnabled = isFeatureEnabled("clips_uploads_enabled");
+  const clipsPreviewEnabled = isFeatureEnabled("clips_preview_enabled");
+  const durationLimitLabel =
+    uploadConfig.maxDurationSec % 60 === 0
+      ? `${uploadConfig.maxDurationSec / 60} minutes`
+      : `${uploadConfig.maxDurationSec} seconds`;
 
   const [videoUrl, setVideoUrl] = useState("");
   const [posterUrl, setPosterUrl] = useState<string | null>(null);
@@ -287,6 +295,7 @@ export function ClipComposerDialog({
           buildPublicMediaPath(user.id, "clips", file.name, "mp4"),
           file,
           {
+            bucket: CLIPS_MEDIA_BUCKET,
             cacheControl: "31536000",
             upsert: false,
             ownerId: user.id,
@@ -315,6 +324,7 @@ export function ClipComposerDialog({
               buildPublicMediaPath(user.id, "clips/posters", pFile.name, "jpg"),
               pFile,
               {
+                bucket: CLIPS_MEDIA_BUCKET,
                 cacheControl: "31536000",
                 upsert: false,
                 optimizeImage: false,
@@ -450,9 +460,8 @@ export function ClipComposerDialog({
             </DialogTitle>
             <DialogDescription className="text-xs">
               Publish a persistent vertical short-form video (MP4, WebM, MOV, or M4V · up to{" "}
-              {uploadConfig.maxSizeMb} MB and {Math.round(uploadConfig.maxDurationSec / 60)}{" "}
-              minutes). Clips remain available on your profile and in the Clips feed until you
-              delete them or change visibility.
+              {uploadConfig.maxSizeMb} MB and {durationLimitLabel}). Clips remain available on your
+              profile and in the Clips feed until you delete them or change visibility.
             </DialogDescription>
           </DialogHeader>
 
@@ -522,29 +531,33 @@ export function ClipComposerDialog({
                   placeholder="Upload a video or paste https://…/clip.mp4"
                   className="rounded-xl text-xs flex-1"
                 />
-                <input
-                  ref={fileRef}
-                  type="file"
-                  aria-label="Upload Clip video file"
-                  accept="video/mp4,video/webm,video/quicktime,video/x-m4v,.mp4,.webm,.mov,.m4v"
-                  className="hidden"
-                  onChange={handleVideoFile}
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={uploading}
-                  onClick={() => fileRef.current?.click()}
-                  className="rounded-xl text-xs gap-1.5 shrink-0"
-                >
-                  {uploading ? (
-                    <Loader2 className="size-3.5 animate-spin" />
-                  ) : (
-                    <Upload className="size-3.5" />
-                  )}
-                  {uploading ? `${uploadProgress}%` : "Upload"}
-                </Button>
+                {clipsUploadsEnabled && (
+                  <>
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      aria-label="Upload Clip video file"
+                      accept="video/mp4,video/webm,video/quicktime,video/x-m4v,.mp4,.webm,.mov,.m4v"
+                      className="hidden"
+                      onChange={handleVideoFile}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={uploading}
+                      onClick={() => fileRef.current?.click()}
+                      className="rounded-xl text-xs gap-1.5 shrink-0"
+                    >
+                      {uploading ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="size-3.5" />
+                      )}
+                      {uploading ? `${uploadProgress}%` : "Upload"}
+                    </Button>
+                  </>
+                )}
               </div>
 
               {/* Upload progress bar + Cancel Upload control */}
@@ -604,7 +617,7 @@ export function ClipComposerDialog({
               )}
 
               {/* Interactive live video preview (before & after upload) */}
-              {activePreviewSrc && (
+              {clipsPreviewEnabled && activePreviewSrc && (
                 <div
                   data-testid="clip-composer-preview"
                   className="mt-2.5 flex items-center gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-2.5"

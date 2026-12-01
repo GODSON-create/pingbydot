@@ -21,20 +21,24 @@ import { deleteOwnedPublicMedia } from "@/lib/storage";
 import {
   ALLOWED_CLIP_EXTENSIONS,
   ALLOWED_CLIP_MIME_TYPES,
+  getClipsFeatureConfig,
   getClipsUploadConfig,
   MAX_CLIP_DURATION_SEC,
   MAX_CLIP_SIZE_BYTES,
   validateClipVideoFile,
+  type ClipsFeatureConfig,
   type ClipsUploadConfig,
 } from "@/lib/clips-validation";
 
 export {
   ALLOWED_CLIP_EXTENSIONS,
   ALLOWED_CLIP_MIME_TYPES,
+  getClipsFeatureConfig,
   getClipsUploadConfig,
   MAX_CLIP_DURATION_SEC,
   MAX_CLIP_SIZE_BYTES,
   validateClipVideoFile,
+  type ClipsFeatureConfig,
   type ClipsUploadConfig,
 };
 
@@ -357,17 +361,18 @@ export function usePublishClip(userId?: string, _creatorProfile?: PingClip["crea
       if (!/^https?:\/\//i.test(cleanedUrl)) {
         throw new Error("A valid uploaded HTTPS video URL is required to publish a Clip.");
       }
+      const { maxDurationSec } = getClipsUploadConfig();
       if (
         typeof input.durationSec === "number" &&
         Number.isFinite(input.durationSec) &&
-        input.durationSec > MAX_CLIP_DURATION_SEC
+        input.durationSec > maxDurationSec
       ) {
-        throw new Error(`Clips must be ${MAX_CLIP_DURATION_SEC} seconds (3 minutes) or shorter.`);
+        throw new Error(`Clips must be ${maxDurationSec} seconds or shorter.`);
       }
 
       const safeDuration =
         typeof input.durationSec === "number" && Number.isFinite(input.durationSec)
-          ? Math.min(MAX_CLIP_DURATION_SEC, Math.max(1, Math.round(input.durationSec)))
+          ? Math.min(maxDurationSec, Math.max(1, Math.round(input.durationSec)))
           : null;
 
       const dotTags = extractDotTags(input.caption);

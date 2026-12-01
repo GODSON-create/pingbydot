@@ -137,12 +137,16 @@ async function runCheckOnly(cfg) {
   console.log(`  GET /storage/v1/bucket -> HTTP ${listRes.status}: ${listText.slice(0, 200)}`);
 
   const mediaProbe = await probeBucketHttp(cfg.supabaseUrl, cfg.anonKey, "media");
+  const clipsProbe = await probeBucketHttp(cfg.supabaseUrl, cfg.anonKey, "clips");
   const dmProbe = await probeBucketHttp(cfg.supabaseUrl, cfg.anonKey, "dm-attachments");
   const hubProbe = await probeBucketHttp(cfg.supabaseUrl, cfg.anonKey, "hub-attachments");
   const momentProbe = await probeBucketHttp(cfg.supabaseUrl, cfg.anonKey, "private-moments");
 
   console.log(
     `  Public bucket 'media': ${mediaProbe.exists ? "PUBLIC OK" : "NOT PUBLIC / MISSING"} (HTTP ${mediaProbe.status} — ${mediaProbe.detail})`,
+  );
+  console.log(
+    `  Public bucket 'clips': ${clipsProbe.exists ? "PUBLIC OK" : "NOT PUBLIC / MISSING"} (HTTP ${clipsProbe.status} — ${clipsProbe.detail})`,
   );
   console.log("  Private buckets (HTTP public endpoint returns 400 when private=true as expected):");
   for (const probe of [dmProbe, hubProbe, momentProbe]) {
@@ -179,6 +183,7 @@ async function runApply(cfg) {
   const ddl0039 = readOptionalMig("0039_stage2_scalable_chat_retention_system.sql");
   const ddl0040 = readOptionalMig("0040_stage2_phase1_security_remediation.sql");
   const ddl0041 = readOptionalMig("0041_stage2_phase2_security_reliability_and_retention.sql");
+  const ddl0046 = readOptionalMig("0046_provision_clips_storage_bucket_and_rls.sql");
 
   console.log(
     `[APPLY] Connecting to PING Supabase PostgreSQL (port ${port}, project=${EXPECTED_PROJECT_REF})...`,
@@ -216,11 +221,15 @@ async function runApply(cfg) {
           if (ddl0041) await tx.unsafe(ddl0041);
         }
       }
+
+      if (ddl0046) {
+        await tx.unsafe(ddl0046);
+      }
     });
     const buckets = await sql`
       SELECT id, public, file_size_limit
       FROM storage.buckets
-      WHERE id IN ('media', 'dm-attachments', 'hub-attachments', 'private-moments')
+      WHERE id IN ('clips', 'media', 'dm-attachments', 'hub-attachments', 'private-moments')
       ORDER BY id ASC
     `;
     const policies = await sql`
@@ -229,6 +238,10 @@ async function runApply(cfg) {
       WHERE schemaname = 'storage'
         AND tablename = 'objects'
         AND policyname IN (
+          'Clips owners read own objects',
+          'Clips owners upload own videos',
+          'Clips owners update own videos',
+          'Clips owners delete own videos',
           'DM conversation participants read signed files',
           'DM uploaders manage own files',
           'DM uploaders update own files',

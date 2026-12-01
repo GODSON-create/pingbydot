@@ -213,9 +213,18 @@ export function resolvePublicSupabaseConfig(
 ): PublicSupabaseConfig {
   const { globalEnv, processEnv } = getRuntimeEnvMaps(runtimeEnv);
 
-  // Direct bracket reads allow Vite to statically inline VITE_* at build time.
-  const viteStaticUrl = readNonEmptyString(import.meta.env["VITE_SUPABASE_URL"]);
-  const viteStaticKey = readNonEmptyString(import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"]);
+  // Direct bracket reads allow Vite to statically inline VITE_* at build time,
+  // while guarding import.meta.env keeps pure Node/CLI diagnostics safe.
+  const viteStaticUrl = readNonEmptyString(
+    typeof import.meta !== "undefined" && import.meta.env
+      ? import.meta.env["VITE_SUPABASE_URL"]
+      : undefined,
+  );
+  const viteStaticKey = readNonEmptyString(
+    typeof import.meta !== "undefined" && import.meta.env
+      ? import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"]
+      : undefined,
+  );
 
   return resolvePublicSupabaseConfigFromSources({
     serverUrl: readFromEnvMap("SUPABASE_URL", runtimeEnv, globalEnv, processEnv),

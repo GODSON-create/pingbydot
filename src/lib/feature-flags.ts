@@ -12,6 +12,9 @@ export type PingFeatureFlag =
   | "account_data_export"
   | "account_mutes"
   | "media_upload_retry"
+  | "clips_enabled"
+  | "clips_uploads_enabled"
+  | "clips_preview_enabled"
   | "multimedia_feeds_v3"
   | "music_attachments_v3"
   | "business_profiles_v4"
@@ -50,6 +53,22 @@ export const FEATURE_FLAGS: Record<PingFeatureFlag, FeatureFlagMeta> = {
     defaultEnabled: true,
     phase: 1,
     description: "Exponential backoff retries for transient media upload failures.",
+  },
+  clips_enabled: {
+    defaultEnabled: true,
+    phase: 1,
+    description: "Enables Ping Clips persistent vertical short-form video feed and discovery.",
+  },
+  clips_uploads_enabled: {
+    defaultEnabled: true,
+    phase: 1,
+    description:
+      "Enables direct Clip video uploads to Supabase Storage with size and duration validation.",
+  },
+  clips_preview_enabled: {
+    defaultEnabled: true,
+    phase: 1,
+    description: "Enables interactive local and remote video previews in the Clip composer.",
   },
   multimedia_feeds_v3: {
     defaultEnabled: false,
@@ -99,10 +118,24 @@ function readLocalOverrides(): Partial<Record<PingFeatureFlag, boolean>> {
 }
 
 function readEnvOverride(flag: PingFeatureFlag): boolean | undefined {
-  const envKey = `VITE_FLAG_${flag.toUpperCase()}`;
-  const raw = (import.meta.env as Record<string, unknown> | undefined)?.[envKey];
-  if (raw === "true" || raw === "1") return true;
-  if (raw === "false" || raw === "0") return false;
+  const upper = flag.toUpperCase();
+  const viteEnv =
+    typeof import.meta !== "undefined"
+      ? (import.meta as unknown as { env?: Record<string, unknown> }).env
+      : undefined;
+  const processEnv =
+    typeof process !== "undefined" && process?.env
+      ? (process.env as Record<string, unknown>)
+      : undefined;
+
+  const raw =
+    viteEnv?.[`VITE_FLAG_${upper}`] ??
+    viteEnv?.[`VITE_${upper}`] ??
+    processEnv?.[`VITE_FLAG_${upper}`] ??
+    processEnv?.[`VITE_${upper}`];
+
+  if (raw === "true" || raw === "1" || raw === true) return true;
+  if (raw === "false" || raw === "0" || raw === false) return false;
   return undefined;
 }
 

@@ -16,12 +16,61 @@ export const ALLOWED_CLIP_MIME_TYPES = [
 ] as const;
 export const ALLOWED_CLIP_EXTENSIONS = [".mp4", ".webm", ".mov", ".m4v"] as const;
 
-export interface ClipsUploadConfig {
+export interface ClipsFeatureConfig {
+  clips_enabled: boolean;
+  clips_uploads_enabled: boolean;
+  clips_preview_enabled: boolean;
+}
+
+export interface ClipsUploadConfig extends ClipsFeatureConfig {
   maxSizeBytes: number;
   maxSizeMb: number;
   maxDurationSec: number;
   allowedMimeTypes: readonly string[];
   allowedExtensions: readonly string[];
+}
+
+function resolveClipsEnv(
+  envOverride?: Record<string, string | undefined>,
+): Record<string, string | undefined> {
+  if (envOverride) return envOverride;
+  const processEnv =
+    typeof process !== "undefined" && process?.env
+      ? (process.env as Record<string, string | undefined>)
+      : {};
+  const viteEnv =
+    typeof import.meta !== "undefined"
+      ? ((import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {})
+      : {};
+  return { ...processEnv, ...viteEnv };
+}
+
+function parseBoolDefaultTrue(value: string | undefined): boolean {
+  if (value === undefined || value === null) return true;
+  const normalized = String(value).trim().toLowerCase();
+  if (normalized === "false" || normalized === "0" || normalized === "off") return false;
+  return true;
+}
+
+/**
+ * Returns Clips feature configuration with artificial locks removed (`true` by default).
+ * Emergency env kill-switches (`VITE_CLIPS_ENABLED=false`, etc.) are still honored if explicitly set.
+ */
+export function getClipsFeatureConfig(
+  envOverride?: Record<string, string | undefined>,
+): ClipsFeatureConfig {
+  const env = resolveClipsEnv(envOverride);
+  return {
+    clips_enabled: parseBoolDefaultTrue(
+      env["VITE_CLIPS_ENABLED"] ?? env["VITE_FLAG_CLIPS_ENABLED"],
+    ),
+    clips_uploads_enabled: parseBoolDefaultTrue(
+      env["VITE_CLIPS_UPLOADS_ENABLED"] ?? env["VITE_FLAG_CLIPS_UPLOADS_ENABLED"],
+    ),
+    clips_preview_enabled: parseBoolDefaultTrue(
+      env["VITE_CLIPS_PREVIEW_ENABLED"] ?? env["VITE_FLAG_CLIPS_PREVIEW_ENABLED"],
+    ),
+  };
 }
 
 /**
@@ -32,12 +81,8 @@ export interface ClipsUploadConfig {
 export function getClipsUploadConfig(
   envOverride?: Record<string, string | undefined>,
 ): ClipsUploadConfig {
-  const importMetaEnv =
-    typeof import.meta !== "undefined"
-      ? (import.meta as unknown as { env?: Record<string, string | undefined> }).env
-      : undefined;
-  const processEnv = typeof process !== "undefined" ? process.env : undefined;
-  const env = envOverride ?? importMetaEnv ?? processEnv ?? {};
+  const env = resolveClipsEnv(envOverride);
+  const features = getClipsFeatureConfig(env);
 
   const rawMaxMb = Number(env["VITE_CLIPS_MAX_SIZE_MB"] ?? "");
   const maxSizeMb =
@@ -52,6 +97,7 @@ export function getClipsUploadConfig(
       : MAX_CLIP_DURATION_SEC;
 
   return {
+    ...features,
     maxSizeBytes: maxSizeMb * 1024 * 1024,
     maxSizeMb,
     maxDurationSec,
@@ -66,7 +112,10 @@ export function getClipsUploadConfig(
  */
 export function validateClipVideoFile(
   file: { name: string; type: string; size: number; durationSec?: number | null },
-  config: ClipsUploadConfig = getClipsUploadConfig(),
+  config: Pick<
+    ClipsUploadConfig,
+    "maxSizeBytes" | "maxSizeMb" | "maxDurationSec" | "allowedMimeTypes" | "allowedExtensions"
+  > = getClipsUploadConfig(),
 ): { valid: boolean; error?: string } {
   if (!Number.isFinite(file.size) || file.size <= 0) {
     return { valid: false, error: "Selected video file is empty. Choose a valid video clip." };
@@ -92,15 +141,19 @@ export function validateClipVideoFile(
     };
   }
 
-  if (
-    typeof file.durationSec === "number" &&
-    Number.isFinite(file.durationSec) &&
-    file.durationSec > config.maxDurationSec
-  ) {
-    return {
-      valid: false,
-      error: `Clips must be ${config.maxDurationSec} seconds or shorter.`,
-    };
+  if (typeof file.durationSec === "number" && Number.isFinite(file.durationSec)) {
+    if (file.durationSec <= 0) {
+      return {
+        valid: false,
+        error: "Clip duration must be greater than 0 seconds.",
+      };
+    }
+    if (file.durationSec > config.maxDurationSec) {
+      return {
+        valid: false,
+        error: `Clips must be ${config.maxDurationSec} seconds or shorter.`,
+      };
+    }
   }
 
   return { valid: true };

@@ -7,7 +7,8 @@
  */
 import { uploadPartsDirectly, type MultipartPartUrl } from "@/lib/resumable-upload";
 
-export type StorageBucketId = "media" | "dm-attachments" | "hub-attachments" | "private-moments";
+export type StorageBucketId =
+  "media" | "clips" | "dm-attachments" | "hub-attachments" | "private-moments";
 
 export type MediaProviderId = "lovable_cloud" | "cloudflare_r2";
 
@@ -75,28 +76,42 @@ const KNOWN_PRIVATE_BUCKETS = new Set<string>([
   "private-moments",
 ]);
 
+const KNOWN_PUBLIC_BUCKETS = ["clips", "media"] as const;
+export type PublicStorageBucketId = (typeof KNOWN_PUBLIC_BUCKETS)[number];
+
 const R2_SIGNED_URL_REFRESH_BUFFER_MS = 60_000;
 
 /**
- * Extracts the bucket-relative object key from a Supabase public `media` bucket URL
- * (`/storage/v1/object/public/media/<key>`). Strictly scoped to the public `media`
- * bucket so private buckets (`private-moments`, `dm-attachments`, `hub-attachments`)
- * can never be treated as public URLs.
+ * Extracts `{ bucket, objectKey }` from a Supabase public bucket URL
+ * (`/storage/v1/object/public/<clips|media>/<key>`). Strictly scoped to known
+ * public buckets so private buckets can never be treated as public URLs.
  */
-export function extractSupabasePublicMediaPath(urlOrRef: string | null | undefined): string | null {
+export function extractSupabasePublicBucketPath(
+  urlOrRef: string | null | undefined,
+): { bucket: PublicStorageBucketId; objectKey: string } | null {
   const raw = (urlOrRef ?? "").trim();
   if (!raw || !/^https?:\/\//i.test(raw)) return null;
   try {
     const u = new URL(raw);
-    const marker = "/storage/v1/object/public/media/";
-    const idx = u.pathname.indexOf(marker);
-    if (idx < 0) return null;
-    const key = decodeURIComponent(u.pathname.slice(idx + marker.length)).replace(/^\/+/, "");
-    if (!key || key.includes("..") || key.includes("\\")) return null;
-    return key;
+    for (const bucket of KNOWN_PUBLIC_BUCKETS) {
+      const marker = `/storage/v1/object/public/${bucket}/`;
+      const idx = u.pathname.indexOf(marker);
+      if (idx < 0) continue;
+      const key = decodeURIComponent(u.pathname.slice(idx + marker.length)).replace(/^\/+/, "");
+      if (!key || key.includes("..") || key.includes("\\")) return null;
+      return { bucket, objectKey: key };
+    }
+    return null;
   } catch {
     return null;
   }
+}
+
+/**
+ * Extracts the bucket-relative object key from a Supabase public `media` or `clips` bucket URL.
+ */
+export function extractSupabasePublicMediaPath(urlOrRef: string | null | undefined): string | null {
+  return extractSupabasePublicBucketPath(urlOrRef)?.objectKey ?? null;
 }
 
 /**

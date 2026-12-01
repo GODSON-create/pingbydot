@@ -15,6 +15,7 @@ import {
 } from "@/lib/resumable-upload";
 import {
   CloudflareR2MediaProvider,
+  extractSupabasePublicBucketPath,
   extractSupabasePublicMediaPath,
   isR2ClientFlagEnabled,
   parseMediaReference,
@@ -22,10 +23,12 @@ import {
   type MediaStorageProvider,
   type MediaUploadRequest,
   type MediaUploadResult,
+  type PublicStorageBucketId,
   type StorageBucketId,
 } from "@/lib/media-provider";
 
 export const MEDIA_BUCKET = "media";
+export const CLIPS_MEDIA_BUCKET = "clips";
 export const DM_MEDIA_BUCKET = "dm-attachments";
 export const HUB_MEDIA_BUCKET = "hub-attachments";
 export const PRIVATE_MOMENTS_BUCKET = "private-moments";
@@ -81,6 +84,9 @@ export function formatStorageUploadError(
     }
     if (bucket === PRIVATE_MOMENTS_BUCKET) {
       return "Restricted Moments storage bucket 'private-moments' is missing on this Supabase project. Apply migration 0038 and try again.";
+    }
+    if (bucket === CLIPS_MEDIA_BUCKET) {
+      return "Clips video storage bucket 'clips' is missing on this Supabase project. Apply migration 0046 (or run `npm run storage:diagnose`) and try again.";
     }
     return "Storage bucket 'media' is missing on this Supabase project. Run database migration 0021 / 0036 (or provision the public 'media' bucket in Supabase Storage) and try again.";
   }
@@ -588,6 +594,7 @@ export async function uploadUserMedia(
   path: string,
   file: File,
   options: {
+    bucket?: PublicStorageBucketId;
     cacheControl?: string;
     upsert?: boolean;
     maxAttempts?: number;
@@ -615,26 +622,48 @@ export async function uploadUserMedia(
     }
   }
 
+  const targetBucket: PublicStorageBucketId = options.bucket ?? MEDIA_BUCKET;
   const contentType = resolveNormalizedMime(finalFile) || "application/octet-stream";
   const provider = getActiveMediaStorageProvider();
-  const result = await provider.upload({
-    bucket: MEDIA_BUCKET,
-    objectKey: finalPath,
-    file: finalFile,
-    fileName: finalFile.name,
-    contentType,
-    visibility: "public",
-    cacheControl: options.cacheControl ?? IMMUTABLE_PUBLIC_CACHE_CONTROL,
-    ...(options.upsert !== undefined ? { upsert: options.upsert } : {}),
-    ...(options.onProgress ? { onProgress: options.onProgress } : {}),
-    ...(options.signal ? { signal: options.signal } : {}),
-  });
+
+  const attemptUpload = (bucket: PublicStorageBucketId) =>
+    provider.upload({
+      bucket,
+      objectKey: finalPath,
+      file: finalFile,
+      fileName: finalFile.name,
+      contentType,
+      visibility: "public",
+      cacheControl: options.cacheControl ?? IMMUTABLE_PUBLIC_CACHE_CONTROL,
+      ...(options.upsert !== undefined ? { upsert: options.upsert } : {}),
+      ...(options.onProgress ? { onProgress: options.onProgress } : {}),
+      ...(options.signal ? { signal: options.signal } : {}),
+    });
+
+  let effectiveBucket: PublicStorageBucketId = targetBucket;
+  let result: MediaUploadResult;
+  try {
+    result = await attemptUpload(targetBucket);
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err ?? "");
+    if (
+      targetBucket === CLIPS_MEDIA_BUCKET &&
+      !options.signal?.aborted &&
+      /bucket not found|nosuchbucket/i.test(errMsg)
+    ) {
+      // Graceful backwards-compatible fallback if Migration 0046 hasn't been applied remotely yet.
+      effectiveBucket = MEDIA_BUCKET;
+      result = await attemptUpload(MEDIA_BUCKET);
+    } else {
+      throw err;
+    }
+  }
 
   if (options.ownerId) {
     await recordMediaAssetMetadata({
       ownerId: options.ownerId,
       provider: result.provider === "cloudflare_r2" ? "cloudflare_r2" : "supabase_storage",
-      bucket: MEDIA_BUCKET,
+      bucket: effectiveBucket,
       objectKey: result.objectKey,
       sourceUrl: result.storedRef,
       visibility: "public",
@@ -648,8 +677,8 @@ export async function uploadUserMedia(
 }
 
 /**
- * Safely deletes an uploaded public `media` object strictly when its path starts with
- * `{ownerId}/` so cancelled drafts or deleted Clips never leave orphaned storage files.
+ * Safely deletes an uploaded public `clips` or `media` object strictly when its path starts
+ * with `{ownerId}/` so cancelled drafts or deleted Clips never leave orphaned storage files.
  */
 export async function deleteOwnedPublicMedia(
   urlOrPath: string | null | undefined,
@@ -659,8 +688,10 @@ export async function deleteOwnedPublicMedia(
   const safeOwner = ownerId.trim().replace(/[^a-zA-Z0-9_-]/g, "");
   if (!safeOwner) return false;
 
+  const parsedPublic = extractSupabasePublicBucketPath(urlOrPath);
+  const bucket: PublicStorageBucketId = parsedPublic?.bucket ?? MEDIA_BUCKET;
   const objectKey =
-    extractSupabasePublicMediaPath(urlOrPath) ??
+    parsedPublic?.objectKey ??
     (!/^https?:\/\//i.test(urlOrPath) && !urlOrPath.includes("..") ? urlOrPath.trim() : null);
 
   if (!objectKey || !objectKey.startsWith(`${safeOwner}/`)) {
@@ -669,7 +700,7 @@ export async function deleteOwnedPublicMedia(
 
   try {
     const provider = getActiveMediaStorageProvider();
-    const res = await provider.deleteObjects(MEDIA_BUCKET, [objectKey]);
+    const res = await provider.deleteObjects(bucket, [objectKey]);
     return res.deleted.includes(objectKey);
   } catch {
     return false;
