@@ -29,3 +29,9 @@
 - [ ] Official logo install: blocked until the approved PNG/SVG is uploaded.
 - [ ] Finish Connections editor and public links: four independent platforms, public visibility, one primary, validation and destination previews; preserve private numbers under RLS. No tracking or bookmarks.
 - [ ] Verify Connections permissions, rendering, phone navigation/action sheets and gesture boundaries; run available checks and report exact blockers without publishing.
+
+## Brand line and initial account setup
+
+- [ ] Replace the opening-screen line with the approved P-I-N-G sentence.
+- [ ] Confirm @iamdumvictor1's Platform Owner access and grant Builder Pro with no expiry.
+- [ ] Give @pingbydot administrator access with a recorded appointment.

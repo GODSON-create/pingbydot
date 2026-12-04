@@ -117,7 +117,7 @@ export function BootSplashScreen() {
         </div>
 
         <p className="mt-1.5 text-xs font-medium tracking-wide text-[#9da49a]">
-          People · Intent · Discovery · Coordination
+          People innovate, nations grow.
         </p>
 
         {/* Animated Boot Progress Indicator */}
