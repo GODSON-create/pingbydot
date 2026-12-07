@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Archive, BellOff, Search, MessageSquare, Plus, Users } from "lucide-react";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { FounderAvatar } from "@/components/ping/Avatar";
 import { MomentsTray } from "@/components/moments/MomentsTray";
 import { Input } from "@/components/ui/input";
@@ -226,6 +227,7 @@ export function ConversationList({
                   <div className="flex items-center justify-between gap-1 mb-0.5">
                     <span className="font-display font-bold text-sm text-foreground truncate flex items-center gap-1">
                       <span className="truncate">{displayTitle}</span>
+                      {!isGroup && other?.id && <AccountTierBadge userId={other.id} size="xs" />}
                       {isMuted && (
                         <BellOff
                           className="size-3 text-muted-foreground shrink-0"

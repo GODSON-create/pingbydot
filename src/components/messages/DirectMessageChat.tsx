@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { FounderAvatar } from "@/components/ping/Avatar";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { VerificationBadge } from "@/components/verification/VerificationBadge";
 import { MessageEmojiPicker, recordRecentEmoji } from "@/components/messages/MessageEmojiPicker";
 import { Button } from "@/components/ui/button";
@@ -692,6 +693,7 @@ export function DirectMessageChat({
                     <h3 className="font-display font-bold text-sm text-foreground group-hover:text-primary transition-colors truncate">
                       {otherUser.display_name || otherUser.username}
                     </h3>
+                    <AccountTierBadge userId={otherUser.id} size="xs" />
                     <VerificationBadge userId={otherUser.id} size="xs" />
                   </span>
                   <p className="text-[11px] text-muted-foreground font-mono truncate">
@@ -731,6 +733,7 @@ export function DirectMessageChat({
                     <h3 className="font-display font-bold text-sm text-foreground group-hover:text-primary transition-colors truncate">
                       {otherUser.display_name || otherUser.username}
                     </h3>
+                    <AccountTierBadge userId={otherUser.id} size="xs" />
                     <VerificationBadge userId={otherUser.id} size="xs" />
                   </span>
                   <p className="text-[11px] text-muted-foreground font-mono truncate">
@@ -1130,8 +1133,9 @@ export function DirectMessageChat({
                     )}
                   >
                     {isGroup && !isMe && msg.sender && (
-                      <span className="mb-0.5 px-1 text-[10px] font-semibold text-muted-foreground">
-                        {msg.sender.display_name || `@${msg.sender.username}`}
+                      <span className="mb-0.5 px-1 text-[10px] font-semibold text-muted-foreground inline-flex items-center gap-1">
+                        <span>{msg.sender.display_name || `@${msg.sender.username}`}</span>
+                        <AccountTierBadge userId={msg.sender_id} size="xs" />
                       </span>
                     )}
 

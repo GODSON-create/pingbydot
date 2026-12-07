@@ -104,6 +104,7 @@ import {
 } from "@/lib/clips";
 import { dotSummaryQuery, publicAccountTierQuery } from "@/lib/economy";
 import { formatProfessionalBadgeLabel, publicVerificationQuery } from "@/lib/verification";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { VerificationBadge } from "@/components/verification/VerificationBadge";
 import { followQuery, myHubsQuery } from "@/lib/hub-queries";
 import { supabase } from "@/integrations/supabase/client";
@@ -353,7 +354,10 @@ function FollowListDialog({
                 >
                   <FounderAvatar name={pName} src={p.avatar_url} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold truncate text-foreground">{pName}</p>
+                    <p className="text-sm font-semibold truncate text-foreground flex items-center gap-1.5">
+                      <span className="truncate">{pName}</span>
+                      <AccountTierBadge userId={p.id} size="xs" />
+                    </p>
                     <p className="text-xs text-muted-foreground truncate">@{p.username}</p>
                   </div>
                 </Link>
@@ -611,14 +615,6 @@ function ProfileContent({
         <span className="inline-flex items-center gap-1 rounded-full bg-secondary text-secondary-foreground border border-border px-2.5 py-0.5 text-[11px] font-bold">
           <Building2 className="size-3" /> Organization Plan
         </span>
-      ) : accountTier === "pro" ? (
-        <span className="inline-flex items-center gap-1 rounded-full bg-gold/15 text-gold border border-gold/30 px-2.5 py-0.5 text-[11px] font-bold">
-          <Crown className="size-3" /> Founder Pro
-        </span>
-      ) : accountTier === "plus" ? (
-        <span className="inline-flex items-center gap-1 rounded-full bg-lime/20 dark:bg-lime/15 text-lime-foreground dark:text-lime border border-lime/30 px-2.5 py-0.5 text-[11px] font-bold">
-          <Sparkles className="size-3" /> Builder Plus
-        </span>
       ) : null}
     </>
   );
@@ -671,6 +667,7 @@ function ProfileContent({
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="font-display text-2xl font-extrabold sm:text-4xl">{name}</h1>
+                  <AccountTierBadge userId={profile.id} size="md" />
                   <VerificationBadge userId={profile.id} badges={verificationBadges} size="md" />
                   {verificationBadge}
                 </div>

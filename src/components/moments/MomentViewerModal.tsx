@@ -40,6 +40,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { FounderAvatar } from "@/components/ping/Avatar";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { VerificationBadge } from "@/components/verification/VerificationBadge";
 import { BoostContentDialog, PromotedBadge } from "@/components/boost/BoostContentDialog";
 import { MomentToClipDialog } from "@/components/clips/MomentToClipDialog";
@@ -453,6 +454,7 @@ export function MomentViewerModal({
                       @{currentSequence.author.username}
                     </span>
                   </Link>
+                  <AccountTierBadge userId={currentMoment.author_id} size="xs" />
                   <VerificationBadge userId={currentMoment.author_id} size="xs" />
                 </div>
 

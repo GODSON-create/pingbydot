@@ -34,6 +34,7 @@ import {
   type MembershipSlug,
 } from "@/lib/memberships";
 import { monetizationCatalogQuery } from "@/lib/monetization";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { OptionalVerificationSection } from "@/components/verification/OptionalVerificationSection";
 import { Button } from "@/components/ui/button";
 import {
@@ -266,6 +267,7 @@ function UpgradesPage() {
                 Active Membership Entitlement
               </p>
               <div className="mt-1 flex items-center gap-2 flex-wrap">
+                <AccountTierBadge tier={canonicalTier} size="md" />
                 <h2 className="font-display text-2xl font-extrabold">
                   {MEMBERSHIP_TIER_META[canonicalTier].label} Membership
                 </h2>
@@ -445,23 +447,13 @@ function UpgradesPage() {
                           }
                           size="sm"
                         />
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold",
-                            isPremiumBadge
-                              ? "bg-gold/15 text-gold border border-gold/30"
-                              : "bg-secondary text-secondary-foreground",
-                          )}
-                        >
-                          {plan.slug === "business" ? (
-                            <ShieldCheck className="size-3" />
-                          ) : plan.slug === "pro" ? (
-                            <Crown className="size-3" />
-                          ) : (
-                            <Sparkles className="size-3" />
-                          )}
-                          {plan.badge}
-                        </span>
+                        <AccountTierBadge
+                          tier={plan.slug}
+                          showLabel
+                          labelOverride={plan.badge}
+                          size="sm"
+                          testId={`membership-plan-badge-${plan.slug}`}
+                        />
                       </div>
                       {isCurrent && (
                         <span className="rounded-full bg-lime/20 dark:bg-lime/15 px-2.5 py-0.5 text-[10px] font-bold text-lime-foreground dark:text-lime">

@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import { ArrowLeft, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { pingQuery, pingUrl } from "@/lib/pings";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { FounderAvatar } from "@/components/ping/Avatar";
 import { CategoryTag, CtaLink } from "@/components/ping/PingCard";
 import { LikeButton, PingMenu, ShareMenu } from "@/components/ping/PingActions";
@@ -104,9 +105,10 @@ function PingDetail() {
                 className="flex flex-1 items-center gap-3"
               >
                 <FounderAvatar name={name} src={ping.author.avatar_url} size="lg" />
-                <span>
-                  <span className="block font-display text-lg font-bold hover:underline">
-                    {name}
+                <span className="min-w-0">
+                  <span className="flex items-center gap-1.5 font-display text-lg font-bold hover:underline">
+                    <span className="truncate">{name}</span>
+                    <AccountTierBadge userId={ping.user_id} size="sm" />
                   </span>
                   <span className="block text-sm text-muted-foreground">
                     @{ping.author.username}

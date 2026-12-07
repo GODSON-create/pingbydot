@@ -29,6 +29,7 @@ import { useBlockUser, type PrivateMessage } from "@/lib/messages";
 import type { Profile } from "@/lib/pings";
 import { FounderAvatar } from "@/components/ping/Avatar";
 import { ResolvedMomentThumb } from "@/components/media/ResolvedPrivateMedia";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { VerificationBadge } from "@/components/verification/VerificationBadge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -242,6 +243,7 @@ export function CascadingProfilePanel({
           <h4 className="font-display font-bold text-base text-foreground truncate">
             {displayName}
           </h4>
+          <AccountTierBadge userId={profile.id} size="sm" />
           <VerificationBadge userId={profile.id} size="sm" />
         </div>
         <p className="text-xs text-muted-foreground font-mono">@{profile.username}</p>

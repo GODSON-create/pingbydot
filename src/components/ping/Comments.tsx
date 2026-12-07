@@ -13,6 +13,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { readPublicComments } from "@/lib/public-comments.functions";
@@ -340,7 +341,7 @@ function CommentItem({
         <>
           <header className="flex items-center gap-2">
             <FounderAvatar name={name} src={node.author?.avatar_url ?? null} size="sm" />
-            <span className="min-w-0 text-sm">
+            <span className="min-w-0 text-sm inline-flex flex-wrap items-center gap-1">
               {node.author ? (
                 <Link
                   to="/@{$username}"
@@ -352,8 +353,8 @@ function CommentItem({
               ) : (
                 <span className="font-semibold">{name}</span>
               )}
+              <AccountTierBadge userId={node.user_id} size="xs" />
               <span className="text-muted-foreground">
-                {" "}
                 ·{" "}
                 <time dateTime={node.created_at}>
                   {formatDistanceToNowStrict(new Date(node.created_at))} ago

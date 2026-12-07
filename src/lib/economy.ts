@@ -268,6 +268,8 @@ export function useUpgradeWithDots() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["dot-summary"] });
       qc.invalidateQueries({ queryKey: ["public-tier"] });
+      qc.invalidateQueries({ queryKey: ["public-account-tier"] });
+      qc.invalidateQueries({ queryKey: ["user-entitlements"] });
     },
   });
 }
