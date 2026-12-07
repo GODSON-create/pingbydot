@@ -91,9 +91,9 @@ function PingDetail() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { data: ping } = useSuspenseQuery(pingQuery(id));
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   if (!ping) return <MissingPing />;
 
-  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const name = ping.author?.display_name || ping.author?.username || "Founder";
   const url = pingUrl(ping.id);
   const structured = parseStructuredPing(ping);

@@ -1,8 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { extractHashtags, extractMentions, tokenizeRichText, PING_REACTIONS } from "@/lib/social";
+
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children, ...props }: { children: ReactNode; [key: string]: unknown }) => (
+    <a {...props}>{children}</a>
+  ),
+  useNavigate: () => vi.fn(),
+}));
 import { extractTrendingTopics, rankFeedPings, scorePingForFeed } from "@/lib/feed-engine";
 import { groupNotifications, DEFAULT_NOTIFICATION_PREFERENCES } from "@/lib/notifications";
 import { OPPORTUNITY_CATEGORIES } from "@/lib/opportunities";
@@ -293,12 +302,15 @@ describe("Phase 2 — Social Network, Communication & Community", () => {
     it("separates active Inbox conversations from Archived group chats and exposes New Group button", () => {
       const onSelect = vi.fn();
       const onNewGroup = vi.fn();
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       render(
-        <ConversationList
-          conversations={sampleConvs}
-          onSelect={onSelect}
-          onNewGroup={onNewGroup}
-        />,
+        <QueryClientProvider client={qc}>
+          <ConversationList
+            conversations={sampleConvs}
+            onSelect={onSelect}
+            onNewGroup={onNewGroup}
+          />
+        </QueryClientProvider>,
       );
 
       expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();

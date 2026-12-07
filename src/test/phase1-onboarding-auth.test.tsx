@@ -222,9 +222,11 @@ describe("Phase 1 Onboarding, Welcome Experience & Primary Google Auth", () => {
       errorCode: null,
     });
 
-    expect(normalizeDeepLinkPath("https://pingbydot.lovable.app/login?code=abc#x")).toBe(
+    expect(normalizeDeepLinkPath("https://www.justping.cv/app/login?code=abc#x")).toBe(
       "/login?code=abc#x",
     );
+    expect(normalizeDeepLinkPath("https://pingbydot.lovable.app/login?code=abc#x")).toBeNull();
+    expect(normalizeDeepLinkPath("https://evil.example/login?code=abc")).toBeNull();
     expect(normalizeDeepLinkPath("pingbydot://login?code=abc")).toBe("/login?code=abc");
     expect(normalizeDeepLinkPath("not a valid url")).toBeNull();
   });
