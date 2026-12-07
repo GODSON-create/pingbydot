@@ -26,7 +26,9 @@ export const Route = createFileRoute("/inbox")({
     conversationId:
       typeof search["conversationId"] === "string"
         ? (search["conversationId"] as string)
-        : undefined,
+        : typeof search["conversation"] === "string"
+          ? (search["conversation"] as string)
+          : undefined,
     userId: typeof search["userId"] === "string" ? (search["userId"] as string) : undefined,
     category: typeof search["category"] === "string" ? (search["category"] as string) : undefined,
     q: typeof search["q"] === "string" ? (search["q"] as string) : undefined,
