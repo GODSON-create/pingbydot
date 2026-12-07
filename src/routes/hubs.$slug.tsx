@@ -47,6 +47,7 @@ import {
   hubError,
 } from "@/lib/hub-queries";
 import { PingCard, PingCardSkeleton } from "@/components/ping/PingCard";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { FounderAvatar } from "@/components/ping/Avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -224,6 +225,7 @@ function MemberRow({
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="font-display font-bold text-sm truncate">{name}</span>
+            <AccountTierBadge userId={member.user_id} size="xs" />
             <span className="text-xs text-muted-foreground truncate">@{profile?.username}</span>
             {member.role === "owner" && (
               <span className="rounded-full bg-lime/20 dark:bg-lime/15 text-lime-foreground dark:text-lime px-2 py-0.5 text-[10px] font-bold border border-lime/30">

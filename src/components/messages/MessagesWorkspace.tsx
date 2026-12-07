@@ -9,6 +9,7 @@ import { ConversationList } from "@/components/messages/ConversationList";
 import { DirectMessageChat } from "@/components/messages/DirectMessageChat";
 import { NewGroupChatDialog } from "@/components/messages/NewGroupChatDialog";
 import { CascadingProfilePanel } from "@/components/profile/CascadingProfilePanel";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { FounderAvatar } from "@/components/ping/Avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -140,7 +141,10 @@ export function NewDirectMessageDialog({
                 <div className="flex items-center gap-3 min-w-0">
                   <FounderAvatar name={p.display_name || p.username} src={p.avatar_url} size="sm" />
                   <div className="min-w-0">
-                    <p className="text-sm font-bold truncate">{p.display_name || p.username}</p>
+                    <p className="text-sm font-bold truncate flex items-center gap-1.5">
+                      <span className="truncate">{p.display_name || p.username}</span>
+                      <AccountTierBadge userId={p.id} size="xs" />
+                    </p>
                     <p className="text-xs text-muted-foreground truncate">@{p.username}</p>
                   </div>
                 </div>
@@ -580,8 +584,11 @@ export function MessagesWorkspace({
                         size="sm"
                       />
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold truncate">
-                          {m.profile?.display_name || m.profile?.username || "Member"}
+                        <p className="text-xs font-semibold truncate flex items-center gap-1">
+                          <span className="truncate">
+                            {m.profile?.display_name || m.profile?.username || "Member"}
+                          </span>
+                          <AccountTierBadge userId={m.user_id} size="xs" />
                         </p>
                         <p className="text-[10px] text-muted-foreground capitalize">{m.role}</p>
                       </div>

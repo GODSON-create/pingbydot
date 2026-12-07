@@ -20,6 +20,7 @@ import { ensureClientProfileRow } from "@/lib/ensure-profile";
 import { useHubPresence } from "@/lib/presence";
 import { subscribePostgresChanges } from "@/lib/realtime";
 import { useMarkMessagesRead } from "@/lib/read-receipts";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { ReadReceiptDot } from "@/components/ping/ReadReceiptDot";
 import { QueryErrorCard } from "@/components/QueryErrorCard";
 import {
@@ -495,8 +496,9 @@ export function HubChat({ hubId, isMember, isPrivate, isStaff = false }: HubChat
                   )}
                 >
                   {!isMe && (
-                    <span className="text-[11px] font-semibold text-muted-foreground mb-1 px-1">
-                      {senderName}
+                    <span className="text-[11px] font-semibold text-muted-foreground mb-1 px-1 inline-flex items-center gap-1">
+                      <span>{senderName}</span>
+                      <AccountTierBadge userId={msg.sender_id} size="xs" />
                     </span>
                   )}
 

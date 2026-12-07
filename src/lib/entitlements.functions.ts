@@ -714,3 +714,101 @@ export const adminSyncBuilderProTestAccount = createServerFn({ method: "POST" })
       updated: updated as SerializableJsonValue,
     };
   });
+
+const publicAccountTiersSchema = z.object({
+  userIds: z.array(z.string().uuid()).min(1).max(100),
+});
+
+/**
+ * Authoritative, batched server lookup of public account-tier badges for one or
+ * more users. Reads `public.subscription_entitlements` (the canonical membership
+ * source written by both DOT redemptions and admin governance) and resolves each
+ * row through `resolveEffectiveMembership()` so expired, suspended, pending, or
+ * missing records always resolve to `standard`.
+ *
+ * Returns ONLY the non-financial display tier (`standard` | `builder_plus` | `builder_pro`)
+ * and never exposes balances, receipts, billing metadata, or PII.
+ */
+export const getPublicAccountTiers = createServerFn({ method: "POST" })
+  .validator((input: unknown) => publicAccountTiersSchema.parse(input))
+  .handler(
+    async ({
+      data,
+    }): Promise<{
+      tiers: Record<string, MembershipTier>;
+      source: "subscription_entitlements";
+    }> => {
+      const uniqueIds = Array.from(new Set(data.userIds));
+      const tiers: Record<string, MembershipTier> = {};
+      for (const id of uniqueIds) {
+        tiers[id] = "standard";
+      }
+
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const adminClient = supabaseAdmin as any;
+
+      const { data: subRows, error: subErr } = await adminClient
+        .from("subscription_entitlements")
+        .select("user_id, plan_slug, status, started_at, expires_at, cancelled_at, suspended_reason")
+        .in("user_id", uniqueIds);
+
+      if (subErr) {
+        throw new Error("Could not resolve public account tiers.");
+      }
+
+      const resolvedFromCanonical = new Set<string>();
+      for (const row of (subRows ?? []) as Array<{
+        user_id?: string;
+        plan_slug?: string | null;
+        status?: string | null;
+        started_at?: string | null;
+        expires_at?: string | null;
+        cancelled_at?: string | null;
+        suspended_reason?: string | null;
+      }>) {
+        if (!row?.user_id) continue;
+        resolvedFromCanonical.add(row.user_id);
+        const resolved = resolveEffectiveMembership({
+          userId: row.user_id,
+          tier: row.plan_slug,
+          status: row.status,
+          startedAt: row.started_at ?? null,
+          expiresAt: row.expires_at ?? null,
+          cancelledAt: row.cancelled_at ?? null,
+          suspendedReason: row.suspended_reason ?? null,
+        });
+        tiers[row.user_id] = resolved.effectiveTier;
+      }
+
+      // Only fall back to legacy `account_subscriptions` for users who have NO row
+      // in `subscription_entitlements`. If a canonical row exists (e.g. suspended or
+      // expired), it is authoritative and must never be overridden by legacy data.
+      const legacyLookupIds = uniqueIds.filter((id) => !resolvedFromCanonical.has(id));
+      if (legacyLookupIds.length > 0) {
+        const { data: legacyRows } = await adminClient
+          .from("account_subscriptions")
+          .select("user_id, tier, status, started_at, expires_at")
+          .in("user_id", legacyLookupIds);
+
+        for (const row of (legacyRows ?? []) as Array<{
+          user_id?: string;
+          tier?: string | null;
+          status?: string | null;
+          started_at?: string | null;
+          expires_at?: string | null;
+        }>) {
+          if (!row?.user_id || resolvedFromCanonical.has(row.user_id)) continue;
+          const resolved = resolveEffectiveMembership({
+            userId: row.user_id,
+            tier: row.tier,
+            status: row.status === "active" ? "active" : "expired",
+            startedAt: row.started_at ?? null,
+            expiresAt: row.expires_at ?? null,
+          });
+          tiers[row.user_id] = resolved.effectiveTier;
+        }
+      }
+
+      return { tiers, source: "subscription_entitlements" };
+    },
+  );

@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PingCard } from "@/components/ping/PingCard";
 import { FounderAvatar } from "@/components/ping/Avatar";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { VerificationBadge } from "@/components/verification/VerificationBadge";
 import { CascadingProfilePanel } from "@/components/profile/CascadingProfilePanel";
 import { MomentsTray } from "@/components/moments/MomentsTray";
@@ -136,6 +137,7 @@ function PeopleDiscoveryCard({
                 >
                   {name}
                 </Link>
+                <AccountTierBadge userId={person.id} size="xs" />
                 <VerificationBadge userId={person.id} size="xs" />
               </div>
               <p className="truncate text-xs text-muted-foreground">@{person.username}</p>

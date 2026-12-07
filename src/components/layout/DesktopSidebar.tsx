@@ -30,6 +30,7 @@ import { isNative } from "@/lib/native";
 import { useNavOverlay } from "@/lib/nav-overlay";
 import { userConversationsQuery } from "@/lib/messages";
 import { dotSummaryQuery } from "@/lib/economy";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { FounderAvatar } from "@/components/ping/Avatar";
 import { BrandLogo } from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
@@ -284,8 +285,11 @@ export function DesktopSidebar() {
                     />
                     {!effectiveCollapsed && (
                       <div className="hidden xl:block min-w-0">
-                        <p className="font-semibold text-xs text-foreground truncate">
-                          {profile?.display_name || profile?.username}
+                        <p className="font-semibold text-xs text-foreground truncate flex items-center gap-1">
+                          <span className="truncate">
+                            {profile?.display_name || profile?.username}
+                          </span>
+                          <AccountTierBadge userId={user.id} size="xs" />
                         </p>
                         <p className="text-[11px] text-muted-foreground truncate">
                           @{profile?.username}

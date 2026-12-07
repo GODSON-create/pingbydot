@@ -17,6 +17,7 @@ import { LEAD_ELIGIBLE_PING_CATEGORIES, recordNetworkEvent } from "@/lib/economi
 import { useGetOrCreateDirectConversation } from "@/lib/messages";
 import { activeBoostsMapQuery, recordObservedBoostEvent } from "@/lib/boosts";
 import { BoostContentDialog, PromotedBadge } from "@/components/boost/BoostContentDialog";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { VerificationBadge } from "@/components/verification/VerificationBadge";
 import { FounderAvatar } from "./Avatar";
 import { LikeButton, PingMenu, ShareMenu } from "./PingActions";
@@ -220,6 +221,7 @@ export function PingCard({
                 >
                   {name}
                 </Link>
+                <AccountTierBadge userId={ping.user_id} size="xs" />
                 <VerificationBadge userId={ping.user_id} size="xs" />
               </div>
               <span className="block truncate text-xs text-muted-foreground">

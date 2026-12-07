@@ -64,6 +64,11 @@
   --ping-green: #c7f36b;
   --gold: #d8b66a;
   --gold-foreground: #090b0a;
+  /* Account tier badge tokens (WCAG AA UI contrast on light warm paper) */
+  --tier-badge-standard: #828c94;
+  --tier-badge-plus: #199451;
+  --tier-badge-pro: #b98515;
+  --tier-badge-tick: #ffffff;
   --paper: oklch(0.988 0.016 84);
   --background: oklch(0.988 0.016 84);
   --foreground: oklch(0.19 0.018 165);
@@ -122,6 +127,11 @@
   --ping-green: #c7f36b;
   --gold: #d8b66a;
   --gold-foreground: #090b0a;
+  /* Account tier badge tokens (WCAG AAA contrast on obsidian/graphite dark surfaces) */
+  --tier-badge-standard: #b6bfc5;
+  --tier-badge-plus: #28bc6a;
+  --tier-badge-pro: #d8b66a;
+  --tier-badge-tick: #090b0a;
 
   /* OBSIDIAN: Main canvas, background, deep navigation background */
   --paper: #090b0a;
