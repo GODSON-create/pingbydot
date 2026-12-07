@@ -57,6 +57,7 @@ export interface GriotRateLimitDecision {
 export interface GriotAuthResult {
   userId: string;
   checkRateLimit: () => Promise<GriotRateLimitDecision>;
+  checkConsent?: () => Promise<boolean>;
 }
 
 export interface GriotAssistHandlerDeps {
@@ -181,6 +182,24 @@ async function defaultAuthenticateRequest(
 
     return {
       userId: sub,
+      checkConsent: async () => {
+        try {
+          const { data: pref, error: prefErr } = await (userSupabase as any)
+            .from("griot_ai_preferences")
+            .select("enabled")
+            .eq("user_id", sub)
+            .maybeSingle();
+          if (prefErr) {
+            // Only fail closed when table exists and explicitly denies/errors with non-missing-table error
+            const code = String(prefErr.code ?? "");
+            if (code === "42P01" || code === "PGRST205") return true;
+            return false;
+          }
+          return Boolean((pref as { enabled?: boolean } | null)?.enabled === true);
+        } catch {
+          return false;
+        }
+      },
       checkRateLimit: async () => {
         try {
           const { data: rpcData, error: rpcError } = await (userSupabase as any).rpc(
@@ -236,6 +255,20 @@ export async function handleGriotAssistRequest(
     return jsonResponse({ error: "Authentication required. Sign in to use GRIOT AI." }, 401, {
       "WWW-Authenticate": 'Bearer realm="ping-griot"',
     });
+  }
+
+  // 1b. Enforce explicit server-side GRIOT AI opt-in consent (`griot_ai_preferences.enabled`)
+  if (auth.checkConsent) {
+    const consented = await auth.checkConsent();
+    if (!consented) {
+      return jsonResponse(
+        {
+          error: "GRIOT AI is opt-in. Enable GRIOT AI in Settings or GRIOT preferences first.",
+          code: "griot_consent_required",
+        },
+        403,
+      );
+    }
   }
 
   // 2. Enforce per-user rate limiting BEFORE parsing or invoking upstream providers

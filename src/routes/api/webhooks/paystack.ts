@@ -46,6 +46,10 @@ export const Route = createFileRoute("/api/webhooks/paystack")({
           data?: {
             id?: string | number;
             reference?: string;
+            transaction_reference?: string;
+            transaction?: {
+              reference?: string;
+            };
             amount?: number;
             currency?: string;
             reason?: string;
@@ -61,27 +65,41 @@ export const Route = createFileRoute("/api/webhooks/paystack")({
         }
 
         const eventName = payload.event ?? "";
-        const ref = payload.data?.reference;
-        if (!ref) {
+        const ref =
+          eventName === "refund.processed"
+            ? (payload.data?.transaction_reference ??
+              payload.data?.transaction?.reference ??
+              payload.data?.reference)
+            : eventName === "charge.dispute.create"
+              ? (payload.data?.transaction?.reference ??
+                payload.data?.transaction_reference ??
+                payload.data?.reference)
+              : payload.data?.reference;
+
+        if (!ref || typeof ref !== "string" || !ref.trim()) {
           return new Response(JSON.stringify({ ok: true, ignored: "missing_reference" }), {
             status: 200,
             headers: { "Content-Type": "application/json" },
           });
         }
 
-        const { createClient } = await import("@supabase/supabase-js");
-        const adminClient = createClient(supabaseUrl, serviceRoleKey, {
-          auth: { persistSession: false, autoRefreshToken: false },
-        });
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const adminClient = supabaseAdmin as any;
 
         if (eventName === "charge.success") {
           const { data, error } = await adminClient.rpc("settle_dot_topup_intent", {
-            p_provider_reference: ref,
+            p_provider_reference: ref.trim(),
             p_provider_event_id: String(payload.data?.id ?? ref),
             p_verified_amount_minor: Number(payload.data?.amount ?? 0),
             p_currency: String(payload.data?.currency ?? "NGN"),
           });
           if (error) {
+            if (/not found/i.test(String(error.message ?? ""))) {
+              return new Response(JSON.stringify({ ok: true, ignored: "unknown_reference" }), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+              });
+            }
             return new Response(JSON.stringify({ error: "Settlement failed" }), {
               status: 500,
               headers: { "Content-Type": "application/json" },
@@ -95,10 +113,16 @@ export const Route = createFileRoute("/api/webhooks/paystack")({
 
         if (eventName === "refund.processed" || eventName === "charge.dispute.create") {
           const { data, error } = await adminClient.rpc("reverse_dot_topup_intent", {
-            p_provider_reference: ref,
+            p_provider_reference: ref.trim(),
             p_reason: payload.data?.reason ?? eventName,
           });
           if (error) {
+            if (/not found/i.test(String(error.message ?? ""))) {
+              return new Response(JSON.stringify({ ok: true, ignored: "unknown_reference" }), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+              });
+            }
             return new Response(JSON.stringify({ error: "Reversal failed" }), {
               status: 500,
               headers: { "Content-Type": "application/json" },

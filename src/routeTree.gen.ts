@@ -56,6 +56,7 @@ import { Route as SpotlightSlugRouteImport } from './routes/spotlight.$slug'
 import { Route as TagSlugRouteImport } from './routes/tag.$slug'
 import { Route as AuthenticatedEditIdRouteImport } from './routes/_authenticated/edit.$id'
 import { Route as AuthenticatedSpotlightEditorialRouteImport } from './routes/_authenticated/spotlight.editorial'
+import { Route as ApiAccountDeleteRouteImport } from './routes/api/account/delete'
 import { Route as ApiCronChatRetentionRouteImport } from './routes/api/cron/chat-retention'
 import { Route as ApiGriotAssistRouteImport } from './routes/api/griot/assist'
 import { Route as ApiMediaDeleteRouteImport } from './routes/api/media/delete'
@@ -304,6 +305,11 @@ const AuthenticatedSpotlightEditorialRoute =
     path: '/spotlight/editorial',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiAccountDeleteRoute = ApiAccountDeleteRouteImport.update({
+  id: '/api/account/delete',
+  path: '/api/account/delete',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCronChatRetentionRoute = ApiCronChatRetentionRouteImport.update({
   id: '/api/cron/chat-retention',
   path: '/api/cron/chat-retention',
@@ -407,6 +413,7 @@ export interface FileRoutesByFullPath {
   '/tag/$slug': typeof TagSlugRoute
   '/edit/$id': typeof AuthenticatedEditIdRoute
   '/spotlight/editorial': typeof AuthenticatedSpotlightEditorialRoute
+  '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/cron/chat-retention': typeof ApiCronChatRetentionRoute
   '/api/griot/assist': typeof ApiGriotAssistRoute
   '/api/media/delete': typeof ApiMediaDeleteRoute
@@ -466,6 +473,7 @@ export interface FileRoutesByTo {
   '/tag/$slug': typeof TagSlugRoute
   '/edit/$id': typeof AuthenticatedEditIdRoute
   '/spotlight/editorial': typeof AuthenticatedSpotlightEditorialRoute
+  '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/cron/chat-retention': typeof ApiCronChatRetentionRoute
   '/api/griot/assist': typeof ApiGriotAssistRoute
   '/api/media/delete': typeof ApiMediaDeleteRoute
@@ -527,6 +535,7 @@ export interface FileRoutesById {
   '/tag/$slug': typeof TagSlugRoute
   '/_authenticated/edit/$id': typeof AuthenticatedEditIdRoute
   '/_authenticated/spotlight/editorial': typeof AuthenticatedSpotlightEditorialRoute
+  '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/cron/chat-retention': typeof ApiCronChatRetentionRoute
   '/api/griot/assist': typeof ApiGriotAssistRoute
   '/api/media/delete': typeof ApiMediaDeleteRoute
@@ -588,6 +597,7 @@ export interface FileRouteTypes {
     | '/tag/$slug'
     | '/edit/$id'
     | '/spotlight/editorial'
+    | '/api/account/delete'
     | '/api/cron/chat-retention'
     | '/api/griot/assist'
     | '/api/media/delete'
@@ -647,6 +657,7 @@ export interface FileRouteTypes {
     | '/tag/$slug'
     | '/edit/$id'
     | '/spotlight/editorial'
+    | '/api/account/delete'
     | '/api/cron/chat-retention'
     | '/api/griot/assist'
     | '/api/media/delete'
@@ -707,6 +718,7 @@ export interface FileRouteTypes {
     | '/tag/$slug'
     | '/_authenticated/edit/$id'
     | '/_authenticated/spotlight/editorial'
+    | '/api/account/delete'
     | '/api/cron/chat-retention'
     | '/api/griot/assist'
     | '/api/media/delete'
@@ -749,6 +761,7 @@ export interface RootRouteChildren {
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   PIdRoute: typeof PIdRoute
   TagSlugRoute: typeof TagSlugRoute
+  ApiAccountDeleteRoute: typeof ApiAccountDeleteRoute
   ApiCronChatRetentionRoute: typeof ApiCronChatRetentionRoute
   ApiGriotAssistRoute: typeof ApiGriotAssistRoute
   ApiMediaDeleteRoute: typeof ApiMediaDeleteRoute
@@ -1093,6 +1106,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSpotlightEditorialRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/account/delete': {
+      id: '/api/account/delete'
+      path: '/api/account/delete'
+      fullPath: '/api/account/delete'
+      preLoaderRoute: typeof ApiAccountDeleteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/cron/chat-retention': {
       id: '/api/cron/chat-retention'
       path: '/api/cron/chat-retention'
@@ -1276,6 +1296,7 @@ const rootRouteChildren: RootRouteChildren = {
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   PIdRoute: PIdRoute,
   TagSlugRoute: TagSlugRoute,
+  ApiAccountDeleteRoute: ApiAccountDeleteRoute,
   ApiCronChatRetentionRoute: ApiCronChatRetentionRoute,
   ApiGriotAssistRoute: ApiGriotAssistRoute,
   ApiMediaDeleteRoute: ApiMediaDeleteRoute,

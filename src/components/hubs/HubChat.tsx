@@ -89,7 +89,7 @@ export function HubChat({ hubId, isMember, isPrivate, isStaff = false }: HubChat
   const scrollRef = useRef<HTMLDivElement>(null);
   const markedIdsRef = useRef<Set<string>>(new Set());
 
-  const { activeCount, isUserActivelyReading } = useHubPresence(hubId);
+  const { activeCount, isUserActivelyReading } = useHubPresence(isMember ? hubId : "");
   const { mutate: markMessagesRead } = useMarkMessagesRead(hubId);
 
   const {
@@ -567,7 +567,7 @@ export function HubChat({ hubId, isMember, isPrivate, isStaff = false }: HubChat
                                 msg.media_url,
                               ) || /\.(mp3|m4a|ogg|wav|aac)(\?|$)/i.test(msg.media_url)
                                 ? "audio"
-                                : undefined
+                                : null
                             }
                             isOwnMessage={isMe}
                           />

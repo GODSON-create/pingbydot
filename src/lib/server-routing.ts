@@ -142,8 +142,22 @@ export function classifyServerRequest(
     return { type: "rewrite", targetPathname: `${normalizedBase}/` };
   }
 
-  // Already scoped under `/app/...`: hand directly to TanStack Start.
+  // Already scoped under `/app/...`: if a root static file was requested under the base path
+  // (e.g. `/app/manifest.webmanifest`, `/app/sw.js`, `/app/releases/...`, `/app/icons/...`),
+  // redirect cleanly to the canonical root static path so it never returns 404.
   if (lowerPath.startsWith(`${lowerBase}/`)) {
+    const stripped = pathname.slice(normalizedBase.length) || "/";
+    if (
+      (upperMethod === "GET" || upperMethod === "HEAD") &&
+      isRootStaticPath(stripped) &&
+      stripped !== "/sitemap.xml"
+    ) {
+      return {
+        type: "redirect",
+        location: `${stripped}${search}`,
+        status: 302,
+      };
+    }
     return { type: "pass" };
   }
 

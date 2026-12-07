@@ -351,6 +351,13 @@
       "when": 1798000000001,
       "tag": "0049_provision_clips_storage_bucket_and_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798000000002,
+      "tag": "0050_launch_readiness_security_and_entitlement_unification",
+      "breakpoints": true
     }
   ]
 }

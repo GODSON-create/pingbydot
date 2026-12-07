@@ -49,6 +49,7 @@ export const Route = createFileRoute("/api/v1/pings")({
           .from("pings")
           .select(PUBLIC_PING_SELECT)
           .is("hidden_at", null)
+          .eq("visibility", "public")
           .order("created_at", { ascending: false })
           .order("id", { ascending: false })
           .limit(limit + 1);

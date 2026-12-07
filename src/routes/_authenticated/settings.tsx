@@ -387,6 +387,29 @@ function Settings() {
   const handleDeleteAccount = async () => {
     try {
       setIsDeletingAccount(true);
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData?.session?.access_token;
+
+      if (accessToken && typeof fetch === "function") {
+        const res = await fetch("/api/account/delete", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+          },
+        });
+        if (res.ok) {
+          toast.success("Your account and data have been permanently deleted.");
+          signOut();
+          return;
+        }
+        // Only fall back to direct RPC if server route is unavailable (e.g. static native shell 404/503)
+        if (res.status !== 404 && res.status !== 405 && res.status !== 503) {
+          const payload = (await res.json().catch(() => null)) as { error?: string } | null;
+          throw new Error(payload?.error || "Failed to delete account. Please try again.");
+        }
+      }
+
       const { error } = await supabase.rpc("delete_user_account");
       if (error) throw error;
       toast.success("Your account and data have been permanently deleted.");

@@ -18,10 +18,25 @@ export interface AuthCallbackParams {
 export function authDestination(value: unknown): string {
   if (typeof value !== "string") return "/explore";
   const trimmed = value.trim();
-  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) {
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.includes("\\") ||
+    // eslint-disable-next-line no-control-regex
+    /[\x00-\x1f\x7f]/.test(trimmed)
+  ) {
     return "/explore";
   }
   const normalized = stripAppBasePath(trimmed);
+  // Re-validate AFTER stripping `/app` to block `/app//evil.com` open-redirect bypasses
+  if (
+    !normalized.startsWith("/") ||
+    normalized.startsWith("//") ||
+    normalized.includes("\\") ||
+    /^\/[a-z][a-z0-9+.-]*:/i.test(normalized)
+  ) {
+    return "/explore";
+  }
   const pathOnly = normalized.split(/[?#]/)[0] || "/";
   if (
     pathOnly === "/login" ||

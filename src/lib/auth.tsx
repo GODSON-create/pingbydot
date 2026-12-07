@@ -69,6 +69,36 @@ const Ctx = createContext<AuthCtx>({
   refreshProfile: () => {},
 });
 
+function isTransientAuthNetworkError(err: unknown): boolean {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return true;
+  }
+  if (!err || typeof err !== "object") return false;
+  const status = (err as { status?: unknown }).status;
+  if (typeof status === "number" && (status === 400 || status === 401 || status === 403)) {
+    return false;
+  }
+  const code = String((err as { code?: unknown }).code ?? "").toLowerCase();
+  if (
+    code.includes("invalid_grant") ||
+    code.includes("refresh_token_not_found") ||
+    code.includes("session_not_found") ||
+    code.includes("bad_jwt")
+  ) {
+    return false;
+  }
+  const msg = String((err as { message?: unknown }).message ?? "").toLowerCase();
+  return (
+    msg.includes("failed to fetch") ||
+    msg.includes("networkerror") ||
+    msg.includes("network request failed") ||
+    msg.includes("load failed") ||
+    msg.includes("timeout") ||
+    msg.includes("abort") ||
+    msg.includes("offline")
+  );
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const allowFirebasePreviewAuth =
     typeof window !== "undefined" && isFirebaseWebPreviewAuthAllowed(window.location.hostname);
@@ -118,6 +148,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         const session = s.session;
         if (session?.expires_at && session.expires_at * 1000 <= Date.now()) {
+          // Offline cold-open survival: if the device is offline, preserve the cached
+          // local session instead of signing the user out and wiping offline snapshots/drafts.
+          if (typeof navigator !== "undefined" && navigator.onLine === false && session.user) {
+            wasSignedInRef.current = true;
+            activeSupabaseUserIdRef.current = session.user.id;
+            setSupabaseUser(session.user);
+            setSupabaseReady(true);
+            return;
+          }
+
           // Attempt token refresh first if a refresh token exists before declaring expiry
           if (
             session.refresh_token &&
@@ -133,10 +173,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               setSupabaseReady(true);
               return;
             }
+            if (refreshErr && isTransientAuthNetworkError(refreshErr) && session.user) {
+              wasSignedInRef.current = true;
+              activeSupabaseUserIdRef.current = session.user.id;
+              setSupabaseUser(session.user);
+              setSupabaseReady(true);
+              return;
+            }
           }
 
           const { data: userData, error: userErr } = await supabase.auth.getUser();
           if (!active) return;
+          if (userErr && isTransientAuthNetworkError(userErr) && session.user) {
+            wasSignedInRef.current = true;
+            activeSupabaseUserIdRef.current = session.user.id;
+            setSupabaseUser(session.user);
+            setSupabaseReady(true);
+            return;
+          }
           if (userErr || !userData.user) {
             if (opts.markExpiredOnInvalid) setSessionExpired(true);
             await supabase.auth.signOut({ scope: "local" }).catch(() => {});

@@ -67,19 +67,51 @@ export const NATIVE_APP_SCHEME = "pingbydot://";
 /*                                 DEEP LINKS                                 */
 /* -------------------------------------------------------------------------- */
 
+const ALLOWED_DEEP_LINK_HOSTS = new Set([
+  "justping.cv",
+  "www.justping.cv",
+  "localhost",
+  "127.0.0.1",
+]);
+
+function isAllowedDeepLinkHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  if (ALLOWED_DEEP_LINK_HOSTS.has(lower)) return true;
+  try {
+    const siteHost = new URL(SITE_ORIGIN).hostname.toLowerCase();
+    if (lower === siteHost) return true;
+  } catch {
+    // Ignore malformed origin
+  }
+  return false;
+}
+
 /**
  * Normalizes both HTTPS App Links (`https://www.justping.cv/app/login?code=...`) and custom-scheme
  * deep links (`pingbydot://login?code=...`) into an internal app route path.
+ * Strictly rejects untrusted HTTP/HTTPS hosts and unknown schemes to prevent open redirects.
  */
 export function normalizeDeepLinkPath(rawUrl: string): string | null {
   try {
     const url = new URL(rawUrl);
     if (url.protocol === "http:" || url.protocol === "https:") {
+      if (!isAllowedDeepLinkHost(url.hostname)) {
+        return null;
+      }
       const internalPath = stripAppBasePath(url.pathname || "/");
+      if (!internalPath.startsWith("/") || internalPath.startsWith("//") || internalPath.includes("\\")) {
+        return null;
+      }
       return `${internalPath}${url.search}${url.hash}`;
+    }
+    if (url.protocol !== "pingbydot:") {
+      return null;
     }
     const routeSegment = [url.host, url.pathname.replace(/^\/+/, "")].filter(Boolean).join("/");
     const normalizedPath = stripAppBasePath(routeSegment ? `/${routeSegment}` : "/");
+    if (!normalizedPath.startsWith("/") || normalizedPath.startsWith("//") || normalizedPath.includes("\\")) {
+      return null;
+    }
     return `${normalizedPath}${url.search}${url.hash}`;
   } catch {
     return null;
