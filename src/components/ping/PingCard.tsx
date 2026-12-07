@@ -3,6 +3,7 @@ import { formatDistanceToNowStrict } from "date-fns";
 import {
   ArrowUpRight,
   Bookmark,
+  Heart,
   Megaphone,
   MessageCircle,
   MessageSquare,
@@ -25,9 +26,11 @@ import { PingPollCard } from "./PingPollCard";
 import { PingReactionBar } from "./PingReactionBar";
 import { RichPingText } from "./RichPingText";
 import { MusicAttachmentBar } from "@/components/music/MusicAttachmentBar";
+import { MediaGalleryLightbox } from "@/components/media/MediaGalleryLightbox";
+import { fireHaptic, prefersReducedMotion } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { RepingAttribution } from "./Comments";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useLongPress } from "@/hooks/use-long-press";
 
 const CAT_TONE: Record<string, string> = {
@@ -122,7 +125,23 @@ export function PingCard({
   const [actions, setActions] = useState(false);
   const [boostOpen, setBoostOpen] = useState(false);
   const [failedMedia, setFailedMedia] = useState<Set<string>>(() => new Set());
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [heartBurst, setHeartBurst] = useState(0);
+  const [repingPulse, setRepingPulse] = useState(false);
+  const lastMediaTapRef = useRef<{ time: number; timer: ReturnType<typeof setTimeout> | null }>({
+    time: 0,
+    timer: null,
+  });
   const press = useLongPress(() => setActions(true));
+
+  const triggerDoubleTapLike = () => {
+    void fireHaptic("medium");
+    if (!prefersReducedMotion()) {
+      setHeartBurst((n) => n + 1);
+      setTimeout(() => setHeartBurst(0), 650);
+    }
+    window.dispatchEvent(new CustomEvent(`ping:doubletap-like:${ping.id}`));
+  };
 
   const structured = parseStructuredPing(ping);
   const isSaved = Boolean(savedSet?.has(ping.id));
@@ -147,9 +166,16 @@ export function PingCard({
     });
   };
   const visibleMedia = mediaList
-    .slice(0, 4)
+    .slice(0, 10)
     .filter((url) => !failedMedia.has(url) && !isSharePageUrl(url));
-  const shareLinks = mediaList.slice(0, 4).filter((url) => isSharePageUrl(url));
+  const imageMediaItems = visibleMedia
+    .filter((url) => !isVideoUrl(url))
+    .map((url) => ({
+      url,
+      alt: structured.headline || `Media shared by ${name}`,
+      caption: structured.headline || structured.body.slice(0, 140),
+    }));
+  const shareLinks = mediaList.slice(0, 10).filter((url) => isSharePageUrl(url));
 
   const handleRespondConnect = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -199,7 +225,7 @@ export function PingCard({
   return (
     <article
       {...press}
-      className="surface-card lift relative flex flex-col rounded-3xl p-5 sm:p-6 transition-all"
+      className="surface-card lift relative flex flex-col rounded-3xl p-4 sm:p-6 transition-all"
     >
       {/* Card Header: Author Identity, Timestamp & Intent Category */}
       <header className="relative z-10 flex items-start justify-between gap-3">
@@ -269,6 +295,7 @@ export function PingCard({
             <Link
               to="/p/$id"
               params={{ id: ping.id }}
+              data-card-link="true"
               aria-label={
                 structured.headline ? `Open Ping: ${structured.headline}` : `Open Ping by ${name}`
               }
@@ -279,7 +306,13 @@ export function PingCard({
               }}
               className="absolute inset-0 z-0 rounded-3xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
-            <p className="whitespace-pre-line break-words text-[15px] leading-relaxed text-foreground/95">
+            <p
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                triggerDoubleTapLike();
+              }}
+              className="whitespace-pre-line break-words text-[15px] leading-relaxed text-foreground/95"
+            >
               <RichPingText
                 text={
                   structured.body.length > 420
@@ -335,15 +368,28 @@ export function PingCard({
           </div>
         )}
 
-        {/* Responsive Media Preview (Single, Multi-Image Gallery up to 4, or Video) */}
+        {/* Responsive Media Preview (Single, Multi-Image Gallery, or Video) */}
         {visibleMedia.length > 0 && (
           <div
+            data-testid="ping-media-container"
             className={cn(
               "relative z-10 mt-3.5 overflow-hidden rounded-2xl border border-border/60 bg-secondary/30",
               visibleMedia.length > 1 && "grid grid-cols-2 gap-1",
             )}
           >
-            {visibleMedia.map((url) =>
+            {heartBurst > 0 && (
+              <div
+                key={heartBurst}
+                data-testid="ping-doubletap-heart"
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
+              >
+                <span className="flex size-20 items-center justify-center rounded-full bg-black/55 text-rose-500 shadow-lift animate-pop">
+                  <Heart className="size-11 fill-current" />
+                </span>
+              </div>
+            )}
+            {visibleMedia.slice(0, 4).map((url, idx) =>
               isVideoUrl(url) ? (
                 <video
                   key={url}
@@ -359,20 +405,57 @@ export function PingCard({
                   )}
                 />
               ) : (
-                <img
+                <button
                   key={url}
-                  src={url}
-                  alt={structured.headline || `Media shared by ${name}`}
-                  loading="lazy"
-                  onError={() => markMediaFailed(url)}
-                  className={cn(
-                    "w-full object-cover",
-                    visibleMedia.length > 1 ? "h-44 sm:h-52" : "max-h-80",
+                  type="button"
+                  aria-label={`Inspect image ${idx + 1} of ${imageMediaItems.length}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const now = performance.now();
+                    const prev = lastMediaTapRef.current;
+                    if (now - prev.time < 280) {
+                      if (prev.timer) clearTimeout(prev.timer);
+                      lastMediaTapRef.current = { time: 0, timer: null };
+                      triggerDoubleTapLike();
+                      return;
+                    }
+                    const imgIdx = imageMediaItems.findIndex((i) => i.url === url);
+                    const timer = setTimeout(() => {
+                      setLightboxIndex(imgIdx >= 0 ? imgIdx : 0);
+                    }, 260);
+                    lastMediaTapRef.current = { time: now, timer };
+                  }}
+                  className="relative block w-full overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <img
+                    src={url}
+                    alt={structured.headline || `Media shared by ${name}`}
+                    loading="lazy"
+                    onError={() => markMediaFailed(url)}
+                    className={cn(
+                      "w-full object-cover",
+                      visibleMedia.length > 1 ? "h-44 sm:h-52" : "max-h-80",
+                    )}
+                  />
+                  {idx === 3 && visibleMedia.length > 4 && (
+                    <span className="absolute inset-0 flex items-center justify-center bg-black/55 font-display text-lg font-bold text-white">
+                      +{visibleMedia.length - 4}
+                    </span>
                   )}
-                />
+                </button>
               ),
             )}
           </div>
+        )}
+        {imageMediaItems.length > 0 && (
+          <MediaGalleryLightbox
+            items={imageMediaItems}
+            initialIndex={lightboxIndex ?? 0}
+            open={lightboxIndex !== null}
+            onOpenChange={(o) => {
+              if (!o) setLightboxIndex(null);
+            }}
+          />
         )}
         {shareLinks.length > 0 && (
           <div className="relative z-10 mt-3 flex flex-wrap gap-2">
@@ -410,7 +493,7 @@ export function PingCard({
             params={{ id: ping.id }}
             hash="replies-title"
             aria-label={`${replyCount(ping)} comments`}
-            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            className="inline-flex min-h-10 sm:min-h-9 items-center gap-1 rounded-full px-2.5 py-1 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
           >
             <MessageCircle className="size-4" />
             <span>{replyCount(ping)}</span>
@@ -420,22 +503,33 @@ export function PingCard({
             search={{
               quote: `@${ping.author?.username ?? "member"}: "${structured.body.slice(0, 120)}"`,
             }}
-            onClick={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              void fireHaptic("light");
+              setRepingPulse(true);
+              setTimeout(() => setRepingPulse(false), 350);
+            }}
             aria-label="Quote Ping"
             title="Quote & Re-Ping"
-            className="inline-flex items-center justify-center rounded-full p-1.5 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            className={cn(
+              "inline-flex min-h-10 min-w-10 sm:min-h-9 sm:min-w-9 items-center justify-center rounded-full p-2 text-sm text-muted-foreground transition-all hover:bg-secondary hover:text-primary active:scale-95",
+              repingPulse && "bg-primary/15 text-primary scale-105",
+            )}
           >
-            <Repeat2 className="size-4" />
+            <Repeat2 className={cn("size-4 transition-transform", repingPulse && "rotate-180")} />
           </Link>
           <ShareMenu ping={ping} />
           <button
             type="button"
-            onClick={handleToggleSave}
+            onClick={(e) => {
+              void fireHaptic("light");
+              handleToggleSave(e);
+            }}
             aria-label={isSaved ? "Remove from saved Pings" : "Save Ping"}
             aria-pressed={isSaved}
             title={isSaved ? "Saved" : "Save Ping"}
             className={cn(
-              "inline-flex items-center justify-center rounded-full p-1.5 text-sm transition-colors hover:bg-secondary",
+              "inline-flex min-h-10 min-w-10 sm:min-h-9 sm:min-w-9 items-center justify-center rounded-full p-2 text-sm transition-colors hover:bg-secondary",
               isSaved ? "text-primary" : "text-muted-foreground hover:text-foreground",
             )}
           >

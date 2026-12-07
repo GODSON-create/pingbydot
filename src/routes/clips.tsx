@@ -301,6 +301,59 @@ function VerticalClipSlide({
   const displayedReplyCount = repliesOpen
     ? Math.max(clip.replies_count, replies.length)
     : clip.replies_count;
+  const [doubleTapHeart, setDoubleTapHeart] = useState(0);
+  const lastVideoTapRef = useRef<{ time: number; timer: ReturnType<typeof setTimeout> | null }>({
+    time: 0,
+    timer: null,
+  });
+
+  const handleVideoTap = () => {
+    const now = performance.now();
+    const prev = lastVideoTapRef.current;
+    if (now - prev.time < 280) {
+      if (prev.timer) clearTimeout(prev.timer);
+      lastVideoTapRef.current = { time: 0, timer: null };
+      void fireHaptic("medium");
+      if (!reducedMotion) {
+        setDoubleTapHeart((n) => n + 1);
+        setTimeout(() => setDoubleTapHeart(0), 650);
+      }
+      if (!liked && !toggleLike.isPending) {
+        if (!user) {
+          toast.info("Sign in to like Clips.");
+        } else {
+          setLiked(true);
+          setLikeDelta((d) => d + 1);
+          if (typeof navigator !== "undefined" && navigator.onLine === false) {
+            enqueueOfflineAction({
+              kind: "clip_like",
+              userId: user.id,
+              summary: `Like Clip by ${creatorName}`,
+              payload: { clipId: clip.id, liked: true },
+              clientMutationId: `clip_like_${clip.id}_1`,
+            });
+            toast.info("Saved offline — will sync when reconnected.");
+          } else {
+            toggleLike.mutate(
+              { clipId: clip.id, liked: false },
+              {
+                onError: () => {
+                  fireHaptic("error");
+                  setLiked(false);
+                  setLikeDelta((d) => d - 1);
+                },
+              },
+            );
+          }
+        }
+      }
+      return;
+    }
+    const timer = setTimeout(() => {
+      togglePlay();
+    }, 240);
+    lastVideoTapRef.current = { time: now, timer };
+  };
 
   return (
     <article
@@ -310,6 +363,18 @@ function VerticalClipSlide({
     >
       {/* Full-bleed Vertical 9:16 Video Stage */}
       <div className="relative flex-1 w-full h-full flex items-center justify-center overflow-hidden bg-black">
+        {doubleTapHeart > 0 && (
+          <div
+            key={doubleTapHeart}
+            data-testid="clip-doubletap-heart"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
+          >
+            <span className="flex size-20 items-center justify-center rounded-full bg-black/55 text-rose-500 shadow-lift animate-pop">
+              <Heart className="size-11 fill-current" />
+            </span>
+          </div>
+        )}
         {resolvedVideoUrl && !hasMediaError ? (
           <video
             ref={videoRef}
@@ -319,7 +384,7 @@ function VerticalClipSlide({
             playsInline
             loop
             preload={isActive ? "metadata" : "none"}
-            onClick={togglePlay}
+            onClick={handleVideoTap}
             onLoadStart={() => isActive && setBuffering(true)}
             onWaiting={() => setBuffering(true)}
             onCanPlay={() => setBuffering(false)}
@@ -1337,6 +1402,7 @@ function PingClipsPage() {
           <>
             <div
               ref={feedScrollRef}
+              data-no-gesture="true"
               aria-label="Vertical Clips feed"
               className="h-full w-full overflow-y-auto snap-y snap-mandatory scroll-smooth scrollbar-none"
             >

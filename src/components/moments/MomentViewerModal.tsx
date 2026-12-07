@@ -42,6 +42,7 @@ import {
 import { FounderAvatar } from "@/components/ping/Avatar";
 import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { VerificationBadge } from "@/components/verification/VerificationBadge";
+import { fireHaptic, prefersReducedMotion } from "@/lib/haptics";
 import { BoostContentDialog, PromotedBadge } from "@/components/boost/BoostContentDialog";
 import { MomentToClipDialog } from "@/components/clips/MomentToClipDialog";
 import { activeBoostsMapQuery } from "@/lib/boosts";
@@ -90,6 +91,10 @@ export function MomentViewerModal({
   const [isMuted, setIsMuted] = useState(true);
   const [videoDurationSec, setVideoDurationSec] = useState<number | null>(null);
   const touchStartYRef = useRef<number | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
+  const didSwipeRef = useRef(false);
+  const lastTapAtRef = useRef(0);
+  const [heartBurst, setHeartBurst] = useState(0);
   const replyInputRef = useRef<HTMLInputElement | null>(null);
   const [replyText, setReplyText] = useState("");
   const [repingModalOpen, setRepingModalOpen] = useState(false);
@@ -592,6 +597,7 @@ export function MomentViewerModal({
 
           {/* Media Container & Vertical + Horizontal Gesture Layer */}
           <div
+            data-no-gesture="true"
             className="relative flex-1 flex items-center justify-center overflow-hidden"
             onPointerDown={() => {
               pointerDownAtRef.current = performance.now();
@@ -600,28 +606,100 @@ export function MomentViewerModal({
             onPointerUp={() => setIsPaused(false)}
             onPointerCancel={() => setIsPaused(false)}
             onTouchStart={(e) => {
+              touchStartXRef.current = e.touches[0]?.clientX ?? null;
               touchStartYRef.current = e.touches[0]?.clientY ?? null;
+              didSwipeRef.current = false;
             }}
             onTouchEnd={(e) => {
+              const startX = touchStartXRef.current;
               const startY = touchStartYRef.current;
+              const endX = e.changedTouches[0]?.clientX ?? null;
               const endY = e.changedTouches[0]?.clientY ?? null;
+              touchStartXRef.current = null;
               touchStartYRef.current = null;
-              if (startY !== null && endY !== null) {
+              if (startX !== null && startY !== null && endX !== null && endY !== null) {
+                const dx = startX - endX;
                 const dy = startY - endY;
-                if (dy > 55) advanceNext();
-                else if (dy < -55) stepBack();
+                if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 52) {
+                  didSwipeRef.current = true;
+                  void fireHaptic("selection");
+                  if (dx > 0) advanceNext();
+                  else stepBack();
+                } else if (Math.abs(dy) > 55) {
+                  didSwipeRef.current = true;
+                  void fireHaptic("selection");
+                  if (dy > 0) advanceNext();
+                  else stepBack();
+                }
+              }
+            }}
+            onDoubleClick={() => {
+              void fireHaptic("medium");
+              if (!prefersReducedMotion()) {
+                setHeartBurst((n) => n + 1);
+                setTimeout(() => setHeartBurst(0), 650);
+              }
+              if (!currentMoment.has_liked) {
+                handleLike();
               }
             }}
           >
+            {heartBurst > 0 && (
+              <div
+                key={heartBurst}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
+              >
+                <span className="flex size-20 items-center justify-center rounded-full bg-black/55 text-rose-500 shadow-lift animate-pop">
+                  <Heart className="size-11 fill-current" />
+                </span>
+              </div>
+            )}
             {/* Left Tap Zone */}
             <div
               className="absolute left-0 inset-y-0 w-1/3 z-20 cursor-pointer"
-              onClick={() => handleZoneTap("prev")}
+              onClick={() => {
+                if (didSwipeRef.current) {
+                  didSwipeRef.current = false;
+                  return;
+                }
+                const now = performance.now();
+                if (now - lastTapAtRef.current < 280) {
+                  lastTapAtRef.current = 0;
+                  void fireHaptic("medium");
+                  if (!prefersReducedMotion()) {
+                    setHeartBurst((n) => n + 1);
+                    setTimeout(() => setHeartBurst(0), 650);
+                  }
+                  if (!currentMoment.has_liked) handleLike();
+                  return;
+                }
+                lastTapAtRef.current = now;
+                handleZoneTap("prev");
+              }}
             />
             {/* Right Tap Zone */}
             <div
               className="absolute right-0 inset-y-0 w-1/3 z-20 cursor-pointer"
-              onClick={() => handleZoneTap("next")}
+              onClick={() => {
+                if (didSwipeRef.current) {
+                  didSwipeRef.current = false;
+                  return;
+                }
+                const now = performance.now();
+                if (now - lastTapAtRef.current < 280) {
+                  lastTapAtRef.current = 0;
+                  void fireHaptic("medium");
+                  if (!prefersReducedMotion()) {
+                    setHeartBurst((n) => n + 1);
+                    setTimeout(() => setHeartBurst(0), 650);
+                  }
+                  if (!currentMoment.has_liked) handleLike();
+                  return;
+                }
+                lastTapAtRef.current = now;
+                handleZoneTap("next");
+              }}
             />
 
             {momentMediaFailed ? (

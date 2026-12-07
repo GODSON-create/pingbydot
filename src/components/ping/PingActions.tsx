@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useHydrated } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -58,6 +58,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ShareCardDialog } from "./ShareCardDialog";
 import { shareMessage, shareExcerpt } from "@/lib/sharing/card";
 import { recordNetworkEvent } from "@/lib/economic-events";
+import { fireHaptic } from "@/lib/haptics";
 
 export function LikeButton({ ping }: { ping: Ping }) {
   const { user } = useAuth();
@@ -103,6 +104,7 @@ export function LikeButton({ ping }: { ping: Ping }) {
   });
 
   const onClick = () => {
+    if (m.isPending) return;
     if (!user) {
       toast("Sign in to like Pings", {
         action: { label: "Log in", onClick: () => navigate({ to: "/login" }) },
@@ -111,18 +113,45 @@ export function LikeButton({ ping }: { ping: Ping }) {
     }
     const next = !shownLiked;
     setOptimistic({ liked: next, count: count + (next ? 1 : -1) });
-    if (next) setAnim((a) => a + 1);
+    if (next) {
+      setAnim((a) => a + 1);
+      void fireHaptic("light");
+    }
     m.mutate(next);
   };
+
+  // Support idempotent double-tap-to-like triggered from PingCard media/content
+  useEffect(() => {
+    const evtName = `ping:doubletap-like:${ping.id}`;
+    const handler = () => {
+      if (m.isPending) return;
+      if (!user) {
+        toast("Sign in to like Pings", {
+          action: { label: "Log in", onClick: () => navigate({ to: "/login" }) },
+        });
+        return;
+      }
+      if (!shownLiked) {
+        setOptimistic({ liked: true, count: count + 1 });
+        setAnim((a) => a + 1);
+        m.mutate(true);
+      } else {
+        setAnim((a) => a + 1);
+      }
+    };
+    window.addEventListener(evtName, handler);
+    return () => window.removeEventListener(evtName, handler);
+  }, [ping.id, user, shownLiked, count, m, navigate]);
 
   return (
     <button
       type="button"
+      disabled={m.isPending}
       onClick={onClick}
       aria-pressed={shownLiked}
       aria-label={shownLiked ? "Unlike this Ping" : "Like this Ping"}
       className={cn(
-        "group relative inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold transition-colors",
+        "group relative inline-flex min-h-10 sm:min-h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold transition-colors disabled:opacity-75",
         shownLiked
           ? "bg-blush text-blush-foreground"
           : "text-muted-foreground hover:bg-blush/60 hover:text-blush-foreground",

@@ -10,6 +10,13 @@ import {
   shouldRefresh,
   PULL_TRIGGER_PX,
 } from "@/lib/gestures";
+import { fireHaptic, prefersReducedMotion } from "@/lib/haptics";
+
+function canPullToRefreshOnPath(pathname: string): boolean {
+  // Never hijack Clips vertical snap scroll container
+  if (pathname === "/clips" || pathname.startsWith("/clips/")) return false;
+  return isTopLevel(pathname) || pathname === "/inbox" || pathname === "/hubs" || pathname === "/signals";
+}
 
 /** Touch-only gesture shortcuts. Every action here also has a visible control (bottom nav, back links, refresh). */
 export function GestureLayer() {
@@ -25,6 +32,7 @@ export function GestureLayer() {
   useEffect(() => {
     let start: { x: number; y: number; t: number; exempt: boolean; pulling: boolean } | null = null;
     let pullDist = 0;
+    let crossedThreshold = false;
     const onStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) {
         start = null;
@@ -39,9 +47,10 @@ export function GestureLayer() {
         y: t.clientY,
         t: performance.now(),
         exempt,
-        pulling: window.scrollY <= 0 && isTopLevel(pathRef.current),
+        pulling: window.scrollY <= 0 && canPullToRefreshOnPath(pathRef.current),
       };
       pullDist = 0;
+      crossedThreshold = false;
     };
     const onMove = (e: TouchEvent) => {
       if (!start || start.exempt || !start.pulling) return;
@@ -50,9 +59,14 @@ export function GestureLayer() {
       const dy = t.clientY - start.y;
       if (dy > 0 && Math.abs(t.clientX - start.x) < dy && window.scrollY <= 0) {
         pullDist = Math.min(dy * 0.5, PULL_TRIGGER_PX * 1.4);
+        if (pullDist >= PULL_TRIGGER_PX && !crossedThreshold) {
+          crossedThreshold = true;
+          void fireHaptic("light");
+        }
         setPull(pullDist);
       } else if (pullDist) {
         pullDist = 0;
+        crossedThreshold = false;
         setPull(0);
       }
     };
@@ -68,14 +82,20 @@ export function GestureLayer() {
       }
       const selection = window.getSelection()?.toString();
       if (pullDist) {
-        const go = shouldRefresh(window.scrollY, pullDist, pathRef.current);
+        const go =
+          window.scrollY <= 0 &&
+          pullDist >= PULL_TRIGGER_PX &&
+          (shouldRefresh(window.scrollY, pullDist, pathRef.current) ||
+            canPullToRefreshOnPath(pathRef.current));
         setPull(0);
         pullDist = 0;
+        crossedThreshold = false;
         if (go) {
           setRefreshing(true);
           try {
-            await qc.invalidateQueries();
+            await qc.invalidateQueries({ refetchType: "active" });
             await router.invalidate();
+            void fireHaptic("success");
           } finally {
             setRefreshing(false);
           }
@@ -92,11 +112,15 @@ export function GestureLayer() {
         pathname: pathRef.current,
       });
       if (r === "back") {
+        void fireHaptic("selection");
         if (window.history.length > 1) router.history.back();
         else navigate({ to: "/explore" });
       } else if (r) {
         const to = neighbourPath(pathRef.current, r);
-        if (to) navigate({ to });
+        if (to) {
+          void fireHaptic("selection");
+          navigate({ to });
+        }
       }
     };
     window.addEventListener("touchstart", onStart, { passive: true });
@@ -105,6 +129,7 @@ export function GestureLayer() {
     const onCancel = () => {
       start = null;
       pullDist = 0;
+      crossedThreshold = false;
       setPull(0);
     };
     window.addEventListener("touchcancel", onCancel, { passive: true });
@@ -118,17 +143,18 @@ export function GestureLayer() {
 
   if (!pull && !refreshing) return null;
   const ready = pull >= PULL_TRIGGER_PX;
+  const reduced = prefersReducedMotion();
   return (
     <div
       role="status"
       aria-live="polite"
       className="pointer-events-none fixed inset-x-0 top-20 z-40 flex justify-center"
-      style={{ transform: `translateY(${refreshing ? 8 : pull / 2}px)` }}
+      style={{ transform: reduced ? undefined : `translateY(${refreshing ? 8 : pull / 2}px)` }}
     >
       <span className="glass inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium">
         <RefreshCw
           className={refreshing ? "size-4 motion-safe:animate-spin" : "size-4"}
-          style={refreshing ? undefined : { transform: `rotate(${pull * 3}deg)` }}
+          style={refreshing || reduced ? undefined : { transform: `rotate(${pull * 3}deg)` }}
         />
         {refreshing ? "Refreshing…" : ready ? "Release to refresh" : "Pull to refresh"}
       </span>

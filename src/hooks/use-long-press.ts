@@ -1,5 +1,21 @@
 import { useEffect, useRef } from "react";
 import { isExemptTarget, LONG_PRESS_MS, LONG_PRESS_SLOP_PX } from "@/lib/gestures";
+import { fireHaptic } from "@/lib/haptics";
+
+function isLongPressExempt(el: Element | null): boolean {
+  if (!el) return true;
+  // Allow long-press on stretched feed-card overlay links (`data-card-link="true"`)
+  // while keeping normal interactive controls and text inputs strictly exempt.
+  if (el.matches('a[data-card-link="true"]')) return false;
+  if (el.closest("button,[role=button],[role=menuitem],input,textarea,select,video,audio,[data-no-gesture]")) {
+    return true;
+  }
+  const anchor = el.closest("a");
+  if (anchor && anchor.getAttribute("data-card-link") !== "true") {
+    return true;
+  }
+  return isExemptTarget(anchor ? null : el);
+}
 
 /** Touch long-press shortcut. Cancels on movement (scrolling) or text selection; swallows the click that follows. */
 export function useLongPress(onLongPress: () => void) {
@@ -21,15 +37,14 @@ export function useLongPress(onLongPress: () => void) {
     onPointerDown: (e: React.PointerEvent) => {
       fired.current = false;
       clear();
-      if (e.pointerType !== "touch" || isExemptTarget(e.target as Element)) return;
-      const t = e.target as Element;
-      if (t.closest("button,[role=button],[role=menuitem]")) return; // controls keep their own taps
+      if (e.pointerType !== "touch") return;
+      const t = e.target as Element | null;
+      if (isLongPressExempt(t)) return;
       origin.current = { x: e.clientX, y: e.clientY };
-      clear();
       timer.current = setTimeout(() => {
         if (window.getSelection()?.toString()) return;
         fired.current = true;
-        navigator.vibrate?.(10);
+        void fireHaptic("medium");
         onLongPress();
       }, LONG_PRESS_MS);
     },

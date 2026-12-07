@@ -1,12 +1,14 @@
+import { useState } from "react";
 import { createFileRoute, Link, useNavigate, notFound } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { ArrowLeft, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { pingQuery, pingUrl } from "@/lib/pings";
-import { parseStructuredPing } from "@/lib/structured-ping";
+import { parseStructuredPing } from "@/lib/validation";
 import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
-import { VerificationBadge } from "@/components/badges/VerificationBadge";
+import { VerificationBadge } from "@/components/verification/VerificationBadge";
+import { MediaGalleryLightbox } from "@/components/media/MediaGalleryLightbox";
 import { FounderAvatar } from "@/components/ping/Avatar";
 import { CategoryTag, CtaLink } from "@/components/ping/PingCard";
 import { LikeButton, PingMenu, ShareMenu } from "@/components/ping/PingActions";
@@ -91,6 +93,7 @@ function PingDetail() {
   const { data: ping } = useSuspenseQuery(pingQuery(id));
   if (!ping) return <MissingPing />;
 
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const name = ping.author?.display_name || ping.author?.username || "Founder";
   const url = pingUrl(ping.id);
   const structured = parseStructuredPing(ping);
@@ -102,6 +105,12 @@ function PingDetail() {
     }
   }
   const isVideo = (u: string) => /\.(mp4|webm|mov|m4v)(\?|$)/i.test(u) || /video/i.test(u);
+  const imageSlides = mediaUrls
+    .filter((u) => !isVideo(u))
+    .map((u, idx) => ({
+      url: u,
+      alt: structured.headline || `Media ${idx + 1} shared by ${name}`,
+    }));
 
   return (
     <div className="bg-hero">
@@ -203,19 +212,40 @@ function PingDetail() {
                     className="max-h-[70dvh] w-full object-contain bg-black/90"
                   />
                 ) : (
-                  <img
+                  <button
                     key={mUrl}
-                    src={mUrl}
-                    alt={structured.headline || `Media shared by ${name}`}
-                    loading="lazy"
-                    className={cn(
-                      "w-full object-cover",
-                      mediaUrls.length > 1 ? "h-56 sm:h-64" : "max-h-[70dvh] object-contain bg-black/5",
-                    )}
-                  />
+                    type="button"
+                    onClick={() => {
+                      const imgIdx = imageSlides.findIndex((s) => s.url === mUrl);
+                      if (imgIdx >= 0) setLightboxIndex(imgIdx);
+                    }}
+                    className="group relative block w-full overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    aria-label="Inspect photo full screen"
+                  >
+                    <img
+                      src={mUrl}
+                      alt={structured.headline || `Media shared by ${name}`}
+                      loading="lazy"
+                      className={cn(
+                        "w-full object-cover transition-transform duration-200 group-hover:scale-[1.01]",
+                        mediaUrls.length > 1 ? "h-56 sm:h-64" : "max-h-[70dvh] object-contain bg-black/5",
+                      )}
+                    />
+                  </button>
                 ),
               )}
             </div>
+          )}
+
+          {imageSlides.length > 0 && (
+            <MediaGalleryLightbox
+              items={imageSlides}
+              initialIndex={lightboxIndex ?? 0}
+              open={lightboxIndex !== null}
+              onOpenChange={(open) => {
+                if (!open) setLightboxIndex(null);
+              }}
+            />
           )}
 
           <MusicAttachmentBar targetType="ping" targetId={ping.id} />
