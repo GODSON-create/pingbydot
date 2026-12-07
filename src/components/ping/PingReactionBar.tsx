@@ -47,7 +47,7 @@ export function PingReactionBar({ pingId }: { pingId: string }) {
             aria-pressed={active}
             title={option.label}
             className={cn(
-              "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors",
+              "inline-flex min-h-9 sm:min-h-8 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
               active
                 ? "border-primary/50 bg-primary/15 text-foreground font-semibold"
                 : "border-border/60 bg-secondary/40 text-muted-foreground hover:border-border hover:text-foreground",

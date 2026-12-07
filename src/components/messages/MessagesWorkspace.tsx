@@ -362,14 +362,14 @@ export function MessagesWorkspace({
   return (
     <div
       className={cn(
-        "w-full max-w-7xl mx-auto flex flex-col",
+        "w-full max-w-[1400px] mx-auto flex flex-col",
         keyboardOpen
-          ? "px-2 sm:px-4 lg:px-6 pt-2 pb-1 h-[calc(100dvh-1rem)]"
+          ? "px-1.5 sm:px-4 lg:px-6 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)]"
           : activeConversationId
-            ? "px-2 sm:px-4 lg:px-6 pt-2 pb-2 h-[calc(100dvh-0.75rem)] md:h-[calc(100dvh-4.75rem)] lg:h-[calc(100dvh-5.75rem)]"
+            ? "px-1.5 sm:px-4 lg:px-6 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] h-[calc(100dvh-0.75rem)] md:h-[calc(100dvh-4.75rem)] lg:h-[calc(100dvh-5.5rem)]"
             : embeddedInInbox
               ? "px-2 sm:px-4 lg:px-6 pt-3 pb-2 h-[calc(100dvh-13rem)] md:h-[calc(100dvh-9.5rem)] lg:h-[calc(100dvh-6rem)]"
-              : "px-3 sm:px-4 lg:px-6 pt-3 pb-2 h-[calc(100dvh-9.25rem)] md:h-[calc(100dvh-4.75rem)] lg:h-[calc(100dvh-0.75rem)]",
+              : "px-2.5 sm:px-4 lg:px-6 pt-3 pb-2 h-[calc(100dvh-9.25rem)] md:h-[calc(100dvh-4.75rem)] lg:h-[calc(100dvh-1rem)]",
       )}
     >
       {inboxHeader}

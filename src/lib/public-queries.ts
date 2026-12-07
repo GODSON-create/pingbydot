@@ -13,7 +13,7 @@ function isMissingHubAvatarColumn(error: { code?: string; message?: string } | n
 }
 
 export const PUBLIC_PING_SELECT =
-  "id,user_id,category,content,image_url,cta_url,cta_label,created_at,updated_at,author:profiles!pings_user_id_fkey(id,username,display_name,avatar_url),likes(count),replies:comments!comments_ping_id_fkey(count),source_ping_id,source_comment_id,source_comment:comments!pings_source_comment_id_fkey(id,ping_id,content,deleted_at,author:profiles!comments_user_id_fkey(username,display_name))";
+  "id,user_id,category,content,headline,needs,offers,desired_outcome,image_url,media_urls,cta_url,cta_label,created_at,updated_at,author:profiles!pings_user_id_fkey(id,username,display_name,avatar_url),likes(count),replies:comments!comments_ping_id_fkey(count),source_ping_id,source_comment_id,source_comment:comments!pings_source_comment_id_fkey(id,ping_id,content,deleted_at,author:profiles!comments_user_id_fkey(username,display_name))";
 
 const COMMENT_SELECT =
   "id,ping_id,user_id,parent_id,root_id,depth,content,created_at,updated_at,deleted_at,author:profiles!comments_user_id_fkey(id,username,display_name,avatar_url),likes:comment_likes(count)";

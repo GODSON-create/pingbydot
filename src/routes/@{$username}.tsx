@@ -625,10 +625,10 @@ function ProfileContent({
   return (
     <div className="pb-24">
       <section className="bg-hero">
-        <div className="mx-auto max-w-4xl px-4 sm:px-5 pb-8 pt-8 sm:pt-12">
-          <div className="surface-card relative rounded-[2rem] p-6 sm:p-9 border border-border shadow-lift">
+        <div className="mx-auto max-w-5xl px-3 sm:px-5 pb-6 sm:pb-8 pt-5 sm:pt-10">
+          <div className="surface-card relative rounded-[1.75rem] sm:rounded-[2rem] p-4 sm:p-7 lg:p-9 border border-border shadow-lift">
             {/* Top-Right Three-Line Menu Button (opens full-height account & profile drawer) */}
-            <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-10">
+            <div className="absolute top-3.5 right-3.5 sm:top-6 sm:right-6 z-10">
               <Button
                 type="button"
                 variant="outline"
@@ -636,7 +636,7 @@ function ProfileContent({
                 onClick={() => openOverlay("profile-drawer")}
                 aria-label="Profile options menu"
                 title="Open account & profile menu"
-                className="size-10 rounded-full bg-card/90 shadow-sm hover:bg-secondary"
+                className="size-11 sm:size-10 rounded-full bg-card/90 shadow-sm hover:bg-secondary"
               >
                 <Menu className="size-5" />
                 <MoreVertical className="sr-only" />

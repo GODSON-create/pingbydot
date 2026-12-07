@@ -574,3 +574,26 @@ html[data-reduced-motion="true"] *::after {
     transform: none;
   }
 }
+
+/* Honor in-app AppearanceSettings reduced-motion toggle consistently across all components */
+[data-reduced-motion="true"] *,
+[data-reduced-motion="true"] *::before,
+[data-reduced-motion="true"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Mobile responsiveness, zero horizontal overflow, and fast-tap touch ergonomics */
+html,
+body {
+  overflow-x: clip;
+  overscroll-behavior-y: contain;
+}
+
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}

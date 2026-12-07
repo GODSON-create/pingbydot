@@ -300,7 +300,7 @@ function RootShellContent() {
       <SiteHeader />
       <PwaInstallAndUpdateBanner />
       <OfflineQueueBanner />
-      <div className="mx-auto w-full max-w-7xl flex flex-col lg:flex-row items-start min-h-screen overflow-x-clip">
+      <div className="mx-auto w-full max-w-[1440px] flex flex-col lg:flex-row items-start min-h-screen overflow-x-clip">
         <DesktopSidebar />
         <div
           className={`flex-1 min-w-0 w-full flex flex-col min-h-screen${
@@ -309,7 +309,6 @@ function RootShellContent() {
         >
           <main
             id="main"
-            key={pathname}
             className="animate-page-in flex-1 w-full min-w-0 overflow-x-clip"
           >
             <Outlet />

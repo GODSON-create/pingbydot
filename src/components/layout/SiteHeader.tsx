@@ -289,7 +289,7 @@ export function SiteHeader() {
             <button
               type="button"
               onClick={() => openOverlay("notifications")}
-              className="relative flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground transition-all"
+              className="relative flex size-11 sm:size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground transition-all"
               aria-label="Notifications"
               title="Notifications"
             >

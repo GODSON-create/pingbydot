@@ -405,17 +405,18 @@ export function MomentViewerModal({
         <DialogDescription className="sr-only">Interactive 24-hour story viewer</DialogDescription>
 
         <div className="relative flex h-full w-full flex-col justify-between overflow-hidden bg-black select-none">
-          {/* Progress Bars */}
-          <div className="absolute top-0 inset-x-0 z-30 flex items-center gap-1.5 p-3">
+          {/* Progress Bars (safe-area aware & GPU-composited scaleX) */}
+          <div className="absolute top-0 inset-x-0 z-30 flex items-center gap-1.5 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
             {currentSequence.moments.map((m, idx) => {
               const isPassed = idx < momentIdx;
               const isCurrent = idx === momentIdx;
+              const scale = isPassed ? 1 : isCurrent ? Math.max(0, Math.min(1, progress / 100)) : 0;
               return (
                 <div key={m.id} className="h-1 flex-1 overflow-hidden rounded-full bg-white/25">
                   <div
-                    className="h-full bg-white transition-all duration-75"
+                    className="h-full w-full origin-left bg-white transition-transform duration-75"
                     style={{
-                      width: isPassed ? "100%" : isCurrent ? `${progress}%` : "0%",
+                      transform: `scaleX(${scale})`,
                     }}
                   />
                 </div>
@@ -424,12 +425,12 @@ export function MomentViewerModal({
           </div>
 
           {/* Top Header */}
-          <header className="absolute top-5 inset-x-0 z-30 flex items-center justify-between px-4 text-white">
+          <header className="absolute top-[calc(1.35rem+env(safe-area-inset-top))] inset-x-0 z-30 flex items-center justify-between gap-2 px-3 sm:px-4 text-white">
             <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
                 onClick={() => onOpenChange(false)}
-                className="rounded-full bg-black/45 p-1.5 text-white/90 hover:bg-black/65 transition-colors shrink-0"
+                className="flex size-10 sm:size-9 items-center justify-center rounded-full bg-black/45 text-white/90 hover:bg-black/65 transition-colors shrink-0"
                 aria-label="Back to previous screen"
               >
                 <ArrowLeft className="size-4" />
@@ -485,11 +486,11 @@ export function MomentViewerModal({
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setIsPaused((p) => !p)}
-                className="rounded-full bg-black/45 p-2 text-white/90 hover:bg-black/65 transition-colors"
+                className="flex size-10 sm:size-9 items-center justify-center rounded-full bg-black/45 text-white/90 hover:bg-black/65 transition-colors"
                 aria-label={isPaused ? "Resume Moment" : "Pause Moment"}
               >
                 {isPaused ? <Play className="size-4" /> : <Pause className="size-4" />}
@@ -499,7 +500,7 @@ export function MomentViewerModal({
                 <button
                   type="button"
                   onClick={() => setIsMuted((m) => !m)}
-                  className="rounded-full bg-black/45 p-2 text-white/90 hover:bg-black/65 transition-colors"
+                  className="flex size-10 sm:size-9 items-center justify-center rounded-full bg-black/45 text-white/90 hover:bg-black/65 transition-colors"
                   aria-label={isMuted ? "Unmute video" : "Mute video"}
                 >
                   {isMuted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
@@ -508,7 +509,7 @@ export function MomentViewerModal({
 
               <DropdownMenu>
                 <DropdownMenuTrigger
-                  className="rounded-full bg-black/45 p-2 text-white/90 hover:bg-black/65 focus:outline-none"
+                  className="flex size-10 sm:size-9 items-center justify-center rounded-full bg-black/45 text-white/90 hover:bg-black/65 focus:outline-none"
                   aria-label="Moment options"
                 >
                   <MoreVertical className="size-4" />
@@ -581,7 +582,7 @@ export function MomentViewerModal({
               <button
                 type="button"
                 onClick={() => onOpenChange(false)}
-                className="rounded-full bg-black/45 p-2 text-white/90 hover:bg-black/65 transition-colors"
+                className="flex size-10 sm:size-9 items-center justify-center rounded-full bg-black/45 text-white/90 hover:bg-black/65 transition-colors"
                 aria-label="Close viewer"
               >
                 <X className="size-4" />
@@ -659,7 +660,7 @@ export function MomentViewerModal({
                 src={resolvedMomentUrl}
                 autoPlay
                 playsInline
-                preload="auto"
+                preload="metadata"
                 muted={isMuted}
                 loop={false}
                 onError={() => void handleMomentMediaError()}
@@ -823,8 +824,8 @@ export function MomentViewerModal({
             </div>
           )}
 
-          {/* Bottom Action Controls */}
-          <footer className="relative z-30 flex items-center gap-2 p-3 bg-black/70 backdrop-blur-md border-t border-white/10 text-white">
+          {/* Bottom Action Controls (safe-area aware for home indicator) */}
+          <footer className="relative z-30 flex items-center gap-2 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-black/70 backdrop-blur-md border-t border-white/10 text-white">
             {currentMoment.allow_comments && !isOwner && (
               <form onSubmit={handleSendReply} className="flex-1 flex items-center gap-2">
                 <Input
@@ -834,17 +835,17 @@ export function MomentViewerModal({
                   onFocus={() => setIsPaused(true)}
                   onBlur={() => setIsPaused(false)}
                   placeholder={`Reply to @${currentSequence.author.username}…`}
-                  className="h-9 rounded-full !bg-white/15 !border-white/15 text-xs !text-white placeholder:!text-white/60 focus-visible:ring-1 focus-visible:ring-[#c7f36b]"
+                  className="h-10 rounded-full !bg-white/15 !border-white/15 text-xs !text-white placeholder:!text-white/60 focus-visible:ring-1 focus-visible:ring-[#c7f36b]"
                 />
                 <Button
                   type="submit"
                   size="icon"
                   variant="ghost"
                   disabled={!replyText.trim() || replyMutation.isPending}
-                  className="size-8 rounded-full text-white hover:bg-white/20 shrink-0"
+                  className="size-10 rounded-full text-white hover:bg-white/20 shrink-0"
                   aria-label="Send reply"
                 >
-                  <Send className="size-3.5" />
+                  <Send className="size-4" />
                 </Button>
               </form>
             )}
