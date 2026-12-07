@@ -60,10 +60,8 @@ export const Route = createFileRoute("/api/v1/business/messages")({
         }
 
         const keyHash = await sha256Hex(token);
-        const { createClient } = await import("@supabase/supabase-js");
-        const adminClient = createClient(supabaseUrl, serviceRoleKey, {
-          auth: { persistSession: false, autoRefreshToken: false },
-        });
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const adminClient = supabaseAdmin as any;
 
         const { data: keyRecord, error: keyErr } = await adminClient.rpc("verify_api_key_hash", {
           p_key_hash: keyHash,
@@ -111,7 +109,7 @@ export const Route = createFileRoute("/api/v1/business/messages")({
           }
         }
 
-        // Enforce Builder Pro `developer.api_access` membership entitlement server-side
+        // Enforce Builder Pro `developer.api_access` membership entitlement server-side (FAIL CLOSED)
         const { data: entCheck, error: entErr } = await adminClient.rpc(
           "check_feature_entitlement",
           {
@@ -122,17 +120,25 @@ export const Route = createFileRoute("/api/v1/business/messages")({
             p_surface: "api_v1_business_messages",
           },
         );
+        if (entErr) {
+          return new Response(
+            JSON.stringify({
+              error: "Unable to verify Builder Pro API entitlement; access denied.",
+              code: "entitlement_verification_unavailable",
+            }),
+            { status: 503, headers: { "Content-Type": "application/json" } },
+          );
+        }
         if (
-          !entErr &&
-          entCheck &&
-          typeof entCheck === "object" &&
-          (entCheck as { allowed?: boolean }).allowed === false
+          !entCheck ||
+          typeof entCheck !== "object" ||
+          (entCheck as { allowed?: boolean }).allowed !== true
         ) {
           return new Response(
             JSON.stringify({
               error:
                 "Active Builder Pro membership or administrator grant required for Developer API access.",
-              code: (entCheck as { reason?: string }).reason ?? "tier_required",
+              code: (entCheck as { reason?: string } | null)?.reason ?? "tier_required",
               requiredTier: "builder_pro",
             }),
             { status: 403, headers: { "Content-Type": "application/json" } },

@@ -510,7 +510,7 @@ export const getAdminList = createServerFn({ method: "POST" })
     if (data.view === "businesses") {
       let q = (supabaseAdmin as any)
         .from("business_profiles")
-        .select("id,name,slug,category,location,verification_status,owner_id,created_at", {
+        .select("id,name,slug,category,location,verified_status,owner_id,created_at", {
           count: "exact",
         });
       if (search) q = q.or(`name.ilike.%${search}%,category.ilike.%${search}%`);
@@ -526,16 +526,16 @@ export const getAdminList = createServerFn({ method: "POST" })
       }
       return {
         view: "businesses" as const,
-        rows: (result.data ?? []) as Array<{
-          id: string;
-          name: string;
-          slug: string;
-          category: string;
-          location: string | null;
-          verification_status: string;
-          owner_id: string;
-          created_at: string;
-        }>,
+        rows: ((result.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
+          id: String(row["id"] ?? ""),
+          name: String(row["name"] ?? ""),
+          slug: String(row["slug"] ?? ""),
+          category: String(row["category"] ?? ""),
+          location: (row["location"] as string | null) ?? null,
+          verification_status: String(row["verified_status"] ?? "unverified"),
+          owner_id: String(row["owner_id"] ?? ""),
+          created_at: String(row["created_at"] ?? ""),
+        })),
         total: Number(result.count ?? 0),
         unmigrated: false,
       };
@@ -860,9 +860,9 @@ export const moderateBoostCampaign = createServerFn({ method: "POST" })
     );
     const { error } = await (context.supabase as any).rpc("admin_moderate_boost_campaign", {
       p_campaign_id: data.campaignId,
-      p_decision: data.decision,
+      p_action: data.decision,
       p_reason: data.reason,
-      p_refund_amount: data.refundAmount,
+      p_refund_dots: data.refundAmount,
     });
     if (error) throw new Error(error.message || "Couldn't moderate boost campaign.");
     return { ok: true };
@@ -1278,7 +1278,7 @@ export const discoverSpotlightCandidates = createServerFn({ method: "POST" })
         .limit(12),
       (supabaseAdmin as any)
         .from("business_profiles")
-        .select("id,owner_id,name,slug,category,verification_status,created_at")
+        .select("id,owner_id,name,slug,category,verified_status,created_at")
         .order("created_at", { ascending: false })
         .limit(12),
       (supabaseAdmin as any)
@@ -1289,22 +1289,39 @@ export const discoverSpotlightCandidates = createServerFn({ method: "POST" })
         .limit(10),
       (supabaseAdmin as any)
         .from("subscription_entitlements")
-        .select("user_id")
-        .eq("plan_slug", "pro")
-        .in("status", ["active", "cancelled"]),
+        .select("user_id,plan_slug,status,expires_at"),
       (supabaseAdmin as any)
         .from("account_subscriptions")
-        .select("user_id")
-        .eq("tier", "pro")
+        .select("user_id,tier,status,expires_at")
+        .in("tier", ["pro", "institution"])
         .in("status", ["active", "cancelled"]),
     ]);
 
+    const nowMs = Date.now();
+    const canonicalUserIds = new Set<string>();
     const proUserIds = new Set<string>();
-    for (const row of (proEntRes.data ?? []) as Array<{ user_id: string }>) {
-      if (row.user_id) proUserIds.add(row.user_id);
+    for (const row of (proEntRes.data ?? []) as Array<{
+      user_id?: string;
+      plan_slug?: string;
+      status?: string;
+      expires_at?: string | null;
+    }>) {
+      if (!row.user_id) continue;
+      canonicalUserIds.add(row.user_id);
+      const activeStatus = row.status === "active" || row.status === "cancelled";
+      const unexpired = !row.expires_at || Date.parse(row.expires_at) > nowMs;
+      if (activeStatus && unexpired && (row.plan_slug === "pro" || row.plan_slug === "business")) {
+        proUserIds.add(row.user_id);
+      }
     }
-    for (const row of (proSubRes.data ?? []) as Array<{ user_id: string }>) {
-      if (row.user_id) proUserIds.add(row.user_id);
+    for (const row of (proSubRes.data ?? []) as Array<{
+      user_id?: string;
+      expires_at?: string | null;
+    }>) {
+      if (!row.user_id || canonicalUserIds.has(row.user_id)) continue;
+      if (!row.expires_at || Date.parse(row.expires_at) > nowMs) {
+        proUserIds.add(row.user_id);
+      }
     }
 
     type DiscoveredItem = {

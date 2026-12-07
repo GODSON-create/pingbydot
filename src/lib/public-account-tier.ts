@@ -17,6 +17,25 @@ interface PendingLookup {
 const pendingLookups = new Map<string, PendingLookup[]>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
+async function fetchBatchedRpcPublicTiers(
+  userIds: string[],
+): Promise<Record<string, MembershipTier> | null> {
+  try {
+    const { data, error } = await (supabase as any).rpc("get_public_account_tiers", {
+      p_user_ids: userIds,
+    });
+    if (error || !data || typeof data !== "object") return null;
+    const result: Record<string, MembershipTier> = {};
+    for (const id of userIds) {
+      const rawTier = (data as Record<string, unknown>)[id];
+      result[id] = normalizeMembershipTier(typeof rawTier === "string" ? rawTier : null);
+    }
+    return result;
+  } catch {
+    return null;
+  }
+}
+
 async function fetchLegacyPublicTier(userId: string): Promise<MembershipTier> {
   try {
     const { data, error } = await supabase.rpc("get_public_account_tier", {
@@ -48,9 +67,16 @@ async function flushBatch(): Promise<void> {
           resolvedMap = res.tiers;
         }
       } catch {
-        // Fall back to public RPC when server function is unavailable (e.g. unit test / static preview)
+        // Fall back to unified Supabase RPC when web server function is unavailable
         resolvedMap = null;
       }
+    }
+
+    // Native Capacitor and web fallback both query the authoritative batched SQL RPC
+    // `get_public_account_tiers` (migration 0050), which resolves `public.subscription_entitlements`
+    // identically to the server function so admin-granted Builder Pro/Plus never disappears on native.
+    if (!resolvedMap) {
+      resolvedMap = await fetchBatchedRpcPublicTiers(userIds);
     }
 
     if (resolvedMap) {
