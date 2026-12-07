@@ -27,6 +27,8 @@ import { SiteHeader } from "@/components/layout/SiteHeader";
 import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { BottomNav, isClipsPath, shouldHideBottomNav } from "@/components/layout/BottomNav";
+import { FloatingPingChat } from "@/components/chat/FloatingPingChat";
+import { MobileHubsSignalsDrawer } from "@/components/layout/MobileHubsSignalsDrawer";
 import { CreateStackModal } from "@/components/layout/CreateStackModal";
 import { BootSplashScreen } from "@/components/layout/BootSplashScreen";
 import { GestureLayer } from "@/components/layout/GestureLayer";
@@ -317,6 +319,8 @@ function RootShellContent() {
         </div>
       </div>
       <BottomNav />
+      <FloatingPingChat />
+      <MobileHubsSignalsDrawer />
       <CreateStackModal open={isOpen("create")} onOpenChange={onOpenChangeFor("create")} />
       <GestureLayer />
 

@@ -16,8 +16,10 @@
 | `minSdk` / `targetSdk` / `compileSdk` | `24` / `36` / `36` |
 | `android:allowBackup` | `false` *(verified in compiled binary manifest via `aapt2 dump xmltree`)* |
 | `android:debuggable` | `true` *(debug QA build)* |
-| APK Size | `14,962,436 bytes` (`14.27 MB`) |
-| SHA-256 Checksum | `5ce6c7755ba5f5f658f4de30aaeeac6fe0cf6f034a134db5eebd9a63b0ad69e3` |
+| APK Size | `17,218,881 bytes` (`16.42 MB`) |
+| SHA-256 Checksum | `57267235d5428ce33dc5e58f338e976f082cadbaf56d6ce071f905a48fc92c31` |
+| R8 Release APK Verification *(Unsigned — local keystore absent)* | `android/app/build/outputs/apk/release/app-release-unsigned.apk` (`7,162,690 bytes` / `6.83 MB`, SHA-256 `5f6bc36e98870d3cd21a3d7f19a2f7de7a062b2646c42637cca8c59e1e10d523`) |
+| Google Play Release AAB Verification *(Unsigned — local keystore absent)* | `android/app/build/outputs/bundle/release/app-release.aab` (`8,119,387 bytes` / `7.74 MB`, SHA-256 `36c5e1192462e7af2d3211eaba325fbce1906083e08541713c5c9cabbc07c62b`) |
 | Bundled Capacitor Plugins (`11`) | `@capacitor/app`, `@capacitor/browser`, `@capacitor/camera`, `@capacitor/haptics`, `@capacitor/keyboard`, `@capacitor/local-notifications`, `@capacitor/network`, `@capacitor/push-notifications`, `@capacitor/share`, `@capacitor/splash-screen`, `@capacitor/status-bar` |
 | Bundled Tier Badge SVGs | `tier-standard-silver.svg`, `tier-builder-plus-green.svg`, `tier-builder-pro-gold.svg` |
 | Physical Device Status During Build Session | **NOT INSTALLED / DEVICE-PENDING** (`adb devices -l` reported `0` attached devices) |
@@ -28,7 +30,7 @@
 # 1. Enable USB Debugging on the Android phone and connect via USB
 adb devices -l
 
-# 2. Verify SHA-256 matches 5ce6c7755ba5f5f658f4de30aaeeac6fe0cf6f034a134db5eebd9a63b0ad69e3
+# 2. Verify SHA-256 matches 57267235d5428ce33dc5e58f338e976f082cadbaf56d6ce071f905a48fc92c31
 Get-FileHash android\app\build\outputs\apk\debug\app-debug.apk -Algorithm SHA256
 
 # 3. Install (replace existing debug build if present)
@@ -108,6 +110,8 @@ adb logcat -s Capacitor AndroidRuntime Chromium
 | E3 | Voice note hold-to-record, slide-cancel, slide-lock & tap fallback | Holding mic >200ms starts recording; sliding left cancels with warning haptic; sliding up locks hands-free recording; single-tap recording + Stop/Discard/Preview/Send remains usable with ≥40px buttons. | `[ ]` | |
 | E4 | Keyboard resize & send flow | Opening Android soft keyboard (`adjustResize`) keeps chat composer visible above keyboard with bottom safe-area clearance; no horizontal overflow. | `[ ]` | |
 | E5 | Push notification DM deep link | Opening `/inbox?conversation=<id>` or `/inbox?conversationId=<id>` navigates directly to the matching DM conversation. | `[ ]` | |
+| E6 | Floating Ping Chat launcher & sheet | Circular PingMark launcher appears on Explore, Clips, and Profile (hidden on Inbox/Hubs/Signals/keyboard), displays live unread count, opens full-screen safe-area chat sheet synced with Inbox, and returns cleanly on Close or Android Back. | `[ ]` | |
+| E7 | Swipe navigation for Hubs & Signals | Swiping left on Explore/Profile (or from the safe right-edge strip on Clips) slides open the Hubs & Signals drawer without horizontal overflow; tab selection persists; Back button, rightward swipe, or Android hardware Back returns cleanly. | `[ ]` | |
 
 ### F. Navigation, Pull-to-Refresh, Notifications, Haptics & Account Controls
 

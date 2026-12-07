@@ -1402,7 +1402,6 @@ function PingClipsPage() {
           <>
             <div
               ref={feedScrollRef}
-              data-no-gesture="true"
               aria-label="Vertical Clips feed"
               className="h-full w-full overflow-y-auto snap-y snap-mandatory scroll-smooth scrollbar-none"
             >

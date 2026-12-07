@@ -8,7 +8,9 @@ export type NavOverlayId =
   | "header-account"
   | "sidebar-account"
   | "profile-drawer"
-  | "chat-peer-profile";
+  | "chat-peer-profile"
+  | "floating-chat"
+  | "mobile-hubs-signals";
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = "ping_desktop_sidebar_collapsed_v1";
 

@@ -490,14 +490,18 @@ export function ExploreDiscoveryView({
         >
           {DISCOVERY_FILTERS.map((f) => {
             const isSelected = activeFilter === f.id;
+            // On mobile, Hubs & Signals are accessed via leftward swipe rather than visible top-navigation options
+            const hideOnMobileTopNav = f.id === "communities" || f.id === "signals";
             return (
               <button
                 key={f.id}
                 type="button"
                 onClick={() => setActiveFilter(f.id)}
                 aria-pressed={isSelected}
+                data-mobile-hidden-hubs-signals={hideOnMobileTopNav ? "true" : undefined}
                 className={cn(
                   "shrink-0 min-h-10 sm:min-h-9 rounded-full border px-4 py-2 text-xs font-semibold transition-colors",
+                  hideOnMobileTopNav && "hidden md:inline-flex",
                   isSelected
                     ? "border-foreground bg-foreground text-background shadow-sm"
                     : "border-border bg-card text-foreground hover:bg-secondary",
