@@ -155,16 +155,14 @@ describe("Authoritative Supabase Google OAuth Flow & Navigation Theme Removal", 
     isFirebaseGoogleAuthConfiguredMock.mockReturnValue(false);
   });
 
-  it("uses Supabase OAuth PKCE directly on web and never invokes Firebase popup as primary auth", async () => {
+  it("uses Supabase OAuth PKCE directly on web without client-side fetch probing or Firebase fallback", async () => {
     supabaseSignInWithOAuthMock.mockResolvedValueOnce({
       data: {
         url: "https://exlttyafomvqfwgzzjrm.supabase.co/auth/v1/authorize?provider=google&code_challenge=abc&code_challenge_method=s256",
       },
       error: null,
     });
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce({ type: "opaqueredirect", status: 0 } as unknown as Response);
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
 
     renderWithQuery(<GoogleButton label="Continue with Google" next="/explore" />);
     fireEvent.click(screen.getByRole("button", { name: /Continue with Google/i }));
@@ -174,44 +172,38 @@ describe("Authoritative Supabase Google OAuth Flow & Navigation Theme Removal", 
         expect.objectContaining({
           provider: "google",
           options: expect.objectContaining({
-            skipBrowserRedirect: true,
             redirectTo: expect.stringContaining("/app/login?next=%2Fexplore"),
+            queryParams: { prompt: "select_account" },
           }),
         }),
       );
     });
+    const callArgs = supabaseSignInWithOAuthMock.mock.calls[0]?.[0];
+    expect(callArgs?.options?.skipBrowserRedirect).toBeUndefined();
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(signInWithGooglePopupMock).not.toHaveBeenCalled();
     expect(toastErrorMock).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });
 
-  it("surfaces a persistent inline alert and toast without falling back to Firebase when Supabase OAuth secret is missing", async () => {
+  it("surfaces the actual Supabase OAuth error accurately without replacing it with a misleading credentials-not-saved message", async () => {
     supabaseSignInWithOAuthMock.mockResolvedValueOnce({
-      data: {
-        url: "https://exlttyafomvqfwgzzjrm.supabase.co/auth/v1/authorize?provider=google",
-      },
-      error: null,
+      data: { url: null },
+      error: { message: "Unsupported provider: missing OAuth secret" },
     });
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          code: 400,
-          error_code: "validation_failed",
-          msg: "Unsupported provider: missing OAuth secret",
-        }),
-        { status: 400, headers: { "Content-Type": "application/json" } },
-      ),
-    );
 
     const view = renderWithQuery(<GoogleButton label="Continue with Google" />);
     fireEvent.click(screen.getByRole("button", { name: /Continue with Google/i }));
 
     await waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toMatch(/Supabase Authentication/i);
-      expect(toastErrorMock).toHaveBeenCalledWith(expect.stringMatching(/Supabase Authentication/i));
+      const alertText = screen.getByRole("alert").textContent ?? "";
+      expect(alertText).toContain("Unsupported provider: missing OAuth secret");
+      expect(alertText).not.toMatch(/not yet saved/i);
+      expect(toastErrorMock).toHaveBeenCalledWith(
+        expect.stringContaining("Unsupported provider: missing OAuth secret"),
+      );
     });
     expect(signInWithGooglePopupMock).not.toHaveBeenCalled();
-    fetchSpy.mockRestore();
     view.unmount();
   });
 

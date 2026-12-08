@@ -7,10 +7,9 @@ import { isFirebaseGoogleAuthConfigured, signInWithGooglePopup } from "@/lib/fir
 import {
   formatGoogleAuthError,
   isFirebaseWebPreviewAuthAllowed,
-  isSupabaseMissingOAuthSecretError,
   resolveGoogleAuthStrategy,
-  SUPABASE_GOOGLE_OAUTH_SETUP_GUIDANCE,
 } from "@/lib/google-oauth-helpers";
+import { sanitizeErrorMessage } from "@/lib/error-diagnostics";
 import { fireHaptic } from "@/lib/haptics";
 import { getAuthRedirectUri, isNative, openNativeAuthBrowser } from "@/lib/native";
 import { trackEvent } from "@/lib/telemetry";
@@ -225,11 +224,14 @@ export function GoogleButton({
             }
 
             // 3. Authoritative production web (`www.justping.cv`) & native Capacitor (`pingbydot://login`) Supabase OAuth PKCE flow.
+            // On web, let Supabase Auth perform the standard OAuth PKCE browser redirect directly without
+            // unreliable client-side `fetch()` pre-flight probes or hardcoded credential assumptions.
+            // On native Capacitor, use `skipBrowserRedirect: true` so OAuth opens in Chrome Custom Tabs / SFSafariViewController.
             const { data, error } = await supabase.auth.signInWithOAuth({
               provider: "google",
               options: {
                 redirectTo: redirectUri,
-                skipBrowserRedirect: true,
+                ...(isNative ? { skipBrowserRedirect: true } : {}),
                 queryParams: {
                   prompt: "select_account",
                 },
@@ -237,67 +239,33 @@ export function GoogleButton({
             });
 
             if (error) {
-              const msg = error.message || "";
-              if (
-                isSupabaseMissingOAuthSecretError(msg) ||
-                /missing oauth secret|unsupported provider/i.test(msg)
-              ) {
-                reportError(SUPABASE_GOOGLE_OAUTH_SETUP_GUIDANCE);
-              } else {
-                reportError(msg || "Google sign-in didn't work. Try again.");
+              const msg = sanitizeErrorMessage(error.message);
+              reportError(msg || "Google sign-in couldn't be started. Please try again.");
+              return;
+            }
+
+            if (isNative) {
+              if (data?.url) {
+                launchExternalOrBrowser(data.url);
+                setPending(false);
+                return;
               }
+              reportError("Could not start Google sign-in. Try email & password instead.");
               return;
             }
 
             if (data?.url) {
-              try {
-                const authProbe = await fetch(data.url, {
-                  method: "GET",
-                  redirect: "manual",
-                  credentials: "omit",
-                });
-                if (authProbe.status >= 400) {
-                  let serverMsg = "";
-                  try {
-                    const payload = (await authProbe.json()) as {
-                      msg?: string;
-                      error_description?: string;
-                      message?: string;
-                    };
-                    serverMsg = payload.msg || payload.error_description || payload.message || "";
-                  } catch {
-                    serverMsg = "";
-                  }
-                  if (
-                    isSupabaseMissingOAuthSecretError(serverMsg) ||
-                    /missing oauth secret|unsupported provider/i.test(serverMsg)
-                  ) {
-                    reportError(SUPABASE_GOOGLE_OAUTH_SETUP_GUIDANCE);
-                  } else {
-                    reportError(
-                      serverMsg || "Google sign-in is unavailable right now. Try email & password.",
-                    );
-                  }
-                  return;
-                }
-                // 3xx, opaque redirect, or non-error response -> proceed directly to Supabase OAuth PKCE redirect.
-                launchExternalOrBrowser(data.url);
-                if (isNative) setPending(false);
-                return;
-              } catch {
-                if (typeof navigator !== "undefined" && !navigator.onLine) {
-                  reportError("You appear to be offline. Reconnect and try again.");
-                  return;
-                }
-                launchExternalOrBrowser(data.url);
-                if (isNative) setPending(false);
-                return;
-              }
+              return;
             }
 
             reportError("Could not start Google sign-in. Try email & password instead.");
-          } catch {
-            reportError("Couldn't connect to Google sign-in. Try again.");
+          } catch (err) {
+            if (typeof navigator !== "undefined" && !navigator.onLine) {
+              reportError("You appear to be offline. Reconnect and try again.");
+              return;
+            }
+            const msg = err instanceof Error ? sanitizeErrorMessage(err.message) : "";
+            reportError(msg || "Couldn't connect to Google sign-in. Try again.");
           }
         }}
       >

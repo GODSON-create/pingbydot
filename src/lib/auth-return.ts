@@ -1,8 +1,4 @@
 import { sanitizeErrorMessage } from "./error-diagnostics";
-import {
-  isSupabaseMissingOAuthSecretError,
-  SUPABASE_GOOGLE_OAUTH_SETUP_GUIDANCE,
-} from "./google-oauth-helpers";
 import { stripAppBasePath } from "./site";
 
 export interface AuthCallbackParams {
@@ -124,9 +120,6 @@ export function formatAuthCallbackError(
     combined.includes("canceled")
   ) {
     return "Google sign-in was cancelled. You can try again or sign in with email.";
-  }
-  if (isSupabaseMissingOAuthSecretError(raw)) {
-    return SUPABASE_GOOGLE_OAUTH_SETUP_GUIDANCE;
   }
   if (
     combined.includes("code verifier") ||

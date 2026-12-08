@@ -265,7 +265,7 @@ describe("Ping Permanent Authentication Stabilization Suite", () => {
     ).toBe("supabase_oauth");
   });
 
-  it("launches Supabase PKCE Google OAuth with /app/login redirect and surfaces persistent inline error on HTTP 400 missing secret", async () => {
+  it("launches Supabase PKCE Google OAuth directly on web without fetch probing and surfaces real Supabase errors accurately", async () => {
     const onError = vi.fn();
     supabaseAuthMock.auth.signInWithOAuth.mockResolvedValueOnce({
       data: {
@@ -273,9 +273,7 @@ describe("Ping Permanent Authentication Stabilization Suite", () => {
       },
       error: null,
     });
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce({ type: "opaqueredirect", status: 0 } as unknown as Response);
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
 
     const view1 = render(
       <GoogleButton label="Continue with Google" next="/inbox?section=hubs" onError={onError} />,
@@ -283,36 +281,33 @@ describe("Ping Permanent Authentication Stabilization Suite", () => {
     fireEvent.click(screen.getByRole("button", { name: /Continue with Google/i }));
 
     await waitFor(() => {
-      expect(openNativeAuthBrowserMock).toHaveBeenCalledWith(
-        expect.stringContaining("exlttyafomvqfwgzzjrm.supabase.co/auth/v1/authorize"),
+      expect(supabaseAuthMock.auth.signInWithOAuth).toHaveBeenCalledWith(
+        expect.objectContaining({
+          provider: "google",
+          options: expect.objectContaining({
+            redirectTo: expect.stringContaining("/app/login?next=%2Finbox%3Fsection%3Dhubs"),
+            queryParams: { prompt: "select_account" },
+          }),
+        }),
       );
     });
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(onError).toHaveBeenCalledWith(null);
     view1.unmount();
 
-    // Missing OAuth secret returns HTTP 400 -> persistent error via onError + toast
+    // Supabase OAuth error is surfaced verbatim (sanitized), never replaced with a misleading credentials-not-saved claim
     supabaseAuthMock.auth.signInWithOAuth.mockResolvedValueOnce({
-      data: {
-        url: "https://exlttyafomvqfwgzzjrm.supabase.co/auth/v1/authorize?provider=google",
-      },
-      error: null,
+      data: { url: null },
+      error: { message: "Unsupported provider: missing OAuth secret" },
     });
-    fetchSpy.mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          code: 400,
-          error_code: "validation_failed",
-          msg: "Unsupported provider: missing OAuth secret",
-        }),
-        { status: 400, headers: { "Content-Type": "application/json" } },
-      ),
-    );
 
     const view2 = render(<GoogleButton label="Continue with Google" next="/explore" />);
     fireEvent.click(screen.getByRole("button", { name: /Continue with Google/i }));
 
     await waitFor(() => {
-      expect(screen.getByRole("alert").textContent).toMatch(/Supabase Authentication/i);
+      const alertText = screen.getByRole("alert").textContent ?? "";
+      expect(alertText).toContain("Unsupported provider: missing OAuth secret");
+      expect(alertText).not.toMatch(/not yet saved/i);
     });
     fetchSpy.mockRestore();
     view2.unmount();
@@ -345,8 +340,8 @@ describe("Ping Permanent Authentication Stabilization Suite", () => {
     expect(
       formatAuthCallbackError("invalid request: both auth code and code verifier should be non-empty"),
     ).toMatch(/expired/i);
-    expect(formatAuthCallbackError("Unsupported provider: missing OAuth secret")).toMatch(
-      /Supabase Authentication/i,
+    expect(formatAuthCallbackError("Unsupported provider: missing OAuth secret")).toBe(
+      "Unsupported provider: missing OAuth secret",
     );
   });
 

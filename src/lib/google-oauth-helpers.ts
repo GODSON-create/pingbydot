@@ -280,9 +280,6 @@ export function formatGoogleAuthError(error: unknown): {
 
 export type GoogleAuthStrategy = "lovable_broker" | "supabase_oauth" | "firebase_popup";
 
-export const SUPABASE_GOOGLE_OAUTH_SETUP_GUIDANCE =
-  "Google sign-in is temporarily unavailable because the Google OAuth Client ID and Client Secret are not yet saved in Supabase Authentication → Providers → Google. Sign in with your email & password in the meantime.";
-
 /**
  * Detects canonical production Ping domains where Supabase Auth is unconditionally
  * the sole web identity & session provider.
@@ -326,14 +323,6 @@ export function isFirebaseWebPreviewAuthAllowed(
       resolvedHost,
     )
   );
-}
-
-/**
- * Detects the canonical Supabase Auth missing Google OAuth provider configuration error.
- */
-export function isSupabaseMissingOAuthSecretError(message: string | null | undefined): boolean {
-  if (!message) return false;
-  return /missing oauth secret|unsupported provider|provider is not enabled/i.test(message);
 }
 
 /**
