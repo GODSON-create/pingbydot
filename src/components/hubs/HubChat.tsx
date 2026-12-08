@@ -565,7 +565,7 @@ export function HubChat({ hubId, isMember, isPrivate, isStaff = false }: HubChat
                                 msg.media_url,
                               ) || /\.(mp3|m4a|ogg|wav|aac)(\?|$)/i.test(msg.media_url)
                                 ? "audio"
-                                : undefined
+                                : null
                             }
                             isOwnMessage={isMe}
                           />
