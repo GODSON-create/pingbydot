@@ -23,6 +23,11 @@
 
 - [x] Fix all current preview typecheck errors and verify a clean result.
 
+# Scoped security fixes
+
+- [x] Keep Ping Learn lesson content and answer keys out of the public app bundle; gate delivery by course entitlement.
+- [ ] Revoke the legacy Signal publisher permission bypass; blocked until migration history can be repaired without running the unrelated Clips storage change that makes its bucket public.
+
 # Ping V2 (Connections and mobile navigation resumed; other modules out of scope)
 
 - [x] Day 1: SEO metadata, JSON-LD, sitemap.xml, robots.txt, logo integration points (official logo still pending).
