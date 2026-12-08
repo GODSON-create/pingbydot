@@ -328,11 +328,11 @@ import {
   BUILDER_PLUS_PRICE_NGN,
   BUILDER_PRO_PRICE_NGN,
   DEFAULT_COURSE_RELEASE_SCHEDULE,
-  PING_LEARN_COURSES,
   gradeCourseAssessment,
   resolveLearnEntitlements,
   type CourseProgressRecord,
 } from "@/lib/learn";
+import { PING_LEARN_COURSES } from "@/lib/learn-courses.server";
 import {
   PING_OFFICIAL_ACCOUNT,
   computeSpotlightMeritScore,

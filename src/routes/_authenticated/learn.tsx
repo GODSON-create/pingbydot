@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { format } from "date-fns";
 import {
   Award,
@@ -26,16 +27,18 @@ import {
   AGGREGATE_LIBRARY_REFERENCE_VALUE_USD,
   BUILDER_PLUS_PRICE_NGN,
   BUILDER_PRO_PRICE_NGN,
-  PING_LEARN_COURSES,
+  PING_LEARN_COURSE_CATALOG,
+  checkCourseAssessmentEligibility,
   courseReleaseScheduleQuery,
-  gradeCourseAssessment,
   myCourseEntitlementsQuery,
   myLearnProgressQuery,
   resolveLearnEntitlements,
   useRecordLessonProgress,
   useSubmitCourseAssessment,
-  type LearnCourse,
+  type LearnCourseContent,
+  type LearnCourseSummary,
 } from "@/lib/learn";
+import { getMyLearnCourseBundle } from "@/lib/learn.functions";
 import { AccountStatusBadges } from "@/components/badges/AccountStatusBadges";
 import { Button } from "@/components/ui/button";
 import {
@@ -72,6 +75,19 @@ function tierToPlanSlug(tier?: AccountTier): MembershipSlug {
 
 function PingLearnPage() {
   const { user } = useAuth();
+  const loadLearnCourseBundle = useServerFn(getMyLearnCourseBundle);
+  const learnCourseBundleQuery = useQuery({
+    queryKey: ["learn-course-content", user?.id],
+    enabled: Boolean(user?.id),
+    staleTime: 60_000,
+    queryFn: () => loadLearnCourseBundle(),
+  });
+  const courseCatalog = learnCourseBundleQuery.data?.catalog ?? PING_LEARN_COURSE_CATALOG;
+  const courseContentBySlug = useMemo(
+    () =>
+      new Map((learnCourseBundleQuery.data?.courses ?? []).map((course) => [course.slug, course])),
+    [learnCourseBundleQuery.data?.courses],
+  );
   const { data: dotSummary } = useQuery(dotSummaryQuery(user?.id));
   const { data: subEnt } = useQuery(mySubscriptionEntitlementQuery(user?.id));
   const { data: scheduleState } = useQuery(courseReleaseScheduleQuery());
@@ -81,7 +97,7 @@ function PingLearnPage() {
   const recordLesson = useRecordLessonProgress(user?.id);
   const submitAssessment = useSubmitCourseAssessment(user?.id);
 
-  const [selectedCourse, setSelectedCourse] = useState<LearnCourse | null>(null);
+  const [selectedCourse, setSelectedCourse] = useState<LearnCourseContent | null>(null);
   const [exerciseDrafts, setExerciseDrafts] = useState<Record<string, string>>({});
   const [assessmentAnswers, setAssessmentAnswers] = useState<Record<string, number>>({});
   const [showAssessment, setShowAssessment] = useState(false);
@@ -130,27 +146,34 @@ function PingLearnPage() {
 
   const earnedCertificates = useMemo(
     () =>
-      PING_LEARN_COURSES.map((course) => ({
-        course,
-        progress: progressBySlug[course.slug],
-      })).filter((row) => Boolean(row.progress?.assessmentPassed && row.progress?.certificateCode)),
-    [progressBySlug],
+      courseCatalog
+        .map((course) => ({
+          course,
+          progress: progressBySlug[course.slug],
+        }))
+        .filter((row) => Boolean(row.progress?.assessmentPassed && row.progress?.certificateCode)),
+    [courseCatalog, progressBySlug],
   );
 
-  const openCourseWorkspace = (course: LearnCourse) => {
+  const openCourseWorkspace = (course: LearnCourseSummary) => {
     const ent = entitlementBySlug.get(course.slug);
     if (!ent || (ent.accessStatus !== "active" && ent.accessStatus !== "completed_retained")) {
       toast.info(ent?.lockReason || "Upgrade your membership to unlock this course.");
       return;
     }
-    setSelectedCourse(course);
+    const content = courseContentBySlug.get(course.slug);
+    if (!content) {
+      toast.error("Course access could not be verified. Please retry.");
+      return;
+    }
+    setSelectedCourse(content);
     setShowAssessment(false);
     setAssessmentAnswers({});
     setExerciseDrafts(progressBySlug[course.slug]?.submittedExercises ?? {});
   };
 
   const handleCompleteLesson = async (
-    course: LearnCourse,
+    course: LearnCourseContent,
     lessonId: string,
     hasExercise: boolean,
   ) => {
@@ -171,28 +194,30 @@ function PingLearnPage() {
     }
   };
 
-  const handleSubmitAssessment = async (course: LearnCourse) => {
-    const grade = gradeCourseAssessment({
+  const handleSubmitAssessment = async (course: LearnCourseContent) => {
+    const eligibility = checkCourseAssessmentEligibility({
       course,
       progress: progressBySlug[course.slug],
-      answers: assessmentAnswers,
     });
-    if (!grade.eligibleForAssessment) {
-      toast.error(grade.missingRequirements.join(" · "));
+    if (!eligibility.eligibleForAssessment) {
+      toast.error(eligibility.missingRequirements.join(" · "));
       return;
     }
     try {
-      const res = await submitAssessment.mutateAsync({ course, score: grade.score });
+      const res = await submitAssessment.mutateAsync({
+        courseSlug: course.slug,
+        answers: assessmentAnswers,
+      });
       if (res.passed) {
         toast.success(
-          `Congratulations! Passed (${grade.score}%) — Permanent certificate ${res.certificateCode ?? ""} issued${
+          `Congratulations! Passed (${res.score}%) — Permanent certificate ${res.certificateCode ?? ""} issued${
             res.grantDotReleased > 0 ? ` (+${res.grantDotReleased} DOT milestone grant)` : ""
           }.`,
         );
         setShowAssessment(false);
       } else {
         toast.error(
-          `Score ${grade.score}% — minimum passing score is ${course.minAssessmentScore}%. Review lessons and retry.`,
+          `Score ${res.score}% — minimum passing score is ${course.minAssessmentScore}%. Review lessons and retry.`,
         );
       }
     } catch (err) {
@@ -268,8 +293,8 @@ function PingLearnPage() {
               Curriculum Progress
             </p>
             <p className="font-display text-lg font-extrabold text-foreground tabular-nums">
-              {resolved.unlockedCount} / {PING_LEARN_COURSES.length} Unlocked ·{" "}
-              {resolved.completedCount} Certified
+              {resolved.unlockedCount} / {courseCatalog.length} Unlocked · {resolved.completedCount}{" "}
+              Certified
             </p>
             <p className="text-muted-foreground leading-relaxed">
               Completed lessons, practical submissions, milestones, and earned certificates are
@@ -375,12 +400,28 @@ function PingLearnPage() {
         </div>
 
         <div className="grid gap-4 md:grid-cols-2">
-          {PING_LEARN_COURSES.map((course) => {
+          {learnCourseBundleQuery.isError && (
+            <div
+              className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm"
+              role="alert"
+            >
+              <span>Course access could not be verified. Your learning progress is unchanged.</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => void learnCourseBundleQuery.refetch()}
+              >
+                Retry
+              </Button>
+            </div>
+          )}
+          {courseCatalog.map((course) => {
             const ent = entitlementBySlug.get(course.slug);
             const prog = progressBySlug[course.slug];
             const status = ent?.accessStatus ?? "locked";
             const completedLessonsCount = prog?.completedLessonIds.length ?? 0;
-            const pct = Math.round((completedLessonsCount / course.lessons.length) * 100);
+            const pct = Math.round((completedLessonsCount / course.lessonCount) * 100);
             const isOpenable = status === "active" || status === "completed_retained";
 
             return (
@@ -449,7 +490,7 @@ function PingLearnPage() {
                   <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
                     <span>Ref Value: ${course.referenceValueUsd.toLocaleString()}</span>
                     <span>·</span>
-                    <span>{course.lessons.length} Lessons</span>
+                    <span>{course.lessonCount} Lessons</span>
                     <span>·</span>
                     <span>Pass ≥ {course.minAssessmentScore}%</span>
                     <span>·</span>
@@ -461,7 +502,7 @@ function PingLearnPage() {
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="text-muted-foreground">
-                          {completedLessonsCount}/{course.lessons.length} lessons completed
+                          {completedLessonsCount}/{course.lessonCount} lessons completed
                         </span>
                         <span className="font-bold tabular-nums">{pct}%</span>
                       </div>
@@ -487,14 +528,19 @@ function PingLearnPage() {
                       type="button"
                       size="sm"
                       variant={status === "completed_retained" ? "outline" : "hero"}
+                      disabled={
+                        learnCourseBundleQuery.isLoading || !courseContentBySlug.has(course.slug)
+                      }
                       onClick={() => openCourseWorkspace(course)}
                       className="rounded-full text-xs font-bold"
                     >
                       {status === "completed_retained"
                         ? "Review Course & Certificate"
-                        : completedLessonsCount > 0
-                          ? "Continue Learning"
-                          : "Start Course"}
+                        : learnCourseBundleQuery.isLoading
+                          ? "Checking Access…"
+                          : completedLessonsCount > 0
+                            ? "Continue Learning"
+                            : "Start Course"}
                     </Button>
                   ) : (
                     <Button asChild size="sm" variant="outline" className="rounded-full text-xs">
@@ -579,10 +625,9 @@ function PingLearnPage() {
               const prog = progressBySlug[selectedCourse.slug];
               const completedSet = new Set(prog?.completedLessonIds ?? []);
               const exerciseMap = prog?.submittedExercises ?? {};
-              const reqCheck = gradeCourseAssessment({
+              const reqCheck = checkCourseAssessmentEligibility({
                 course: selectedCourse,
                 progress: prog,
-                answers: assessmentAnswers,
               });
 
               return (

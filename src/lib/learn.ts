@@ -16,8 +16,10 @@
  */
 
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import type { MembershipSlug } from "@/lib/memberships";
+import { submitLearnAssessment } from "@/lib/learn.functions";
 
 export type LearnAccessStatus = "active" | "paused_expired" | "completed_retained" | "locked";
 
@@ -59,6 +61,25 @@ export interface LearnCourse {
   lessons: LearnLesson[];
   assessmentQuestions: LearnAssessmentQuestion[];
 }
+
+export interface LearnCourseSummary {
+  slug: string;
+  sortOrder: number;
+  title: string;
+  shortTitle: string;
+  subtitle: string;
+  description: string;
+  isEntryCourse: boolean;
+  referenceValueUsd: number;
+  approvedGrantAllocationDot: number;
+  deliveryCostEstimateUsd: number;
+  minAssessmentScore: number;
+  lessonCount: number;
+}
+
+export type LearnCourseContent = Omit<LearnCourse, "assessmentQuestions"> & {
+  assessmentQuestions: Array<Omit<LearnAssessmentQuestion, "correctIndex">>;
+};
 
 export interface CourseReleaseSchedule {
   requireLeapfrogCompletion: boolean;
@@ -118,58 +139,7 @@ export const DEFAULT_COURSE_RELEASE_SCHEDULE: CourseReleaseSchedule = {
   ],
 };
 
-function makeStandardLessons(coursePrefix: string, titles: string[]): LearnLesson[] {
-  return titles.map((title, i) => ({
-    id: `${coursePrefix}-l${i + 1}`,
-    playNumber: i + 1,
-    title,
-    summary: `Applied execution playbook covering ${title.toLowerCase()} with field templates and measurable founder outputs.`,
-    estimatedMinutes: 18 + (i % 3) * 6,
-    hasExercise: i === 0 || i === Math.floor(titles.length / 2) || i === titles.length - 1,
-    ...(i === 0 || i === Math.floor(titles.length / 2) || i === titles.length - 1
-      ? {
-          exercisePrompt: `Document one concrete implementation step for "${title}" applied to your real business or venture (min 15 characters).`,
-        }
-      : {}),
-  }));
-}
-
-function makeStandardAssessment(shortTitle: string): LearnAssessmentQuestion[] {
-  return [
-    {
-      id: "q1",
-      prompt: `What is the primary proof of completion in ${shortTitle}?`,
-      options: [
-        "Opening lesson slides quickly without taking action",
-        "Documented practical execution evidence and passing the completion assessment",
-        "Buying extra DOT credits",
-      ],
-      correctIndex: 1,
-    },
-    {
-      id: "q2",
-      prompt: `How should founders measure real progress when applying ${shortTitle}?`,
-      options: [
-        "Observed customer traction, validated deliverables, and honest unit metrics",
-        "Fabricated impressions and vanity counts",
-        "Skipping customer discovery completely",
-      ],
-      correctIndex: 0,
-    },
-    {
-      id: "q3",
-      prompt: `What happens to completed lessons and earned certificates if a membership expires?`,
-      options: [
-        "All completed work is permanently erased",
-        "Historical progress, submissions, and certificates remain permanently retained",
-        "Certificates are revoked immediately",
-      ],
-      correctIndex: 1,
-    },
-  ];
-}
-
-export const PING_LEARN_COURSES: readonly LearnCourse[] = [
+export const PING_LEARN_COURSE_CATALOG: readonly LearnCourseSummary[] = [
   {
     slug: "leapfrog",
     sortOrder: 1,
@@ -184,108 +154,7 @@ export const PING_LEARN_COURSES: readonly LearnCourse[] = [
     approvedGrantAllocationDot: 100,
     deliveryCostEstimateUsd: 45,
     minAssessmentScore: 70,
-    lessons: [
-      {
-        id: "leapfrog-play-1",
-        playNumber: 1,
-        title: "Play 1: Problem Discovery & Market Selection",
-        summary:
-          "Identify high-urgency customer problems and size addressable demand using AI research.",
-        estimatedMinutes: 25,
-        hasExercise: true,
-        exercisePrompt:
-          "Define the exact problem you are solving, who experiences it weekly, and what evidence proves urgency.",
-      },
-      {
-        id: "leapfrog-play-2",
-        playNumber: 2,
-        title: "Play 2: Offer Architecture & Value Design",
-        summary:
-          "Structure a clear, deliverable offer with transparent pricing and measurable outcomes.",
-        estimatedMinutes: 25,
-        hasExercise: false,
-      },
-      {
-        id: "leapfrog-play-3",
-        playNumber: 3,
-        title: "Play 3: Rapid AI-Assisted Prototyping",
-        summary: "Build a testable minimum viable product or service workflow in under 14 days.",
-        estimatedMinutes: 30,
-        hasExercise: true,
-        exercisePrompt:
-          "Describe the minimum deliverable prototype or pilot service you built and how a customer can test it.",
-      },
-      {
-        id: "leapfrog-play-4",
-        playNumber: 4,
-        title: "Play 4: First 10 Customers & Proof of Willingness to Pay",
-        summary:
-          "Run structured customer interviews, pilot offers, and ethical closing conversations.",
-        estimatedMinutes: 25,
-        hasExercise: false,
-      },
-      {
-        id: "leapfrog-play-5",
-        playNumber: 5,
-        title: "Play 5: Distribution Engine on Ping",
-        summary:
-          "Publish authentic Pings, Clips, and Hub updates that attract early adopters and partners.",
-        estimatedMinutes: 20,
-        hasExercise: false,
-      },
-      {
-        id: "leapfrog-play-6",
-        playNumber: 6,
-        title: "Play 6: AI Operations & Delivery Automation",
-        summary:
-          "Systematise onboarding, fulfillment, and customer support with human-in-the-loop QA.",
-        estimatedMinutes: 25,
-        hasExercise: false,
-      },
-      {
-        id: "leapfrog-play-7",
-        playNumber: 7,
-        title: "Play 7: 90-Day Traction Review & Scale Roadmap",
-        summary:
-          "Audit unit economics, retention, and documented milestones for your next 90 days.",
-        estimatedMinutes: 30,
-        hasExercise: true,
-        exercisePrompt:
-          "Summarize your 90-day traction evidence, customer feedback, and top operational bottleneck.",
-      },
-    ],
-    assessmentQuestions: [
-      {
-        id: "lf-q1",
-        prompt: "In Leapfrog Play 1–3, what must come before scaling marketing spend?",
-        options: [
-          "Purchasing paid visibility without talking to users",
-          "Validating an urgent problem and testing a real deliverable with early customers",
-          "Registering ten domain names",
-        ],
-        correctIndex: 1,
-      },
-      {
-        id: "lf-q2",
-        prompt: "How should AI workflows be deployed in Play 6 (AI Operations)?",
-        options: [
-          "With human supervision, clear quality checks, and documented customer value",
-          "Without reviewing outputs sent to paying customers",
-          "Only to inflate engagement metrics",
-        ],
-        correctIndex: 0,
-      },
-      {
-        id: "lf-q3",
-        prompt: "What unlocks Builder Plus periodic access to additional Ping Learn courses?",
-        options: [
-          "Simply opening Lesson 1 and clicking mark complete",
-          "Completing all required Leapfrog plays, practical exercises, and passing the completion assessment while maintaining an active qualifying membership",
-          "Sending direct messages to other learners",
-        ],
-        correctIndex: 1,
-      },
-    ],
+    lessonCount: 7,
   },
   {
     slug: "brand-builder",
@@ -300,15 +169,7 @@ export const PING_LEARN_COURSES: readonly LearnCourse[] = [
     approvedGrantAllocationDot: 60,
     deliveryCostEstimateUsd: 25,
     minAssessmentScore: 70,
-    lessons: makeStandardLessons("bb", [
-      "Category Positioning & Differentiation",
-      "Customer Narrative & Messaging Hierarchy",
-      "Visual Identity Systems",
-      "Proof-Led Brand Credibility",
-      "Consistent Multi-Channel Presence",
-      "Brand Trust Audit",
-    ]),
-    assessmentQuestions: makeStandardAssessment("Brand Builder"),
+    lessonCount: 6,
   },
   {
     slug: "be-fundable",
@@ -323,15 +184,7 @@ export const PING_LEARN_COURSES: readonly LearnCourse[] = [
     approvedGrantAllocationDot: 60,
     deliveryCostEstimateUsd: 25,
     minAssessmentScore: 70,
-    lessons: makeStandardLessons("bf", [
-      "Capital Pathways: Grants, Debt & Equity",
-      "Metrics Investors Actually Verify",
-      "Data Room & Governance Hygiene",
-      "Pitch Narrative Grounded in Evidence",
-      "Investor Outreach & Pipeline Discipline",
-      "Term Sheets & Dilution Protection",
-    ]),
-    assessmentQuestions: makeStandardAssessment("Be Fundable"),
+    lessonCount: 6,
   },
   {
     slug: "content-engine",
@@ -346,15 +199,7 @@ export const PING_LEARN_COURSES: readonly LearnCourse[] = [
     approvedGrantAllocationDot: 50,
     deliveryCostEstimateUsd: 20,
     minAssessmentScore: 70,
-    lessons: makeStandardLessons("ce", [
-      "Documenting Real Execution Over Hype",
-      "Short-Form Video Storytelling with Ping Clips",
-      "Topic & DOT Tag Discovery Architecture",
-      "Editorial Repurposing Systems",
-      "Audience Feedback & Community Loops",
-      "Conversion Without Spam",
-    ]),
-    assessmentQuestions: makeStandardAssessment("Content Engine"),
+    lessonCount: 6,
   },
   {
     slug: "growth-engine",
@@ -369,15 +214,7 @@ export const PING_LEARN_COURSES: readonly LearnCourse[] = [
     approvedGrantAllocationDot: 50,
     deliveryCostEstimateUsd: 20,
     minAssessmentScore: 70,
-    lessons: makeStandardLessons("ge", [
-      "Retention Before Acquisition",
-      "Activation & Time-to-Value",
-      "Referral & Network Distribution Loops",
-      "Channel Experimentation & Attribution",
-      "Pricing & Expansion Mechanics",
-      "Honest Growth Telemetry",
-    ]),
-    assessmentQuestions: makeStandardAssessment("Growth Engine"),
+    lessonCount: 6,
   },
   {
     slug: "ai-operator",
@@ -392,15 +229,7 @@ export const PING_LEARN_COURSES: readonly LearnCourse[] = [
     approvedGrantAllocationDot: 50,
     deliveryCostEstimateUsd: 20,
     minAssessmentScore: 70,
-    lessons: makeStandardLessons("aio", [
-      "Workflow Auditing & Automation ROI",
-      "Prompt Engineering & Structured Outputs",
-      "Knowledge Bases & Retrieval Hygiene",
-      "Customer Support & Triage Copilots",
-      "Privacy, Consent & Human-in-the-Loop Controls",
-      "Reliability Monitoring",
-    ]),
-    assessmentQuestions: makeStandardAssessment("AI Operator"),
+    lessonCount: 6,
   },
   {
     slug: "sales-playbook",
@@ -415,15 +244,7 @@ export const PING_LEARN_COURSES: readonly LearnCourse[] = [
     approvedGrantAllocationDot: 50,
     deliveryCostEstimateUsd: 20,
     minAssessmentScore: 70,
-    lessons: makeStandardLessons("sp", [
-      "Ideal Customer Profiling & Qualification",
-      "Discovery Calls That Uncover Urgency",
-      "Value-Based Proposals & Pricing Defence",
-      "Handling Objections Honestly",
-      "CRM Pipeline Hygiene & Follow-Up Cadence",
-      "Account Expansion & Referrals",
-    ]),
-    assessmentQuestions: makeStandardAssessment("The Sales Playbook"),
+    lessonCount: 6,
   },
   {
     slug: "money-matters",
@@ -438,14 +259,7 @@ export const PING_LEARN_COURSES: readonly LearnCourse[] = [
     approvedGrantAllocationDot: 40,
     deliveryCostEstimateUsd: 18,
     minAssessmentScore: 70,
-    lessons: makeStandardLessons("mm", [
-      "Separating Personal & Business Accounts",
-      "Gross Margin & Unit Economics",
-      "13-Week Cash-Flow Forecasting",
-      "Tax, Compliance & Recordkeeping",
-      "Working Capital & Pricing Resilience",
-    ]),
-    assessmentQuestions: makeStandardAssessment("Money Matters"),
+    lessonCount: 5,
   },
   {
     slug: "build-your-team",
@@ -460,14 +274,7 @@ export const PING_LEARN_COURSES: readonly LearnCourse[] = [
     approvedGrantAllocationDot: 40,
     deliveryCostEstimateUsd: 18,
     minAssessmentScore: 70,
-    lessons: makeStandardLessons("byt", [
-      "Role Scorecards & Work-Sample Hiring",
-      "30-60-90 Day Onboarding Plans",
-      "Clear Delegation & Decision Ownership",
-      "Operating Rhythms & Feedback Culture",
-      "Retention & Sustainable Incentives",
-    ]),
-    assessmentQuestions: makeStandardAssessment("Build Your Team"),
+    lessonCount: 5,
   },
   {
     slug: "scale-without-borders",
@@ -482,21 +289,11 @@ export const PING_LEARN_COURSES: readonly LearnCourse[] = [
     approvedGrantAllocationDot: 40,
     deliveryCostEstimateUsd: 18,
     minAssessmentScore: 70,
-    lessons: makeStandardLessons("swb", [
-      "Market Entry Sequencing & Local Proof",
-      "Cross-Border Payments & Multi-Currency Pricing",
-      "Localisation & Regulatory Compliance",
-      "Distribution Partnerships & Channel Allies",
-      "Global Quality Standards from Day One",
-    ]),
-    assessmentQuestions: makeStandardAssessment("Scale Without Borders"),
+    lessonCount: 5,
   },
-] as const;
+];
 
-export const AGGREGATE_LIBRARY_REFERENCE_VALUE_USD = PING_LEARN_COURSES.reduce(
-  (sum, c) => sum + c.referenceValueUsd,
-  0,
-);
+export const AGGREGATE_LIBRARY_REFERENCE_VALUE_USD = 10_000;
 
 /**
  * Pure deterministic Ping Learn Entitlement Resolver (Sections 1–4 & 6).
@@ -561,7 +358,7 @@ export function resolveLearnEntitlements(input: {
     }
   }
 
-  const entitlements: CourseEntitlementRecord[] = PING_LEARN_COURSES.map((course) => {
+  const entitlements: CourseEntitlementRecord[] = PING_LEARN_COURSE_CATALOG.map((course) => {
     const progress = input.progressBySlug[course.slug];
     const isCompleted = Boolean(progress?.assessmentPassed && progress.completedAt);
     const prev = input.previousEntitlements?.[course.slug];
@@ -680,27 +477,11 @@ export function gradeCourseAssessment(input: {
   score: number;
   passed: boolean;
 } {
-  const missing: string[] = [];
-  const completedLessons = new Set(input.progress?.completedLessonIds ?? []);
-  const submittedExercises = input.progress?.submittedExercises ?? {};
-
-  const missingLessons = input.course.lessons.filter((l) => !completedLessons.has(l.id));
-  if (missingLessons.length > 0) {
-    missing.push(`Complete remaining ${missingLessons.length} lesson(s)`);
-  }
-
-  const requiredExercises = input.course.lessons.filter((l) => l.hasExercise);
-  const missingExercises = requiredExercises.filter(
-    (l) => !submittedExercises[l.id] || submittedExercises[l.id]!.trim().length < 15,
-  );
-  if (missingExercises.length > 0) {
-    missing.push(`Submit ${missingExercises.length} practical exercise(s) (min 15 chars each)`);
-  }
-
-  if (missing.length > 0) {
+  const eligibility = checkCourseAssessmentEligibility(input);
+  if (!eligibility.eligibleForAssessment) {
     return {
       eligibleForAssessment: false,
-      missingRequirements: missing,
+      missingRequirements: eligibility.missingRequirements,
       score: 0,
       passed: false,
     };
@@ -714,10 +495,35 @@ export function gradeCourseAssessment(input: {
   const score = total > 0 ? Math.round((correct / total) * 100) : 0;
   return {
     eligibleForAssessment: true,
-    missingRequirements: [],
+    missingRequirements: eligibility.missingRequirements,
     score,
     passed: score >= input.course.minAssessmentScore,
   };
+}
+
+export function checkCourseAssessmentEligibility(input: {
+  course: Pick<LearnCourse, "lessons">;
+  progress: CourseProgressRecord | undefined;
+}): { eligibleForAssessment: boolean; missingRequirements: string[] } {
+  const missing: string[] = [];
+  const completedLessons = new Set(input.progress?.completedLessonIds ?? []);
+  const submittedExercises = input.progress?.submittedExercises ?? {};
+
+  const missingLessons = input.course.lessons.filter((lesson) => !completedLessons.has(lesson.id));
+  if (missingLessons.length > 0) {
+    missing.push(`Complete remaining ${missingLessons.length} lesson(s)`);
+  }
+
+  const missingExercises = input.course.lessons.filter((lesson) => {
+    if (!lesson.hasExercise) return false;
+    const submission = submittedExercises[lesson.id];
+    return typeof submission !== "string" || submission.trim().length < 15;
+  });
+  if (missingExercises.length > 0) {
+    missing.push(`Submit ${missingExercises.length} practical exercise(s) (min 15 chars each)`);
+  }
+
+  return { eligibleForAssessment: missing.length === 0, missingRequirements: missing };
 }
 
 const LOCAL_PROGRESS_PREFIX = "ping:learn:progress:";
@@ -924,57 +730,11 @@ export function useRecordLessonProgress(userId?: string) {
 
 export function useSubmitCourseAssessment(userId?: string) {
   const qc = useQueryClient();
+  const submitAssessmentFn = useServerFn(submitLearnAssessment);
   return useMutation({
-    mutationFn: async (input: { course: LearnCourse; score: number }) => {
+    mutationFn: async (input: { courseSlug: string; answers: Record<string, number> }) => {
       if (!userId) throw new Error("Sign in to complete course assessment.");
-      const { data, error } = await (supabase as any).rpc("submit_learn_assessment", {
-        p_course_slug: input.course.slug,
-        p_score: input.score,
-      });
-
-      if (error) {
-        if (!isMissingLearnSchema(error)) throw error;
-        const current = readLocalProgress(userId);
-        const existing: CourseProgressRecord = current[input.course.slug] ?? {
-          courseSlug: input.course.slug,
-          completedLessonIds: [],
-          submittedExercises: {},
-          milestonesCompleted: 0,
-          assessmentAttempts: 0,
-          assessmentScore: null,
-          assessmentPassed: false,
-          completedAt: null,
-          certificateCode: null,
-          certificateIssuedAt: null,
-        };
-        const passed = input.score >= input.course.minAssessmentScore;
-        const nowIso = new Date().toISOString();
-        const certCode =
-          existing.certificateCode ??
-          `PING-CERT-${input.course.slug.slice(0, 6).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
-        current[input.course.slug] = {
-          ...existing,
-          assessmentAttempts: existing.assessmentAttempts + 1,
-          assessmentScore: Math.max(existing.assessmentScore ?? 0, input.score),
-          assessmentPassed: existing.assessmentPassed || passed,
-          completedAt: passed && !existing.completedAt ? nowIso : existing.completedAt,
-          certificateCode: passed ? certCode : existing.certificateCode,
-          certificateIssuedAt:
-            passed && !existing.certificateIssuedAt ? nowIso : existing.certificateIssuedAt,
-        };
-        writeLocalProgress(userId, current);
-        return {
-          passed,
-          certificateCode: passed ? certCode : null,
-          grantDotReleased: passed ? input.course.approvedGrantAllocationDot : 0,
-        };
-      }
-
-      return {
-        passed: Boolean(data?.passed),
-        certificateCode: (data?.progress?.certificate_code as string | null) ?? null,
-        grantDotReleased: Number(data?.grant_dot_released ?? 0),
-      };
+      return submitAssessmentFn({ data: input });
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["my-learn-progress", userId] });
