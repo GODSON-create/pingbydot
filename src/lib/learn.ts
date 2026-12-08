@@ -467,40 +467,6 @@ export function resolveLearnEntitlements(input: {
  * course completion, certification, or Builder Plus next-course eligibility.
  * Prevents gaming by opening lessons without submitting exercises or passing assessment.
  */
-export function gradeCourseAssessment(input: {
-  course: LearnCourse;
-  progress: CourseProgressRecord | undefined;
-  answers: Record<string, number>;
-}): {
-  eligibleForAssessment: boolean;
-  missingRequirements: string[];
-  score: number;
-  passed: boolean;
-} {
-  const eligibility = checkCourseAssessmentEligibility(input);
-  if (!eligibility.eligibleForAssessment) {
-    return {
-      eligibleForAssessment: false,
-      missingRequirements: eligibility.missingRequirements,
-      score: 0,
-      passed: false,
-    };
-  }
-
-  const total = input.course.assessmentQuestions.length;
-  let correct = 0;
-  for (const q of input.course.assessmentQuestions) {
-    if (input.answers[q.id] === q.correctIndex) correct += 1;
-  }
-  const score = total > 0 ? Math.round((correct / total) * 100) : 0;
-  return {
-    eligibleForAssessment: true,
-    missingRequirements: eligibility.missingRequirements,
-    score,
-    passed: score >= input.course.minAssessmentScore,
-  };
-}
-
 export function checkCourseAssessmentEligibility(input: {
   course: Pick<LearnCourse, "lessons">;
   progress: CourseProgressRecord | undefined;

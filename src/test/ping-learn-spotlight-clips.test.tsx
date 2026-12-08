@@ -328,11 +328,11 @@ import {
   BUILDER_PLUS_PRICE_NGN,
   BUILDER_PRO_PRICE_NGN,
   DEFAULT_COURSE_RELEASE_SCHEDULE,
-  gradeCourseAssessment,
+  checkCourseAssessmentEligibility,
   resolveLearnEntitlements,
   type CourseProgressRecord,
 } from "@/lib/learn";
-import { PING_LEARN_COURSES } from "@/lib/learn-courses.server";
+import { gradePrivateLearnAssessment, PING_LEARN_COURSES } from "@/lib/learn-courses.server";
 import {
   PING_OFFICIAL_ACCOUNT,
   computeSpotlightMeritScore,
@@ -429,7 +429,7 @@ describe("Ping Learn Entitlements — Builder Plus (₦3,000) & Builder Pro (₦
   it("Criteria 3 & 4: Assessment prevents skipping lessons; verified Leapfrog completion unlocks periodic monthly courses", () => {
     const leapfrog = PING_LEARN_COURSES[0]!;
 
-    const gamedAttempt = gradeCourseAssessment({
+    const gamedAttempt = checkCourseAssessmentEligibility({
       course: leapfrog,
       progress: {
         courseSlug: "leapfrog",
@@ -443,10 +443,8 @@ describe("Ping Learn Entitlements — Builder Plus (₦3,000) & Builder Pro (₦
         certificateCode: null,
         certificateIssuedAt: null,
       },
-      answers: { "lf-q1": 1, "lf-q2": 0, "lf-q3": 1 },
     });
     expect(gamedAttempt.eligibleForAssessment).toBe(false);
-    expect(gamedAttempt.passed).toBe(false);
 
     const validProgress: CourseProgressRecord = {
       courseSlug: "leapfrog",
@@ -465,13 +463,18 @@ describe("Ping Learn Entitlements — Builder Plus (₦3,000) & Builder Pro (₦
       certificateIssuedAt: "2026-01-01T00:00:00Z",
     };
 
-    const validGrade = gradeCourseAssessment({
+    const validEligibility = checkCourseAssessmentEligibility({
       course: leapfrog,
       progress: validProgress,
-      answers: { "lf-q1": 1, "lf-q2": 0, "lf-q3": 1 },
     });
-    expect(validGrade.eligibleForAssessment).toBe(true);
-    expect(validGrade.passed).toBe(true);
+    expect(validEligibility.eligibleForAssessment).toBe(true);
+    const validScore = gradePrivateLearnAssessment(leapfrog.slug, {
+      "lf-q1": 1,
+      "lf-q2": 0,
+      "lf-q3": 1,
+    });
+    expect(validScore).toBe(100);
+    expect(validScore >= leapfrog.minAssessmentScore).toBe(true);
 
     const day0 = resolveLearnEntitlements({
       activePlan: "plus",
