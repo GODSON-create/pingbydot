@@ -90,7 +90,7 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#090B0A" />
+  <meta name="theme-color" content="#fdfefd" />
   <title>Ping by DOT — Build in Public. Connect, Communicate &amp; Discover.</title>
   <meta
     name="description"
@@ -248,7 +248,7 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
     <section class="shell closing"><h2>Your next chapter<br />starts with a Ping.</h2><p>Bring what you’re working on. Find someone to build with.</p><a class="btn btn-lime" href="${signupHref}">Start building ${arrow()}</a></section>
     <div class="shell" id="download"><details class="download-details"><summary>Prefer Ping on your phone? Explore installation options.</summary>
       <h3>Download Ping for Android</h3><p>Direct Android release v${PUBLIC_ANDROID_RELEASE.version}. ${PUBLIC_ANDROID_RELEASE.minAndroid}. For current installation options, visit the download centre.</p><a class="text-link" href="${PUBLIC_ANDROID_RELEASE.downloadUrl}">Download Android APK ${arrow()}</a><p>Release checksum: <span class="checksum">${PUBLIC_ANDROID_RELEASE.sha256}</span></p>
-      <h3>Install Ping on iOS</h3><p>Open Ping in Safari and use Share → Add to Home Screen. App Store Not Yet Published.</p>
+      <h3>Install Ping on iOS</h3><p>Open Ping in Safari and use Share → Add to Home Screen. App Store Not Yet Published. Native iOS distribution is pending Apple signing and review; a TestFlight download is not currently available.</p>
       <h3>Launch Ping Web App</h3><p>Use Ping in your browser, on mobile or desktop.</p><a class="text-link" href="${downloadHref}">All installation options ${arrow()}</a>
     </details></div>
   </main>
@@ -259,6 +259,7 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
       var drawer = document.getElementById('mobile-drawer');
       if (!toggle || !drawer) return;
       function setOpen(open) {
+        if (!open && drawer.contains(document.activeElement)) toggle.focus();
         drawer.classList.toggle('open', open);
         drawer.inert = !open;
         toggle.setAttribute('aria-expanded', String(open));
