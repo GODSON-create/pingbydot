@@ -36,7 +36,7 @@ const MAX_SIGNED_READ_TTL_SEC = 900;
 
 const presignUploadSchema = z
   .object({
-    bucket: z.enum(["media", "dm-attachments", "hub-attachments", "private-moments"]),
+    bucket: z.enum(["media", "clips", "dm-attachments", "hub-attachments", "private-moments"]),
     objectKey: z.string().min(3).max(360),
     fileName: z.string().min(1).max(180),
     contentType: z.string().min(1).max(120),
@@ -57,7 +57,7 @@ const signReadSchema = z
 
 const deleteMediaSchema = z
   .object({
-    bucket: z.enum(["media", "dm-attachments", "hub-attachments", "private-moments"]),
+    bucket: z.enum(["media", "clips", "dm-attachments", "hub-attachments", "private-moments"]),
     objectKeys: z.array(z.string().min(3).max(360)).min(1).max(50),
   })
   .strict();

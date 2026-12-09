@@ -4,7 +4,11 @@ import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-ro
 import { useSuspenseQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { format, formatDistanceToNowStrict } from "date-fns";
 import {
+  ArrowLeft,
+  ChevronRight,
   Link2,
+  Palette,
+  User,
   UserPlus,
   Check,
   Building2,
@@ -104,6 +108,7 @@ import {
 } from "@/lib/clips";
 import { dotSummaryQuery, publicAccountTierQuery } from "@/lib/economy";
 import { formatProfessionalBadgeLabel, publicVerificationQuery } from "@/lib/verification";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { VerificationBadge } from "@/components/verification/VerificationBadge";
 import { followQuery, myHubsQuery } from "@/lib/hub-queries";
 import { supabase } from "@/integrations/supabase/client";
@@ -353,7 +358,10 @@ function FollowListDialog({
                 >
                   <FounderAvatar name={pName} src={p.avatar_url} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold truncate text-foreground">{pName}</p>
+                    <p className="text-sm font-semibold truncate text-foreground flex items-center gap-1.5">
+                      <span className="truncate">{pName}</span>
+                      <AccountTierBadge userId={p.id} size="xs" />
+                    </p>
                     <p className="text-xs text-muted-foreground truncate">@{p.username}</p>
                   </div>
                 </Link>
@@ -611,14 +619,6 @@ function ProfileContent({
         <span className="inline-flex items-center gap-1 rounded-full bg-secondary text-secondary-foreground border border-border px-2.5 py-0.5 text-[11px] font-bold">
           <Building2 className="size-3" /> Organization Plan
         </span>
-      ) : accountTier === "pro" ? (
-        <span className="inline-flex items-center gap-1 rounded-full bg-gold/15 text-gold border border-gold/30 px-2.5 py-0.5 text-[11px] font-bold">
-          <Crown className="size-3" /> Founder Pro
-        </span>
-      ) : accountTier === "plus" ? (
-        <span className="inline-flex items-center gap-1 rounded-full bg-lime/20 dark:bg-lime/15 text-lime-foreground dark:text-lime border border-lime/30 px-2.5 py-0.5 text-[11px] font-bold">
-          <Sparkles className="size-3" /> Builder Plus
-        </span>
       ) : null}
     </>
   );
@@ -629,10 +629,10 @@ function ProfileContent({
   return (
     <div className="pb-24">
       <section className="bg-hero">
-        <div className="mx-auto max-w-4xl px-4 sm:px-5 pb-8 pt-8 sm:pt-12">
-          <div className="surface-card relative rounded-[2rem] p-6 sm:p-9 border border-border shadow-lift">
+        <div className="mx-auto max-w-5xl px-3 sm:px-5 pb-6 sm:pb-8 pt-5 sm:pt-10">
+          <div className="surface-card relative rounded-[1.75rem] sm:rounded-[2rem] p-4 sm:p-7 lg:p-9 border border-border shadow-lift">
             {/* Top-Right Three-Line Menu Button (opens full-height account & profile drawer) */}
-            <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-10">
+            <div className="absolute top-3.5 right-3.5 sm:top-6 sm:right-6 z-10">
               <Button
                 type="button"
                 variant="outline"
@@ -640,7 +640,7 @@ function ProfileContent({
                 onClick={() => openOverlay("profile-drawer")}
                 aria-label="Profile options menu"
                 title="Open account & profile menu"
-                className="size-10 rounded-full bg-card/90 shadow-sm hover:bg-secondary"
+                className="size-11 sm:size-10 rounded-full bg-card/90 shadow-sm hover:bg-secondary"
               >
                 <Menu className="size-5" />
                 <MoreVertical className="sr-only" />
@@ -671,6 +671,7 @@ function ProfileContent({
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="font-display text-2xl font-extrabold sm:text-4xl">{name}</h1>
+                  <AccountTierBadge userId={profile.id} size="md" />
                   <VerificationBadge userId={profile.id} badges={verificationBadges} size="md" />
                   {verificationBadge}
                 </div>
@@ -1230,258 +1231,462 @@ function ProfileContent({
         </Tabs>
       </section>
 
-      {/* THREE-LINE MENU SIDE DRAWER (Full-Height Account & Profile Menu) */}
+      {/* THREE-LINE MENU — FULL-SCREEN SETTINGS & ACCOUNT NAVIGATION */}
       <Sheet open={isOpen("profile-drawer")} onOpenChange={onOpenChangeFor("profile-drawer")}>
         <SheetContent
           side="right"
-          className="w-full sm:max-w-sm overflow-y-auto rounded-l-3xl p-6 flex flex-col justify-between"
+          data-testid="profile-fullscreen-menu"
+          className="!inset-0 !h-[100dvh] !w-screen !max-w-none !rounded-none !border-0 !p-0 bg-background flex flex-col [&>button[data-radix-dialog-close]]:hidden"
         >
-          <div>
-            <SheetHeader className="text-left pb-4 border-b border-border/60">
-              <SheetTitle className="font-display text-xl font-extrabold">
-                {isMe ? "Account & Coordination" : `@${profile.username}`}
+          {/* Sticky Top Bar with Obvious Back to Profile + Safe Area */}
+          <div className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-border/70 bg-background/95 backdrop-blur-md px-4 sm:px-6 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+            <button
+              type="button"
+              onClick={() => closeOverlays()}
+              aria-label="Back to profile"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-secondary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ArrowLeft className="size-5 shrink-0" />
+              <span>Profile</span>
+            </button>
+            <SheetHeader className="flex-1 text-center space-y-0">
+              <SheetTitle className="font-display text-base sm:text-lg font-extrabold tracking-tight text-foreground">
+                {isMe ? "Menu & Settings" : `@${profile.username}`}
               </SheetTitle>
-              <SheetDescription className="text-xs text-muted-foreground">
+              <SheetDescription className="sr-only">
                 {isMe
-                  ? "Manage your DOT balance, verification, privacy, and account settings."
-                  : `Interact with ${name} on PING.`}
+                  ? "Full-screen settings, membership, wallet, privacy, and account navigation."
+                  : `Actions and controls for @${profile.username}.`}
               </SheetDescription>
             </SheetHeader>
-
-            {user ? (
-              <div className="mt-5 space-y-1.5">
-                {/* 1. DOT Balance Summary (Connected to real wallet/account data) */}
-                <div className="mb-3 rounded-2xl border border-gold/30 bg-gold/10 p-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-muted-foreground flex items-center gap-2">
-                      <PingMark variant="gold" size="xs" />
-                      <Coins className="size-4 text-gold" /> DOT Balance Summary
-                    </span>
-                    <span className="rounded-full bg-gold/20 px-2 py-0.5 text-[10px] font-bold text-gold uppercase">
-                      {dotSummary?.subscription.tier ?? "free"}
-                    </span>
-                  </div>
-                  <p className="mt-2 font-display text-2xl font-extrabold tabular-nums text-foreground">
-                    {(dotSummary?.wallet.balance ?? 0).toLocaleString()} DOT
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                    Streak: {dotSummary?.wallet.streak_days ?? 0} days · Lifetime earned:{" "}
-                    {(dotSummary?.wallet.lifetime_earned ?? 0).toLocaleString()} DOT
-                  </p>
-                </div>
-
-                {/* 2. DOT Wallet */}
-                <Link to="/balance" onClick={() => closeOverlays()} className={drawerLinkClass}>
-                  <span className="flex items-center gap-3">
-                    <Wallet className="size-4 text-primary" /> DOT Wallet
-                  </span>
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {(dotSummary?.wallet.balance ?? 0).toLocaleString()} DOT
-                  </span>
-                </Link>
-
-                {/* 3. Verification */}
-                <Link to="/upgrades" onClick={() => closeOverlays()} className={drawerLinkClass}>
-                  <span className="flex items-center gap-3">
-                    <ShieldCheck className="size-4 text-gold" /> Verification & Upgrades
-                  </span>
-                  <span className="text-xs capitalize text-muted-foreground">{accountTier}</span>
-                </Link>
-
-                {/* 4. Settings */}
-                <Link to="/settings" onClick={() => closeOverlays()} className={drawerLinkClass}>
-                  <span className="flex items-center gap-3">
-                    <Settings className="size-4" /> Settings
-                  </span>
-                </Link>
-
-                {/* 5. Privacy and Security */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    closeOverlays();
-                    setCloseCircleOpen(true);
-                  }}
-                  className={drawerLinkClass}
-                >
-                  <span className="flex items-center gap-3">
-                    <Lock className="size-4 text-primary" /> Privacy and Security
-                  </span>
-                  <span className="text-xs text-muted-foreground">Close Circle</span>
-                </button>
-
-                {/* 6. Notifications */}
-                <Link to="/settings" onClick={() => closeOverlays()} className={drawerLinkClass}>
-                  <span className="flex items-center gap-3">
-                    <Bell className="size-4" /> Notifications
-                  </span>
-                </Link>
-
-                {/* 7. Help and Support */}
-                <Link to="/terms" onClick={() => closeOverlays()} className={drawerLinkClass}>
-                  <span className="flex items-center gap-3">
-                    <HelpCircle className="size-4" /> Help and Support
-                  </span>
-                </Link>
-
-                {/* 8. Account Management & Analytics */}
-                <Link to="/analytics" onClick={() => closeOverlays()} className={drawerLinkClass}>
-                  <span className="flex items-center gap-3">
-                    <BarChart3 className="size-4 text-primary" /> Account Management & Analytics
-                  </span>
-                </Link>
-
-                <button type="button" onClick={cycleTheme} className={drawerLinkClass}>
-                  <span className="flex items-center gap-3">
-                    {theme === "light" ? (
-                      <Sun className="size-4" />
-                    ) : theme === "dark" ? (
-                      <Moon className="size-4" />
-                    ) : (
-                      <Laptop className="size-4" />
-                    )}
-                    Appearance
-                  </span>
-                  <span className="text-xs capitalize text-muted-foreground">{theme}</span>
-                </button>
-
-                {!isMe && (
-                  <div className="mt-3 pt-3 border-t border-border/60 space-y-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        closeOverlays();
-                        if (inCloseCircle) {
-                          removeCloseCircle.mutate(profile.id, {
-                            onSuccess: () =>
-                              toast.success(`Removed @${profile.username} from Close Circle`),
-                          });
-                        } else {
-                          addCloseCircle.mutate(profile.id, {
-                            onSuccess: () =>
-                              toast.success(`Added @${profile.username} to Close Circle`),
-                          });
-                        }
-                      }}
-                      className={drawerLinkClass}
-                    >
-                      <span className="flex items-center gap-3">
-                        <UserCheck className="size-4" />
-                        {inCloseCircle ? "Remove from Close Circle" : "Add to Close Circle"}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        closeOverlays();
-                        if (!user) return;
-                        if (isMuted) {
-                          unmuteUser.mutate(
-                            { userId: user.id, targetUserId: profile.id },
-                            {
-                              onSuccess: () => toast.success(`Unmuted @${profile.username}`),
-                              onError: (e: any) =>
-                                toast.error(e?.message || "Could not unmute user."),
-                            },
-                          );
-                        } else {
-                          muteUser.mutate(
-                            { userId: user.id, targetUserId: profile.id },
-                            {
-                              onSuccess: () => toast.success(`Muted @${profile.username}`),
-                              onError: (e: any) =>
-                                toast.error(e?.message || "Could not mute user."),
-                            },
-                          );
-                        }
-                      }}
-                      className={drawerLinkClass}
-                    >
-                      <span className="flex items-center gap-3">
-                        <VolumeX className="size-4" />
-                        {isMuted ? "Unmute Account" : "Mute Account"}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        closeOverlays();
-                        if (isBlocked) {
-                          unblockUser.mutate(profile.id, {
-                            onSuccess: () => toast.success(`Unblocked @${profile.username}`),
-                          });
-                        } else {
-                          blockUser.mutate(profile.id, {
-                            onSuccess: () => toast.success(`Blocked @${profile.username}`),
-                          });
-                        }
-                      }}
-                      className={drawerLinkClass}
-                    >
-                      <span className="flex items-center gap-3">
-                        <ShieldBan className="size-4" />
-                        {isBlocked ? "Unblock User" : "Block User"}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        closeOverlays();
-                        setReportOpen(true);
-                      }}
-                      className={cn(drawerLinkClass, "text-destructive")}
-                    >
-                      <span className="flex items-center gap-3">
-                        <Flag className="size-4" /> Report Profile
-                      </span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="mt-5 space-y-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    closeOverlays();
-                    setShareProfileOpen(true);
-                  }}
-                  className={drawerLinkClass}
-                >
-                  <span className="flex items-center gap-3">
-                    <Link2 className="size-4" /> Share Profile Link
-                  </span>
-                </button>
-                <Link to="/terms" onClick={() => closeOverlays()} className={drawerLinkClass}>
-                  <span className="flex items-center gap-3">
-                    <HelpCircle className="size-4" /> Help and Support
-                  </span>
-                </Link>
-                <Button asChild variant="hero" className="w-full rounded-full mt-2">
-                  <Link to="/login">Sign in to PING</Link>
-                </Button>
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={cycleTheme}
+              aria-label={`Switch theme (current: ${theme})`}
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border/70 bg-card text-foreground transition-colors hover:bg-secondary/80"
+            >
+              {theme === "light" ? (
+                <Sun className="size-4" />
+              ) : theme === "dark" ? (
+                <Moon className="size-4" />
+              ) : (
+                <Laptop className="size-4" />
+              )}
+            </button>
           </div>
 
-          {/* 9. Logout */}
+          {/* Full-Screen Organized Content Container */}
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5">
+            <div className="mx-auto max-w-4xl space-y-6">
+              {user ? (
+                <>
+                  {/* Identity & Balance Summary Card */}
+                  <div className="surface-card rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <FounderAvatar name={name} src={profile.avatar_url} size="md" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <p className="font-display text-base sm:text-lg font-extrabold text-foreground truncate">
+                            {name}
+                          </p>
+                          <AccountTierBadge userId={profile.id} size="sm" />
+                        </div>
+                        <p className="text-xs text-muted-foreground truncate">
+                          @{profile.username} ·{" "}
+                          <span className="capitalize">{accountTier}</span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between sm:justify-end gap-4 border-t sm:border-t-0 border-border/60 pt-3 sm:pt-0">
+                      <div className="text-left sm:text-right">
+                        <p className="text-[11px] font-medium text-muted-foreground flex items-center sm:justify-end gap-1.5">
+                          <PingMark variant="gold" size="xs" />
+                          DOT Balance Summary
+                        </p>
+                        <p className="font-display text-xl font-extrabold tabular-nums text-foreground">
+                          {(dotSummary?.wallet.balance ?? 0).toLocaleString()} DOT
+                        </p>
+                        <p className="text-[11px] text-muted-foreground tabular-nums">
+                          {dotSummary?.wallet.streak_days ?? 0}-day streak ·{" "}
+                          {(dotSummary?.wallet.lifetime_earned ?? 0).toLocaleString()} lifetime
+                        </p>
+                      </div>
+                      <Link
+                        to="/balance"
+                        onClick={() => closeOverlays()}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90 shrink-0"
+                      >
+                        <Wallet className="size-4" />
+                        DOT Wallet
+                      </Link>
+                    </div>
+                  </div>
+
+                  {/* Group 1: Profile & Settings */}
+                  <section aria-label="Profile and settings" className="space-y-2.5">
+                    <h3 className="px-1 text-xs font-semibold text-muted-foreground">
+                      Profile &amp; Preferences
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                      <Link
+                        to="/settings"
+                        search={{ section: "profile" }}
+                        onClick={() => closeOverlays()}
+                        className="surface-card flex min-h-[68px] items-center gap-3.5 rounded-2xl p-3.5 transition-colors hover:border-primary/60 hover:bg-secondary/40"
+                      >
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                          <User className="size-5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-bold text-foreground">
+                            Profile &amp; Bio
+                          </span>
+                          <span className="block text-xs text-muted-foreground truncate">
+                            Name, handle, photo, visibility
+                          </span>
+                        </span>
+                        <ChevronRight className="size-4 text-muted-foreground shrink-0" />
+                      </Link>
+
+                      <Link
+                        to="/settings"
+                        search={{ section: "connections" }}
+                        onClick={() => closeOverlays()}
+                        className="surface-card flex min-h-[68px] items-center gap-3.5 rounded-2xl p-3.5 transition-colors hover:border-primary/60 hover:bg-secondary/40"
+                      >
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                          <Link2 className="size-5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-bold text-foreground">
+                            Connected Accounts
+                          </span>
+                          <span className="block text-xs text-muted-foreground truncate">
+                            WhatsApp, X, Instagram, LinkedIn
+                          </span>
+                        </span>
+                        <ChevronRight className="size-4 text-muted-foreground shrink-0" />
+                      </Link>
+
+                      <Link
+                        to="/settings"
+                        search={{ section: "appearance" }}
+                        onClick={() => closeOverlays()}
+                        className="surface-card flex min-h-[68px] items-center gap-3.5 rounded-2xl p-3.5 transition-colors hover:border-primary/60 hover:bg-secondary/40"
+                      >
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                          <Palette className="size-5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-bold text-foreground">
+                            Appearance &amp; Device
+                          </span>
+                          <span className="block text-xs text-muted-foreground truncate capitalize">
+                            Theme ({theme}), language, haptics
+                          </span>
+                        </span>
+                        <ChevronRight className="size-4 text-muted-foreground shrink-0" />
+                      </Link>
+
+                      <Link
+                        to="/settings"
+                        search={{ section: "notifications" }}
+                        onClick={() => closeOverlays()}
+                        className="surface-card flex min-h-[68px] items-center gap-3.5 rounded-2xl p-3.5 transition-colors hover:border-primary/60 hover:bg-secondary/40"
+                      >
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                          <Bell className="size-5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-bold text-foreground">
+                            Notifications
+                          </span>
+                          <span className="block text-xs text-muted-foreground truncate">
+                            Alerts, push channels, history export
+                          </span>
+                        </span>
+                        <ChevronRight className="size-4 text-muted-foreground shrink-0" />
+                      </Link>
+
+                      <Link
+                        to="/settings"
+                        search={{ section: "privacy" }}
+                        onClick={() => closeOverlays()}
+                        className="surface-card flex min-h-[68px] items-center gap-3.5 rounded-2xl p-3.5 transition-colors hover:border-primary/60 hover:bg-secondary/40"
+                      >
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                          <Lock className="size-5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-bold text-foreground">
+                            Privacy and Security
+                          </span>
+                          <span className="block text-xs text-muted-foreground truncate">
+                            Read receipts, blocked &amp; muted lists
+                          </span>
+                        </span>
+                        <ChevronRight className="size-4 text-muted-foreground shrink-0" />
+                      </Link>
+
+                      <Link
+                        to="/settings"
+                        search={{ section: "security" }}
+                        onClick={() => closeOverlays()}
+                        className="surface-card flex min-h-[68px] items-center gap-3.5 rounded-2xl p-3.5 transition-colors hover:border-primary/60 hover:bg-secondary/40"
+                      >
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                          <ShieldCheck className="size-5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-bold text-foreground">
+                            Security &amp; Data
+                          </span>
+                          <span className="block text-xs text-muted-foreground truncate">
+                            Password, data export, account actions
+                          </span>
+                        </span>
+                        <ChevronRight className="size-4 text-muted-foreground shrink-0" />
+                      </Link>
+                    </div>
+                  </section>
+
+                  {/* Group 2: Membership, Wallet & Tools */}
+                  <section aria-label="Membership and tools" className="space-y-2.5">
+                    <h3 className="px-1 text-xs font-semibold text-muted-foreground">
+                      Membership, Tools &amp; Support
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                      <Link
+                        to="/upgrades"
+                        onClick={() => closeOverlays()}
+                        className="surface-card flex min-h-[68px] items-center gap-3.5 rounded-2xl p-3.5 transition-colors hover:border-primary/60 hover:bg-secondary/40"
+                      >
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gold/15 text-gold">
+                          <Crown className="size-5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-bold text-foreground">
+                            Membership
+                          </span>
+                          <span className="block text-xs text-muted-foreground capitalize truncate">
+                            {accountTier} · Verification
+                          </span>
+                        </span>
+                        <ChevronRight className="size-4 text-muted-foreground shrink-0" />
+                      </Link>
+
+                      <Link
+                        to="/analytics"
+                        onClick={() => closeOverlays()}
+                        className="surface-card flex min-h-[68px] items-center gap-3.5 rounded-2xl p-3.5 transition-colors hover:border-primary/60 hover:bg-secondary/40"
+                      >
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                          <BarChart3 className="size-5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-bold text-foreground">Analytics</span>
+                          <span className="block text-xs text-muted-foreground truncate">
+                            Reach, Pings &amp; audience
+                          </span>
+                        </span>
+                        <ChevronRight className="size-4 text-muted-foreground shrink-0" />
+                      </Link>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          closeOverlays();
+                          setCloseCircleOpen(true);
+                        }}
+                        className="surface-card flex min-h-[68px] items-center gap-3.5 rounded-2xl p-3.5 text-left transition-colors hover:border-primary/60 hover:bg-secondary/40"
+                      >
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                          <Users className="size-5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-bold text-foreground">
+                            Close Circle
+                          </span>
+                          <span className="block text-xs text-muted-foreground truncate">
+                            Private Moments list
+                          </span>
+                        </span>
+                        <ChevronRight className="size-4 text-muted-foreground shrink-0" />
+                      </button>
+
+                      <Link
+                        to="/settings"
+                        search={{ section: "help" }}
+                        onClick={() => closeOverlays()}
+                        className="surface-card flex min-h-[68px] items-center gap-3.5 rounded-2xl p-3.5 transition-colors hover:border-primary/60 hover:bg-secondary/40"
+                      >
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                          <HelpCircle className="size-5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-bold text-foreground">
+                            Help and Support
+                          </span>
+                          <span className="block text-xs text-muted-foreground truncate">
+                            Support, apps &amp; legal
+                          </span>
+                        </span>
+                        <ChevronRight className="size-4 text-muted-foreground shrink-0" />
+                      </Link>
+                    </div>
+                  </section>
+
+                  {/* Viewing Another Builder's Profile: Contextual Safety & Circle Actions */}
+                  {!isMe && (
+                    <section aria-label="Profile actions" className="space-y-2.5">
+                      <h3 className="px-1 text-xs font-semibold text-muted-foreground">
+                        Actions for @{profile.username}
+                      </h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            closeOverlays();
+                            if (inCloseCircle) {
+                              removeCloseCircle.mutate(profile.id, {
+                                onSuccess: () =>
+                                  toast.success(`Removed @${profile.username} from Close Circle`),
+                              });
+                            } else {
+                              addCloseCircle.mutate(profile.id, {
+                                onSuccess: () =>
+                                  toast.success(`Added @${profile.username} to Close Circle`),
+                              });
+                            }
+                          }}
+                          className={drawerLinkClass}
+                        >
+                          <span className="flex items-center gap-3">
+                            <UserCheck className="size-4" />
+                            {inCloseCircle ? "Remove from Close Circle" : "Add to Close Circle"}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            closeOverlays();
+                            if (!user) return;
+                            if (isMuted) {
+                              unmuteUser.mutate(
+                                { userId: user.id, targetUserId: profile.id },
+                                {
+                                  onSuccess: () => toast.success(`Unmuted @${profile.username}`),
+                                  onError: (e: any) =>
+                                    toast.error(e?.message || "Could not unmute user."),
+                                },
+                              );
+                            } else {
+                              muteUser.mutate(
+                                { userId: user.id, targetUserId: profile.id },
+                                {
+                                  onSuccess: () => toast.success(`Muted @${profile.username}`),
+                                  onError: (e: any) =>
+                                    toast.error(e?.message || "Could not mute user."),
+                                },
+                              );
+                            }
+                          }}
+                          className={drawerLinkClass}
+                        >
+                          <span className="flex items-center gap-3">
+                            <VolumeX className="size-4" />
+                            {isMuted ? "Unmute Account" : "Mute Account"}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            closeOverlays();
+                            if (isBlocked) {
+                              unblockUser.mutate(profile.id, {
+                                onSuccess: () => toast.success(`Unblocked @${profile.username}`),
+                              });
+                            } else {
+                              blockUser.mutate(profile.id, {
+                                onSuccess: () => toast.success(`Blocked @${profile.username}`),
+                              });
+                            }
+                          }}
+                          className={drawerLinkClass}
+                        >
+                          <span className="flex items-center gap-3">
+                            <ShieldBan className="size-4" />
+                            {isBlocked ? "Unblock User" : "Block User"}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            closeOverlays();
+                            setReportOpen(true);
+                          }}
+                          className={cn(drawerLinkClass, "text-destructive")}
+                        >
+                          <span className="flex items-center gap-3">
+                            <Flag className="size-4" /> Report Profile
+                          </span>
+                        </button>
+                      </div>
+                    </section>
+                  )}
+                </>
+              ) : (
+                <div className="mx-auto max-w-md space-y-3 py-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeOverlays();
+                      setShareProfileOpen(true);
+                    }}
+                    className={drawerLinkClass}
+                  >
+                    <span className="flex items-center gap-3">
+                      <Link2 className="size-4" /> Share Profile Link
+                    </span>
+                  </button>
+                  <Link to="/terms" onClick={() => closeOverlays()} className={drawerLinkClass}>
+                    <span className="flex items-center gap-3">
+                      <HelpCircle className="size-4" /> Help and Support
+                    </span>
+                  </Link>
+                  <Button asChild variant="hero" className="w-full min-h-[46px] rounded-2xl mt-2">
+                    <Link to="/login">Sign in to Ping</Link>
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Sticky Full-Screen Footer: All Settings + Sign Out */}
           {user && (
-            <div className="pt-4 border-t border-border/60">
-              <button
-                type="button"
-                onClick={() => {
-                  closeOverlays();
-                  signOut();
-                }}
-                className={cn(drawerLinkClass, "text-destructive hover:bg-destructive/10")}
-              >
-                <span className="flex items-center gap-3">
-                  <LogOut className="size-4" /> Logout
-                </span>
-              </button>
+            <div className="border-t border-border/70 bg-background/95 backdrop-blur-md px-4 sm:px-6 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+              <div className="mx-auto flex max-w-4xl items-center justify-between gap-3">
+                <Link
+                  to="/settings"
+                  onClick={() => closeOverlays()}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3 text-sm font-semibold text-foreground transition-colors hover:bg-secondary/80"
+                >
+                  <Settings className="size-4 text-primary" />
+                  All Settings
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeOverlays();
+                    signOut();
+                  }}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3.5 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/10"
+                >
+                  <LogOut className="size-4" />
+                  Sign out
+                </button>
+              </div>
             </div>
           )}
         </SheetContent>

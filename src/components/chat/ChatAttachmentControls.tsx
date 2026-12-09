@@ -4,6 +4,7 @@ import {
   FileText,
   Image as ImageIcon,
   Loader2,
+  Lock,
   Mic,
   Paperclip,
   RotateCcw,
@@ -15,6 +16,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { MediaGalleryLightbox } from "@/components/media/MediaGalleryLightbox";
+import { fireHaptic } from "@/lib/haptics";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -201,6 +204,8 @@ export function VoiceNoteButton({
   const [recordedFile, setRecordedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [isLocked, setIsLocked] = useState(false);
+  const [slideHint, setSlideHint] = useState<"idle" | "cancel" | "lock">("idle");
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -211,6 +216,15 @@ export function VoiceNoteButton({
   const previewUrlRef = useRef<string | null>(null);
   const recordingStartedAtRef = useRef<number>(0);
   const prevConvIdRef = useRef<string | undefined>(conversationId);
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdGestureRef = useRef<{
+    active: boolean;
+    startedRecording: boolean;
+    startX: number;
+    startY: number;
+    locked: boolean;
+    cancelled: boolean;
+  } | null>(null);
 
   const stopTracks = (stream?: MediaStream | null) => {
     stream?.getTracks().forEach((track) => {
@@ -261,9 +275,10 @@ export function VoiceNoteButton({
     setStage("idle");
   };
 
-  // Cleanup microphone tracks and object URLs on unmount
+  // Cleanup microphone tracks, hold timers, and object URLs on unmount
   useEffect(() => {
     return () => {
+      if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
       teardownRecording(true);
       revokePreviewUrl();
     };
@@ -384,6 +399,8 @@ export function VoiceNoteButton({
       recorder.start(VOICE_NOTE_TIMESLICE_MS);
       setStage("recording");
       setElapsedSec(0);
+      setSlideHint("idle");
+      void fireHaptic("light");
 
       timerRef.current = setInterval(() => {
         setElapsedSec((prev) => {
@@ -411,7 +428,10 @@ export function VoiceNoteButton({
 
   const finishRecording = (cancel: boolean) => {
     canceledRef.current = cancel;
+    setIsLocked(false);
+    setSlideHint("idle");
     clearTimer();
+    void fireHaptic(cancel ? "warning" : "light");
     try {
       if (recorderRef.current && recorderRef.current.state === "recording") {
         if (!cancel && typeof recorderRef.current.requestData === "function") {
@@ -456,31 +476,112 @@ export function VoiceNoteButton({
     }
   };
 
+  const handleHoldTouchStart = (e: React.TouchEvent<HTMLButtonElement>) => {
+    if (disabled) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+    holdGestureRef.current = {
+      active: true,
+      startedRecording: false,
+      startX: touch.clientX,
+      startY: touch.clientY,
+      locked: false,
+      cancelled: false,
+    };
+    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+    holdTimerRef.current = setTimeout(() => {
+      if (!holdGestureRef.current?.active) return;
+      holdGestureRef.current.startedRecording = true;
+      setIsLocked(false);
+      void startRecording();
+    }, 220);
+  };
+
+  const handleHoldTouchMove = (e: React.TouchEvent) => {
+    const g = holdGestureRef.current;
+    if (!g || !g.active || !g.startedRecording || g.locked || g.cancelled) return;
+    const touch = e.touches[0];
+    if (!touch) return;
+    const dx = touch.clientX - g.startX;
+    const dy = touch.clientY - g.startY;
+    if (dx <= -72) {
+      g.cancelled = true;
+      g.active = false;
+      setSlideHint("cancel");
+      finishRecording(true);
+      toast.info("Voice recording cancelled");
+    } else if (dy <= -56) {
+      g.locked = true;
+      setIsLocked(true);
+      setSlideHint("lock");
+      void fireHaptic("medium");
+    } else if (dx <= -28) {
+      setSlideHint("cancel");
+    } else if (dy <= -24) {
+      setSlideHint("lock");
+    } else {
+      setSlideHint("idle");
+    }
+  };
+
+  const handleHoldTouchEnd = (e: React.TouchEvent) => {
+    if (holdTimerRef.current) {
+      clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    const g = holdGestureRef.current;
+    holdGestureRef.current = null;
+    if (!g) return;
+    if (g.startedRecording) {
+      e.preventDefault();
+      if (!g.locked && !g.cancelled) {
+        finishRecording(false);
+      }
+    }
+  };
+
   if (stage === "recording") {
     return (
       <div
         data-testid="voice-note-recording"
-        className="inline-flex items-center gap-1.5 rounded-full border border-destructive/40 bg-destructive/10 px-2.5 py-1 text-xs font-semibold text-destructive shrink-0"
+        data-no-gesture="true"
+        onTouchMove={handleHoldTouchMove}
+        onTouchEnd={handleHoldTouchEnd}
+        onTouchCancel={() => {
+          if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+          holdGestureRef.current = null;
+          if (!isLocked) finishRecording(true);
+        }}
+        className="inline-flex items-center gap-2 rounded-full border border-destructive/40 bg-destructive/10 px-3 py-1 text-xs font-semibold text-destructive shrink-0"
       >
         <span className="size-2 rounded-full bg-destructive animate-pulse" aria-hidden />
         <span className="tabular-nums font-mono">{formatVoiceDuration(elapsedSec)}</span>
+        {isLocked ? (
+          <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-primary">
+            <Lock className="size-3" /> Locked
+          </span>
+        ) : slideHint === "cancel" ? (
+          <span className="text-[10px] font-bold text-destructive">← Release to cancel</span>
+        ) : slideHint === "lock" ? (
+          <span className="text-[10px] font-bold text-primary">↑ Slide to lock</span>
+        ) : null}
         <button
           type="button"
           onClick={() => finishRecording(false)}
           aria-label="Stop recording to preview"
-          className="rounded-full p-1 hover:bg-destructive/20 transition-colors"
+          className="flex size-10 sm:size-9 items-center justify-center rounded-full hover:bg-destructive/20 transition-colors"
           title="Stop & preview voice note"
         >
-          <Square className="size-3.5 fill-current" />
+          <Square className="size-4 fill-current" />
         </button>
         <button
           type="button"
           onClick={() => finishRecording(true)}
           aria-label="Cancel voice recording"
-          className="rounded-full p-1 text-muted-foreground hover:text-foreground transition-colors"
+          className="flex size-10 sm:size-9 items-center justify-center rounded-full text-muted-foreground hover:text-foreground transition-colors"
           title="Discard recording"
         >
-          <Trash2 className="size-3.5" />
+          <Trash2 className="size-4" />
         </button>
       </div>
     );
@@ -510,21 +611,21 @@ export function VoiceNoteButton({
           onClick={() => void handleSendRecorded()}
           aria-label={sendError ? "Retry sending voice note" : "Send voice note"}
           title={sendError ? `Retry: ${sendError}` : "Send voice note"}
-          className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-foreground hover:opacity-90 disabled:opacity-60 transition-opacity"
+          className="inline-flex min-h-10 sm:min-h-9 items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90 disabled:opacity-60 transition-opacity"
         >
           {isUploading ? (
             <>
-              <Loader2 className="size-3 animate-spin" />
+              <Loader2 className="size-3.5 animate-spin" />
               <span>Sending…</span>
             </>
           ) : sendError ? (
             <>
-              <RotateCcw className="size-3" />
+              <RotateCcw className="size-3.5" />
               <span>Retry</span>
             </>
           ) : (
             <>
-              <Send className="size-3" />
+              <Send className="size-3.5" />
               <span>Send</span>
             </>
           )}
@@ -535,9 +636,9 @@ export function VoiceNoteButton({
           onClick={discardPreview}
           aria-label="Discard voice note"
           title="Discard voice note"
-          className="rounded-full p-1 text-muted-foreground hover:text-destructive disabled:opacity-50 transition-colors"
+          className="flex size-10 sm:size-9 items-center justify-center rounded-full text-muted-foreground hover:text-destructive disabled:opacity-50 transition-colors"
         >
-          <Trash2 className="size-3.5" />
+          <Trash2 className="size-4" />
         </button>
         {sendError && (
           <span role="alert" className="w-full text-[11px] text-destructive truncate">
@@ -554,10 +655,21 @@ export function VoiceNoteButton({
       variant="ghost"
       size="icon"
       disabled={disabled}
-      onClick={() => void startRecording()}
-      className="size-9 rounded-full shrink-0 text-muted-foreground hover:text-foreground"
-      aria-label="Record voice note"
-      title="Record voice note"
+      data-no-gesture="true"
+      onClick={() => {
+        setIsLocked(true);
+        void startRecording();
+      }}
+      onTouchStart={handleHoldTouchStart}
+      onTouchMove={handleHoldTouchMove}
+      onTouchEnd={handleHoldTouchEnd}
+      onTouchCancel={() => {
+        if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+        holdGestureRef.current = null;
+      }}
+      className="size-10 sm:size-9 rounded-full shrink-0 text-muted-foreground hover:text-foreground touch-none"
+      aria-label="Record voice note (tap or hold, slide left to cancel, slide up to lock)"
+      title="Tap or hold to record voice note"
     >
       <Mic className="size-4" />
     </Button>
@@ -791,12 +903,9 @@ export function ResolvedChatMedia({
 
   if (inferredType === "image") {
     return (
-      <img
-        src={resolvedUrl}
-        alt="Attachment"
+      <ChatImageWithLightbox
+        url={resolvedUrl}
         onError={() => void handleMediaLoadError()}
-        className="max-h-60 rounded-lg object-cover"
-        loading="lazy"
       />
     );
   }
@@ -859,5 +968,35 @@ export function ResolvedChatMedia({
     >
       <FileText className="size-4 shrink-0" /> Open Document Attachment
     </a>
+  );
+}
+
+function ChatImageWithLightbox({ url, onError }: { url: string; onError: () => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen(true);
+        }}
+        aria-label="Inspect image attachment"
+        className="block overflow-hidden rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <img
+          src={url}
+          alt="Attachment"
+          onError={onError}
+          className="max-h-60 rounded-lg object-cover cursor-zoom-in"
+          loading="lazy"
+        />
+      </button>
+      <MediaGalleryLightbox
+        items={[{ url, alt: "Attachment" }]}
+        open={open}
+        onOpenChange={setOpen}
+      />
+    </>
   );
 }

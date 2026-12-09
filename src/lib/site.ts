@@ -7,6 +7,7 @@ export const PUBLIC_WEB_APP_BASE_PATH = "/app";
 
 const ROOT_STATIC_PREFIXES = [
   "/assets/",
+  "/badges/",
   "/brand/",
   "/icons/",
   "/.well-known/",

@@ -9,6 +9,7 @@ import { ConversationList } from "@/components/messages/ConversationList";
 import { DirectMessageChat } from "@/components/messages/DirectMessageChat";
 import { NewGroupChatDialog } from "@/components/messages/NewGroupChatDialog";
 import { CascadingProfilePanel } from "@/components/profile/CascadingProfilePanel";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { FounderAvatar } from "@/components/ping/Avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -140,7 +141,10 @@ export function NewDirectMessageDialog({
                 <div className="flex items-center gap-3 min-w-0">
                   <FounderAvatar name={p.display_name || p.username} src={p.avatar_url} size="sm" />
                   <div className="min-w-0">
-                    <p className="text-sm font-bold truncate">{p.display_name || p.username}</p>
+                    <p className="text-sm font-bold truncate flex items-center gap-1.5">
+                      <span className="truncate">{p.display_name || p.username}</span>
+                      <AccountTierBadge userId={p.id} size="xs" />
+                    </p>
                     <p className="text-xs text-muted-foreground truncate">@{p.username}</p>
                   </div>
                 </div>
@@ -161,13 +165,17 @@ export function MessagesWorkspace({
   conversationId,
   userIdParam,
   embeddedInInbox = false,
+  floatingMode = false,
   redirectUnauthenticated = false,
+  onActiveConversationChange,
 }: {
   basePath?: "/inbox" | "/messages" | "/chats";
   conversationId?: string | undefined;
   userIdParam?: string | undefined;
   embeddedInInbox?: boolean;
+  floatingMode?: boolean;
   redirectUnauthenticated?: boolean;
+  onActiveConversationChange?: ((id: string | undefined) => void) | undefined;
 }) {
   const { user, ready } = useAuth();
   const keyboardOpen = useKeyboardOpen();
@@ -176,14 +184,18 @@ export function MessagesWorkspace({
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [newGroupOpen, setNewGroupOpen] = useState(false);
   const handledUserParamRef = useRef<string | null>(null);
-  const peerProfileOpen = isOpen("chat-peer-profile");
+  const peerProfileOpen = !floatingMode && isOpen("chat-peer-profile");
 
   const { mutateAsync: getOrCreateConversation } = useGetOrCreateDirectConversation();
 
   const clearedByUserRef = useRef(false);
-  const [activeConversationId, setActiveConversationId] = useState<string | undefined>(
+  const [activeConversationId, setActiveConversationIdState] = useState<string | undefined>(
     conversationId,
   );
+  const setActiveConversationId = (nextId: string | undefined) => {
+    setActiveConversationIdState(nextId);
+    onActiveConversationChange?.(nextId);
+  };
 
   // If userId query param is provided, open/create conversation with that user once
   useEffect(() => {
@@ -242,9 +254,10 @@ export function MessagesWorkspace({
   // Global inbox Realtime sync is owned once at the root shell (SiteHeader.tsx -> useInboxRealtime),
   // preventing duplicate channel ownership when entering/leaving Inbox.
 
-  // If user opens page with no selected conversation on desktop, default to the first one
+  // If user opens page with no selected conversation on desktop, default to the first one (non-floating full inbox only)
   useEffect(() => {
     if (
+      !floatingMode &&
       !clearedByUserRef.current &&
       !userIdParam &&
       !conversationId &&
@@ -256,7 +269,7 @@ export function MessagesWorkspace({
     ) {
       setActiveConversationId(conversations[0].id);
     }
-  }, [activeConversationId, conversationId, userIdParam, conversations]);
+  }, [floatingMode, activeConversationId, conversationId, userIdParam, conversations]);
 
   const listedConversation = conversations.find((c) => c.id === activeConversationId);
   const {
@@ -271,9 +284,9 @@ export function MessagesWorkspace({
   const activeConversation = listedConversation ?? fetchedConversation ?? undefined;
 
   useEffect(() => {
-    if (!activeConversationId) return;
+    if (floatingMode || !activeConversationId) return;
     return setFocusedWorkspaceActive(true);
-  }, [activeConversationId]);
+  }, [floatingMode, activeConversationId]);
 
   const {
     data: messages = [],
@@ -297,17 +310,20 @@ export function MessagesWorkspace({
     try {
       const convId = await getOrCreateConversation(targetUserId);
       setActiveConversationId(convId);
-      navigate({ to: basePath, search: { conversationId: convId } as any });
+      if (!floatingMode) {
+        navigate({ to: basePath, search: { conversationId: convId } as any });
+      }
     } catch (err: any) {
       toast.error(err?.message || "Failed to start conversation");
     }
   };
 
-  const inboxHeader = !embeddedInInbox ? (
-    <div className={cn("mb-3", activeConversationId && "hidden lg:block")}>
-      <InboxSectionTabs activeSection="chats" />
-    </div>
-  ) : null;
+  const inboxHeader =
+    !embeddedInInbox && !floatingMode ? (
+      <div className={cn("mb-3", activeConversationId && "hidden lg:block")}>
+        <InboxSectionTabs activeSection="chats" />
+      </div>
+    ) : null;
 
   if (!ready && !user) {
     return (
@@ -358,25 +374,37 @@ export function MessagesWorkspace({
   return (
     <div
       className={cn(
-        "w-full max-w-7xl mx-auto flex flex-col",
-        keyboardOpen
-          ? "px-2 sm:px-4 lg:px-6 pt-2 pb-1 h-[calc(100dvh-1rem)]"
-          : activeConversationId
-            ? "px-2 sm:px-4 lg:px-6 pt-2 pb-2 h-[calc(100dvh-0.75rem)] md:h-[calc(100dvh-4.75rem)] lg:h-[calc(100dvh-5.75rem)]"
-            : embeddedInInbox
-              ? "px-2 sm:px-4 lg:px-6 pt-3 pb-2 h-[calc(100dvh-13rem)] md:h-[calc(100dvh-9.5rem)] lg:h-[calc(100dvh-6rem)]"
-              : "px-3 sm:px-4 lg:px-6 pt-3 pb-2 h-[calc(100dvh-9.25rem)] md:h-[calc(100dvh-4.75rem)] lg:h-[calc(100dvh-0.75rem)]",
+        "w-full flex flex-col",
+        floatingMode
+          ? "flex-1 min-h-0 h-full p-2.5"
+          : cn(
+              "max-w-[1400px] mx-auto",
+              keyboardOpen
+                ? "px-1.5 sm:px-4 lg:px-6 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)]"
+                : activeConversationId
+                  ? "px-1.5 sm:px-4 lg:px-6 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] h-[calc(100dvh-0.75rem)] md:h-[calc(100dvh-4.75rem)] lg:h-[calc(100dvh-5.5rem)]"
+                  : embeddedInInbox
+                    ? "px-2 sm:px-4 lg:px-6 pt-3 pb-2 h-[calc(100dvh-13rem)] md:h-[calc(100dvh-9.5rem)] lg:h-[calc(100dvh-6rem)]"
+                    : "px-2.5 sm:px-4 lg:px-6 pt-3 pb-2 h-[calc(100dvh-9.25rem)] md:h-[calc(100dvh-4.75rem)] lg:h-[calc(100dvh-1rem)]",
+            ),
       )}
     >
       {inboxHeader}
 
       <div className="relative flex-1 min-h-0 flex gap-4">
-        {/* 1. LEFT CONVERSATION LIST (Hidden on mobile if a chat is active, or on laptop when Peer Profile drawer is open) */}
+        {/* 1. LEFT CONVERSATION LIST (Hidden on mobile or floating mode if a chat is active) */}
         <div
           className={cn(
-            "w-full lg:w-80 xl:w-96 shrink-0 h-full",
-            activeConversationId ? "hidden lg:block" : "block",
-            peerProfileOpen && "lg:hidden xl:block",
+            "w-full shrink-0 h-full",
+            floatingMode
+              ? activeConversationId
+                ? "hidden"
+                : "block"
+              : cn(
+                  "lg:w-80 xl:w-96",
+                  activeConversationId ? "hidden lg:block" : "block",
+                  peerProfileOpen && "lg:hidden xl:block",
+                ),
           )}
         >
           {isConversationsError ? (
@@ -403,22 +431,32 @@ export function MessagesWorkspace({
               onNewChat={() => setNewChatOpen(true)}
               onNewGroup={() => setNewGroupOpen(true)}
               onSelect={(c) => {
-                closeOverlays();
+                if (!floatingMode) {
+                  closeOverlays();
+                }
                 setActiveConversationId(c.id);
-                navigate({
-                  to: basePath,
-                  search: { conversationId: c.id } as any,
-                });
+                if (!floatingMode) {
+                  navigate({
+                    to: basePath,
+                    search: { conversationId: c.id } as any,
+                  });
+                }
               }}
             />
           )}
         </div>
 
-        {/* 2. CENTRE CHAT PANEL (Hidden on mobile if no chat is active) */}
+        {/* 2. CENTRE CHAT PANEL (Hidden on mobile or floating mode if no chat is active) */}
         <div
           className={cn(
             "flex-1 h-full min-w-0",
-            !activeConversationId ? "hidden lg:flex flex-col" : "flex flex-col",
+            floatingMode
+              ? activeConversationId
+                ? "flex flex-col"
+                : "hidden"
+              : !activeConversationId
+                ? "hidden lg:flex flex-col"
+                : "flex flex-col",
           )}
         >
           {activeConversation ? (
@@ -438,14 +476,21 @@ export function MessagesWorkspace({
                 messages={messages}
                 isLoading={isMessagesLoading}
                 peerProfileOpen={peerProfileOpen}
-                onTogglePeerProfile={() =>
-                  peerProfileOpen ? closeOverlays() : openOverlay("chat-peer-profile")
-                }
+                {...(!floatingMode
+                  ? {
+                      onTogglePeerProfile: () =>
+                        peerProfileOpen ? closeOverlays() : openOverlay("chat-peer-profile"),
+                    }
+                  : {})}
                 onBack={() => {
-                  closeOverlays();
+                  if (!floatingMode) {
+                    closeOverlays();
+                  }
                   clearedByUserRef.current = true;
                   setActiveConversationId(undefined);
-                  navigate({ to: basePath, search: {} as any });
+                  if (!floatingMode) {
+                    navigate({ to: basePath, search: {} as any });
+                  }
                 }}
               />
             )
@@ -580,8 +625,11 @@ export function MessagesWorkspace({
                         size="sm"
                       />
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold truncate">
-                          {m.profile?.display_name || m.profile?.username || "Member"}
+                        <p className="text-xs font-semibold truncate flex items-center gap-1">
+                          <span className="truncate">
+                            {m.profile?.display_name || m.profile?.username || "Member"}
+                          </span>
+                          <AccountTierBadge userId={m.user_id} size="xs" />
                         </p>
                         <p className="text-[10px] text-muted-foreground capitalize">{m.role}</p>
                       </div>

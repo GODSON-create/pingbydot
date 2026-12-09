@@ -31,7 +31,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { FounderAvatar } from "@/components/ping/Avatar";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { VerificationBadge } from "@/components/verification/VerificationBadge";
+import { fireHaptic } from "@/lib/haptics";
 import { MessageEmojiPicker, recordRecentEmoji } from "@/components/messages/MessageEmojiPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -692,6 +694,7 @@ export function DirectMessageChat({
                     <h3 className="font-display font-bold text-sm text-foreground group-hover:text-primary transition-colors truncate">
                       {otherUser.display_name || otherUser.username}
                     </h3>
+                    <AccountTierBadge userId={otherUser.id} size="xs" />
                     <VerificationBadge userId={otherUser.id} size="xs" />
                   </span>
                   <p className="text-[11px] text-muted-foreground font-mono truncate">
@@ -731,6 +734,7 @@ export function DirectMessageChat({
                     <h3 className="font-display font-bold text-sm text-foreground group-hover:text-primary transition-colors truncate">
                       {otherUser.display_name || otherUser.username}
                     </h3>
+                    <AccountTierBadge userId={otherUser.id} size="xs" />
                     <VerificationBadge userId={otherUser.id} size="xs" />
                   </span>
                   <p className="text-[11px] text-muted-foreground font-mono truncate">
@@ -1077,6 +1081,7 @@ export function DirectMessageChat({
                   </div>
                 ) : (
                   <div
+                    data-no-gesture="true"
                     style={
                       swipeDx > 0
                         ? { transform: `translateX(${Math.min(56, swipeDx)}px)` }
@@ -1086,6 +1091,7 @@ export function DirectMessageChat({
                       const touch = e.touches[0];
                       if (!touch) return;
                       const timer = setTimeout(() => {
+                        void fireHaptic("medium");
                         setMobileActionMsg(msg);
                       }, 520);
                       touchOriginRef.current = {
@@ -1115,23 +1121,44 @@ export function DirectMessageChat({
                       const origin = touchOriginRef.current;
                       if (origin?.timer) clearTimeout(origin.timer);
                       if (swipeState?.id === msg.id && swipeState.dx >= 44) {
+                        void fireHaptic("light");
                         setEditingMsg(null);
                         setReplyingTo(msg);
                       }
                       touchOriginRef.current = null;
                       setSwipeState(null);
                     }}
+                    onTouchCancel={() => {
+                      const origin = touchOriginRef.current;
+                      if (origin?.timer) clearTimeout(origin.timer);
+                      touchOriginRef.current = null;
+                      setSwipeState(null);
+                    }}
+                    onContextMenu={(e) => {
+                      if (mobileActionMsg?.id === msg.id) {
+                        e.preventDefault();
+                      }
+                    }}
                     className={cn(
-                      "group flex flex-col max-w-[84%] sm:max-w-[72%] transition-transform",
+                      "group relative flex flex-col max-w-[86%] sm:max-w-[72%] touch-pan-y transition-transform",
                       {
                         "ml-auto items-end": isMe,
                         "mr-auto items-start": !isMe,
                       },
                     )}
                   >
+                    {swipeDx > 16 && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -left-8 top-1/2 -translate-y-1/2 flex size-7 items-center justify-center rounded-full bg-primary/15 text-primary"
+                      >
+                        <Reply className="size-3.5" />
+                      </span>
+                    )}
                     {isGroup && !isMe && msg.sender && (
-                      <span className="mb-0.5 px-1 text-[10px] font-semibold text-muted-foreground">
-                        {msg.sender.display_name || `@${msg.sender.username}`}
+                      <span className="mb-0.5 px-1 text-[10px] font-semibold text-muted-foreground inline-flex items-center gap-1">
+                        <span>{msg.sender.display_name || `@${msg.sender.username}`}</span>
+                        <AccountTierBadge userId={msg.sender_id} size="xs" />
                       </span>
                     )}
 

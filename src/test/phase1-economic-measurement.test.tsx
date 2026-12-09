@@ -141,6 +141,7 @@ vi.mock("@tanstack/react-start", () => {
   });
   return {
     createServerFn: () => createChain(),
+    useServerFn: (fn: any) => fn,
   };
 });
 

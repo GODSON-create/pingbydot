@@ -4,6 +4,8 @@ import {
   Bell,
   Check,
   CheckCheck,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Heart,
   MessageCircle,
@@ -115,6 +117,7 @@ function getAlertCategory(alert: IncomingPushAlert): NotificationCategory {
 }
 
 const RELATIVE_TIME_TICK_MS = 30_000;
+const NOTIFICATIONS_PAGE_SIZE = 8;
 
 export function Notifications({
   onNavigate,
@@ -126,6 +129,7 @@ export function Notifications({
   const routerNavigate = useNavigate();
   const pushState = usePushNotificationState();
   const [filter, setFilter] = useState<PushNotificationFilter>("all");
+  const [page, setPage] = useState(1);
   const [hydrated, setHydrated] = useState(false);
   const [clearedInitial, setClearedInitial] = useState(false);
   const [localReadIds, setLocalReadIds] = useState<Record<string, true>>({});
@@ -167,6 +171,17 @@ export function Notifications({
     () => filterPushAlertsByCategory(alerts, filter),
     [alerts, filter],
   );
+
+  const totalPages = Math.max(1, Math.ceil(filteredAlerts.length / NOTIFICATIONS_PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const paginatedAlerts = useMemo(() => {
+    const start = (currentPage - 1) * NOTIFICATIONS_PAGE_SIZE;
+    return filteredAlerts.slice(start, start + NOTIFICATIONS_PAGE_SIZE);
+  }, [currentPage, filteredAlerts]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [filter]);
 
   const handleMarkRead = (alertId: string) => {
     setLocalReadIds((prev) => (prev[alertId] ? prev : { ...prev, [alertId]: true }));
@@ -468,8 +483,9 @@ export function Notifications({
           </Button>
         </div>
       ) : (
-        <ul role="list" className="space-y-2">
-          {filteredAlerts.map((alert) => {
+        <>
+          <ul role="list" className="space-y-2">
+            {paginatedAlerts.map((alert) => {
             const category = getAlertCategory(alert);
             const categoryLabel = getNotificationCategoryLabel(category);
             const Icon = getAlertIcon(alert.kind, category);
@@ -613,7 +629,43 @@ export function Notifications({
               </SwipeableNotificationItem>
             );
           })}
-        </ul>
+          </ul>
+          {totalPages > 1 && (
+            <nav
+              aria-label="Notification pages"
+              data-testid="push-notifications-pagination"
+              className="flex items-center justify-between gap-2 border-t border-border/60 pt-3"
+            >
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="push-notifications-prev-page"
+                disabled={currentPage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="min-h-[38px] rounded-xl px-3 text-xs font-semibold"
+              >
+                <ChevronLeft className="size-3.5 mr-1" />
+                Previous
+              </Button>
+              <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                Page {currentPage} of {totalPages}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="push-notifications-next-page"
+                disabled={currentPage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="min-h-[38px] rounded-xl px-3 text-xs font-semibold"
+              >
+                Next
+                <ChevronRight className="size-3.5 ml-1" />
+              </Button>
+            </nav>
+          )}
+        </>
       )}
     </section>
   );

@@ -15,6 +15,7 @@ import { ensureClientProfileRow } from "@/lib/ensure-profile";
 import { sanitizeErrorMessage } from "@/lib/error-diagnostics";
 import { useServerFn } from "@tanstack/react-start";
 import { verifyFeatureAccess } from "@/lib/entitlements.functions";
+import { trackPingLifecycle } from "@/lib/telemetry";
 
 function describePublishError(error: unknown): string {
   const raw =
@@ -261,6 +262,11 @@ function Create() {
     },
     onSuccess: ({ id, hubShareError, scheduled, queuedOffline }) => {
       clearPingComposerDraft(initialHubId ? `hub:${initialHubId}` : "new");
+      trackPingLifecycle({
+        scheduled,
+        queuedOffline,
+        hasHub: Boolean(initialHubId),
+      });
       if (queuedOffline) {
         toast.info(
           "You are offline — your Ping has been queued and will publish automatically on reconnect.",

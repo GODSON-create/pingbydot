@@ -34,6 +34,7 @@ import {
   promptPwaInstall,
   subscribePwaInstallAvailability,
 } from "@/lib/pwa";
+import { trackAppDownloadClicked } from "@/lib/telemetry";
 
 export const Route = createFileRoute("/download")({
   staticData: { sitemap: true },
@@ -128,6 +129,7 @@ function DownloadCentrePage() {
   }, [referral, manifest.version]);
 
   const handleInstallPwa = async () => {
+    trackAppDownloadClicked("pwa", "download_centre");
     void recordDownloadAttribution({
       eventKind: "pwa_install_prompt",
       platform: "pwa",
@@ -317,14 +319,15 @@ function DownloadCentrePage() {
                   <a
                     href={manifest.android.downloadUrl}
                     download
-                    onClick={() =>
+                    onClick={() => {
+                      trackAppDownloadClicked("android", "download_centre_apk");
                       void recordDownloadAttribution({
                         eventKind: "apk_download_click",
                         platform: "android",
                         referral,
                         appVersion: manifest.android.versionName,
-                      })
-                    }
+                      });
+                    }}
                   >
                     <Download className="size-3.5 mr-1.5" /> Download Signed APK
                   </a>

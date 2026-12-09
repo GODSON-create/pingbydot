@@ -104,6 +104,7 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, ...props }: { children: ReactNode; [key: string]: unknown }) => (
     <a {...props}>{children}</a>
   ),
+  useNavigate: () => vi.fn(),
 }));
 
 vi.mock("sonner", () => ({
@@ -565,12 +566,15 @@ describe("Ping V1 Stage 1 — Database Repair & Security Hardening", () => {
         unread_count: 1,
       };
 
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       render(
-        <ConversationList
-          conversations={[acceptedConv, pendingReqConv]}
-          currentUserId="user-bob"
-          onSelect={vi.fn()}
-        />,
+        <QueryClientProvider client={qc}>
+          <ConversationList
+            conversations={[acceptedConv, pendingReqConv]}
+            currentUserId="user-bob"
+            onSelect={vi.fn()}
+          />
+        </QueryClientProvider>,
       );
 
       // Default Inbox tab shows accepted chats, NOT incoming pending requests

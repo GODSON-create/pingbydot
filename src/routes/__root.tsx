@@ -27,6 +27,8 @@ import { SiteHeader } from "@/components/layout/SiteHeader";
 import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { BottomNav, isClipsPath, shouldHideBottomNav } from "@/components/layout/BottomNav";
+import { FloatingPingChat } from "@/components/chat/FloatingPingChat";
+import { MobileHubsSignalsDrawer } from "@/components/layout/MobileHubsSignalsDrawer";
 import { CreateStackModal } from "@/components/layout/CreateStackModal";
 import { BootSplashScreen } from "@/components/layout/BootSplashScreen";
 import { GestureLayer } from "@/components/layout/GestureLayer";
@@ -300,7 +302,7 @@ function RootShellContent() {
       <SiteHeader />
       <PwaInstallAndUpdateBanner />
       <OfflineQueueBanner />
-      <div className="mx-auto w-full max-w-7xl flex flex-col lg:flex-row items-start min-h-screen overflow-x-clip">
+      <div className="mx-auto w-full max-w-[1440px] flex flex-col lg:flex-row items-start min-h-screen overflow-x-clip">
         <DesktopSidebar />
         <div
           className={`flex-1 min-w-0 w-full flex flex-col min-h-screen${
@@ -309,7 +311,6 @@ function RootShellContent() {
         >
           <main
             id="main"
-            key={pathname}
             className="animate-page-in flex-1 w-full min-w-0 overflow-x-clip"
           >
             <Outlet />
@@ -318,6 +319,8 @@ function RootShellContent() {
         </div>
       </div>
       <BottomNav />
+      <FloatingPingChat />
+      <MobileHubsSignalsDrawer />
       <CreateStackModal open={isOpen("create")} onOpenChange={onOpenChangeFor("create")} />
       <GestureLayer />
 

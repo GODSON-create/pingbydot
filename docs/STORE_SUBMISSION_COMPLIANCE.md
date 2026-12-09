@@ -2,9 +2,9 @@
 
 **Application**: Ping by DOT  
 **Bundle ID / Package Name**: `app.lovable.pingbydot`  
-**Web & Production URL**: https://pingbydot.lovable.app  
+**Web & Production URL**: https://www.justping.cv/app  
 **Target Release**: Google Play Store & Apple App Store  
-**Date**: November 12, 2026
+**Date**: December 2026
 
 ---
 
@@ -16,10 +16,10 @@
 - **Subtitle**: Build in public. Connect in real time.
 - **Primary Category**: Social Networking
 - **Secondary Category**: Productivity
-- **Privacy Policy URL**: `https://pingbydot.lovable.app/privacy`
-- **Terms of Service & EULA URL**: `https://pingbydot.lovable.app/terms`
-- **Support URL**: `https://pingbydot.lovable.app`
-- **Support Email**: `support@pingbydot.app`
+- **Privacy Policy URL**: `https://www.justping.cv/app/privacy`
+- **Terms of Service & EULA URL**: `https://www.justping.cv/app/terms`
+- **Support URL**: `https://www.justping.cv/app`
+- **Support Email**: `support@justping.cv`
 
 ### B. Promotional Text & Descriptions
 
@@ -53,8 +53,8 @@
 ### E. App Review Information
 
 - **Demo Reviewer Account**:
-  - Email: `apple-reviewer@pingbydot.app`
-  - Demo password: `PingReviewer2026!`
+  - Provisioned privately in App Store Connect / Google Play App Access Console only.
+  - **SECURITY RULE:** Never commit reviewer emails, passwords, OTP bypasses, or test credentials into Git. Rotate any previously exposed review account credentials in Supabase Auth before submission.
 - **Review Notes**:
   > Ping by DOT provides social networking, community Hubs, institutional Signals, and private direct messaging. A demo reviewer account has been pre-configured with sample connections and joined Hubs. Camera and Photo permissions are requested only when capturing or attaching photos/videos to Pings, Moments, or Direct Messages.
 
@@ -82,7 +82,7 @@
 - **Data Security Practices**:
   - Data encrypted in transit: **Yes (TLS 1.3 / HTTPS)**.
   - Data deletion mechanism provided: **Yes (In-App Account Deletion at `/settings`)**.
-  - Account deletion request URL: `https://pingbydot.lovable.app/settings`.
+  - Account deletion request URL: `https://www.justping.cv/app/settings`.
 
 ---
 
@@ -91,13 +91,13 @@
 ### Android Release Build (Android App Bundle - `.aab`)
 
 ```bash
-# 1. Build web production bundle and sync Capacitor Android assets
-npm run build
-npx cap sync android
+# 1. Build offline-capable Capacitor mobile bundle and sync Android assets
+npm run android:sync
 
-# 2. Build release bundle using Gradle
-cd android
-./gradlew bundleRelease
+# 2. Build debug APK for physical device QA or signed release AAB
+npm run android:assemble:debug
+# or for signed Play Store release:
+npm run android:bundle:signed
 ```
 
 - **Output Artifact**: `android/app/build/outputs/bundle/release/app-release.aab`

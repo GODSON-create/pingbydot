@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { siteUrl } from "@/lib/site";
+import { trackExternalShareInitiated } from "@/lib/telemetry";
 
 export type ShareTargetType =
   "ping" | "moment" | "hub" | "signal" | "profile" | "opportunity" | "business";
@@ -185,7 +186,10 @@ export async function recordShareEvent(params: {
       ) as Record<string, { initiated: number; clicks: number }>;
       const key = `${params.targetType}:${params.targetId}`;
       const curr = store[key] ?? { initiated: 0, clicks: 0 };
-      if (params.eventKind === "share_initiated") curr.initiated += 1;
+      if (params.eventKind === "share_initiated") {
+        curr.initiated += 1;
+        trackExternalShareInitiated(params.targetType, destination);
+      }
       if (params.eventKind === "link_clicked") curr.clicks += 1;
       store[key] = curr;
       window.localStorage.setItem(LOCAL_SHARE_ANALYTICS_KEY, JSON.stringify(store));

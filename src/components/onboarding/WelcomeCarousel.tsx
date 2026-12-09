@@ -153,6 +153,7 @@ export function WelcomeCarousel({
     <section
       aria-roledescription="carousel"
       aria-label="Ping welcome slides"
+      data-no-gesture="true"
       tabIndex={0}
       onKeyDown={handleKeyDown}
       onTouchStart={(e) => {

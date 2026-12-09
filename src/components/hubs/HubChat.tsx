@@ -20,6 +20,7 @@ import { ensureClientProfileRow } from "@/lib/ensure-profile";
 import { useHubPresence } from "@/lib/presence";
 import { subscribePostgresChanges } from "@/lib/realtime";
 import { useMarkMessagesRead } from "@/lib/read-receipts";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { ReadReceiptDot } from "@/components/ping/ReadReceiptDot";
 import { QueryErrorCard } from "@/components/QueryErrorCard";
 import {
@@ -87,8 +88,21 @@ export function HubChat({ hubId, isMember, isPrivate, isStaff = false }: HubChat
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const markedIdsRef = useRef<Set<string>>(new Set());
+  const [swipeReply, setSwipeReply] = useState<{ id: string; dx: number } | null>(null);
+  const touchSwipeRef = useRef<{
+    id: string;
+    x: number;
+    y: number;
+    timer: ReturnType<typeof setTimeout> | null;
+  } | null>(null);
 
-  const { activeCount, isUserActivelyReading } = useHubPresence(hubId);
+  useEffect(() => {
+    return () => {
+      if (touchSwipeRef.current?.timer) clearTimeout(touchSwipeRef.current.timer);
+    };
+  }, []);
+
+  const { activeCount, isUserActivelyReading } = useHubPresence(isMember ? hubId : "");
   const { mutate: markMessagesRead } = useMarkMessagesRead(hubId);
 
   const {
@@ -473,12 +487,71 @@ export function HubChat({ hubId, isMember, isPrivate, isStaff = false }: HubChat
             const senderName = msg.sender?.display_name || msg.sender?.username || "Builder";
             const isActive = isUserActivelyReading(msg.sender_id);
             const quotedMsg = msg.reply_to_id ? messageById.get(msg.reply_to_id) : undefined;
+            const swipeDx = swipeReply?.id === msg.id ? swipeReply.dx : 0;
 
             return (
               <div
                 key={msg.id}
-                className={cn("flex gap-3 group", isMe ? "flex-row-reverse" : "flex-row")}
+                data-no-gesture="true"
+                style={
+                  swipeDx > 0
+                    ? { transform: `translateX(${Math.min(56, swipeDx)}px)` }
+                    : undefined
+                }
+                onTouchStart={(e) => {
+                  if (!isMember) return;
+                  const touch = e.touches[0];
+                  if (!touch) return;
+                  const timer = setTimeout(() => {
+                    setReplyTo(msg);
+                    toast.info(`Replying to ${senderName}`);
+                  }, 520);
+                  touchSwipeRef.current = { id: msg.id, x: touch.clientX, y: touch.clientY, timer };
+                }}
+                onTouchMove={(e) => {
+                  const origin = touchSwipeRef.current;
+                  const touch = e.touches[0];
+                  if (!origin || !touch || origin.id !== msg.id) return;
+                  const dx = touch.clientX - origin.x;
+                  const dy = Math.abs(touch.clientY - origin.y);
+                  if (Math.abs(dx) > 10 || dy > 10) {
+                    if (origin.timer) {
+                      clearTimeout(origin.timer);
+                      origin.timer = null;
+                    }
+                  }
+                  if (dx > 12 && dy < 32) {
+                    setSwipeReply({ id: msg.id, dx: Math.min(60, dx) });
+                  }
+                }}
+                onTouchEnd={() => {
+                  const origin = touchSwipeRef.current;
+                  if (origin?.timer) clearTimeout(origin.timer);
+                  if (swipeReply?.id === msg.id && swipeReply.dx >= 44) {
+                    setReplyTo(msg);
+                  }
+                  touchSwipeRef.current = null;
+                  setSwipeReply(null);
+                }}
+                onTouchCancel={() => {
+                  const origin = touchSwipeRef.current;
+                  if (origin?.timer) clearTimeout(origin.timer);
+                  touchSwipeRef.current = null;
+                  setSwipeReply(null);
+                }}
+                className={cn(
+                  "relative flex gap-3 group touch-pan-y transition-transform",
+                  isMe ? "flex-row-reverse" : "flex-row",
+                )}
               >
+                {swipeDx > 16 && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -left-7 top-1/2 -translate-y-1/2 flex size-7 items-center justify-center rounded-full bg-primary/15 text-primary"
+                  >
+                    <CornerDownRight className="size-3.5" />
+                  </span>
+                )}
                 {!isMe && (
                   <Avatar className="size-8 shrink-0 mt-0.5">
                     <AvatarImage src={msg.sender?.avatar_url ?? undefined} alt={senderName} />
@@ -495,8 +568,9 @@ export function HubChat({ hubId, isMember, isPrivate, isStaff = false }: HubChat
                   )}
                 >
                   {!isMe && (
-                    <span className="text-[11px] font-semibold text-muted-foreground mb-1 px-1">
-                      {senderName}
+                    <span className="text-[11px] font-semibold text-muted-foreground mb-1 px-1 inline-flex items-center gap-1">
+                      <span>{senderName}</span>
+                      <AccountTierBadge userId={msg.sender_id} size="xs" />
                     </span>
                   )}
 

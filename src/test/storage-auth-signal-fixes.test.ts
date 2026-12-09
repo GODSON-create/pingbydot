@@ -79,7 +79,7 @@ describe("Media storage, auth redirect safety, hub error mapping, and Signal 1-o
     expect(signalsSrc).not.toContain("MessagesWorkspace");
   });
 
-  it("preflights OAuth providers and preserves SSR hydration parity on root shell & home feed", () => {
+  it("delegates Google OAuth directly to Supabase without misleading credential heuristics and preserves SSR hydration parity", () => {
     const authShellSrc = fs.readFileSync(
       path.resolve(process.cwd(), "src/components/AuthShell.tsx"),
       "utf8",
@@ -89,8 +89,9 @@ describe("Media storage, auth redirect safety, hub error mapping, and Signal 1-o
     const indexSrc = fs.readFileSync(path.resolve(process.cwd(), "src/routes/index.tsx"), "utf8");
 
     expect(authShellSrc).toContain("isLovableHost");
-    expect(authShellSrc).toContain('redirect: "manual"');
-    expect(authShellSrc).toContain("missing oauth secret|unsupported provider");
+    expect(authShellSrc).toContain("supabase.auth.signInWithOAuth");
+    expect(authShellSrc).not.toContain("SUPABASE_GOOGLE_OAUTH_SETUP_GUIDANCE");
+    expect(authShellSrc).not.toContain("authProbe");
 
     expect(rootSrc).toContain('<html lang="en" suppressHydrationWarning>');
     expect(themeSrc).toContain("const [hydrated, setHydrated] = useState(false)");

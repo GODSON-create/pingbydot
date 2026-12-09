@@ -1,13 +1,15 @@
-import { Award, Building2, Crown, Flame, Sparkles } from "lucide-react";
+import { Award, Flame } from "lucide-react";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { VerificationBadge } from "@/components/verification/VerificationBadge";
 import type { PublicVerificationBadges } from "@/lib/verification";
 import type { AccountTier } from "@/lib/economy";
+import type { MembershipTier } from "@/lib/entitlements";
 import { cn } from "@/lib/utils";
 
 export interface AccountStatusBadgesProps {
-  /** Paid subscription tier — NEVER uses checkmark/shield icons to avoid implying verification */
-  membershipTier?: AccountTier | "business" | null | undefined;
-  /** Separate identity / professional verification record */
+  /** Authoritative account / subscription tier — rendered via central AccountTierBadge. */
+  membershipTier?: MembershipTier | AccountTier | "business" | null | undefined;
+  /** Separate identity / professional verification record and auto-resolved user tier. */
   userId?: string | null | undefined;
   verificationBadges?: PublicVerificationBadges | null | undefined;
   businessVerified?: boolean | undefined;
@@ -21,15 +23,14 @@ export interface AccountStatusBadgesProps {
 }
 
 /**
- * Unified, Visually Distinct Status Badge Bar (Addendum Section 5).
+ * Unified, Visually Distinct Status Badge Bar.
  *
- * Guarantees six unmistakable visual states:
- * 1. Builder Plus membership     -> Sparkles outline pill (lime accent, NO checkmark)
- * 2. Builder Pro membership      -> Crown pill (champagne gold, NO checkmark)
- * 3. Identity verification       -> BadgeCheck popover via VerificationBadge (Ping Green)
- * 4. Business verification       -> Building2/ShieldCheck popover via VerificationBadge (Gold)
- * 5. Course completion           -> Award/Graduation pill (emerald/secondary, learning achievement)
- * 6. Ping Spotlight selection    -> Flame editorial ribbon (merit-selected, never purchasable)
+ * Keeps account subscription tiers strictly separate from independent identity
+ * verification, course achievements, and editorial merit selection:
+ * 1. Account tier (Standard Silver / Builder Plus Green / Builder Pro Gold) -> AccountTierBadge
+ * 2. Identity & Business verification -> separate VerificationBadge popover
+ * 3. Course completion -> Award pill (learning achievement)
+ * 4. Ping Spotlight selection -> Flame editorial ribbon (merit-selected, never purchasable)
  */
 export function AccountStatusBadges({
   membershipTier,
@@ -46,47 +47,27 @@ export function AccountStatusBadges({
     ? "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
     : "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold";
 
+  const isLegacyOrgPlan = membershipTier === "institution" || membershipTier === "business";
+  const shouldRenderTierBadge = membershipTier !== undefined || Boolean(userId);
+
   return (
     <span
       data-testid="account-status-badges"
       className={cn("inline-flex flex-wrap items-center gap-1.5", className)}
     >
-      {/* 1 & 2. Membership Tier Badges (Explicitly distinct from verification checkmarks!) */}
-      {membershipTier === "plus" && (
-        <span
-          data-testid="badge-builder-plus"
-          title="Builder Plus paid membership — separate from identity verification"
-          className={cn(
-            pillBase,
-            "border border-lime/40 bg-lime/15 text-lime-foreground dark:text-lime",
-          )}
-        >
-          <Sparkles className="size-3 shrink-0" aria-hidden="true" />
-          Builder Plus
-        </span>
-      )}
-      {membershipTier === "pro" && (
-        <span
-          data-testid="badge-builder-pro"
-          title="Builder Pro paid membership — separate from identity verification"
-          className={cn(pillBase, "border border-gold/40 bg-gold/15 text-gold")}
-        >
-          <Crown className="size-3 shrink-0" aria-hidden="true" />
-          Builder Pro
-        </span>
-      )}
-      {(membershipTier === "institution" || membershipTier === "business") && (
-        <span
-          data-testid="badge-organization-plan"
-          title="Organization / Business membership plan — separate from identity verification"
-          className={cn(pillBase, "border border-border bg-secondary text-secondary-foreground")}
-        >
-          <Building2 className="size-3 shrink-0" aria-hidden="true" />
-          Organization Plan
-        </span>
+      {/* 1. Canonical Account Tier Badge (Standard Silver · Builder Plus Green · Builder Pro Gold) */}
+      {shouldRenderTierBadge && (
+        <AccountTierBadge
+          tier={membershipTier}
+          userId={membershipTier === undefined ? userId : undefined}
+          showLabel={!compact}
+          size={compact ? "xs" : "sm"}
+          labelOverride={isLegacyOrgPlan ? "Organization Plan" : undefined}
+          testId={isLegacyOrgPlan ? "badge-organization-plan" : undefined}
+        />
       )}
 
-      {/* 3 & 4. Separate Identity & Business Verification Popover Badge */}
+      {/* 2. Separate Identity & Business Verification Popover Badge */}
       <VerificationBadge
         userId={userId}
         badges={verificationBadges}
@@ -96,7 +77,7 @@ export function AccountStatusBadges({
         size={compact ? "xs" : "sm"}
       />
 
-      {/* 5. Ping Learn Course Completion Achievement */}
+      {/* 3. Ping Learn Course Completion Achievement */}
       {completedCoursesCount > 0 && (
         <span
           data-testid="badge-course-completion"
@@ -113,7 +94,7 @@ export function AccountStatusBadges({
         </span>
       )}
 
-      {/* 6. Ping Spotlight Merit Honoree */}
+      {/* 4. Ping Spotlight Merit Honoree */}
       {isSpotlightHonoree && (
         <span
           data-testid="badge-spotlight-honoree"

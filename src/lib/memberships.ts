@@ -329,6 +329,8 @@ export function useSubscribeWithDots() {
       void qc.invalidateQueries({ queryKey: ["subscription-entitlement"] });
       void qc.invalidateQueries({ queryKey: ["subscription-receipts"] });
       void qc.invalidateQueries({ queryKey: ["public-tier"] });
+      void qc.invalidateQueries({ queryKey: ["public-account-tier"] });
+      void qc.invalidateQueries({ queryKey: ["user-entitlements"] });
       void qc.invalidateQueries({ queryKey: ["header-notifications"] });
     },
   });
@@ -349,6 +351,8 @@ export function useCancelDotSubscription() {
       void qc.invalidateQueries({ queryKey: ["subscription-entitlement"] });
       void qc.invalidateQueries({ queryKey: ["subscription-receipts"] });
       void qc.invalidateQueries({ queryKey: ["public-tier"] });
+      void qc.invalidateQueries({ queryKey: ["public-account-tier"] });
+      void qc.invalidateQueries({ queryKey: ["user-entitlements"] });
     },
   });
 }

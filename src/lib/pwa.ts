@@ -8,6 +8,8 @@
  * - Native `beforeinstallprompt` capture and iOS Safari detection
  */
 
+import { Capacitor } from "@capacitor/core";
+
 export interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
   readonly userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
@@ -97,10 +99,16 @@ export function initializePwaRuntime(options?: { onInstalled?: () => void }): vo
   });
 
   if (!("serviceWorker" in navigator)) return;
-  // Skip SW registration in local Capacitor native shell (capacitor:// or http://localhost native)
-  if (window.location.protocol === "capacitor:" || window.location.protocol === "file:") return;
+  // Skip SW registration in Capacitor native WebView (including Android https://localhost)
+  if (
+    Capacitor.isNativePlatform() ||
+    window.location.protocol === "capacitor:" ||
+    window.location.protocol === "file:"
+  ) {
+    return;
+  }
 
-  window.addEventListener("load", () => {
+  const registerServiceWorker = () => {
     void navigator.serviceWorker
       .register("/sw.js", { scope: "/" })
       .then((reg) => {
@@ -122,7 +130,13 @@ export function initializePwaRuntime(options?: { onInstalled?: () => void }): vo
       .catch(() => {
         // Degrade silently in private browsing or restricted webviews
       });
-  });
+  };
+
+  if (document.readyState === "complete") {
+    registerServiceWorker();
+  } else {
+    window.addEventListener("load", registerServiceWorker, { once: true });
+  }
 
   let reloaded = false;
   navigator.serviceWorker.addEventListener("controllerchange", () => {

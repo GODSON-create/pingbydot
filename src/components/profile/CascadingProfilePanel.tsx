@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -29,6 +29,7 @@ import { useBlockUser, type PrivateMessage } from "@/lib/messages";
 import type { Profile } from "@/lib/pings";
 import { FounderAvatar } from "@/components/ping/Avatar";
 import { ResolvedMomentThumb } from "@/components/media/ResolvedPrivateMedia";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { VerificationBadge } from "@/components/verification/VerificationBadge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -197,12 +198,20 @@ export function CascadingProfilePanel({
 
   const displayName = profile.display_name || profile.username;
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
   return (
     <aside
       aria-label={`Profile details for ${displayName}`}
       data-testid="cascading-profile-panel"
       className={cn(
-        "fixed inset-0 z-50 lg:static lg:z-auto flex flex-col w-full lg:w-80 shrink-0 h-full bg-card lg:bg-card/80 lg:rounded-3xl border border-border/70 p-5 overflow-y-auto shadow-lift lg:shadow-none animate-page-in",
+        "fixed inset-0 z-50 lg:static lg:z-auto flex flex-col w-full lg:w-80 xl:w-88 shrink-0 h-full bg-card lg:bg-card/80 lg:rounded-3xl border border-border/70 px-4 sm:px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] lg:py-5 overflow-y-auto shadow-lift lg:shadow-none animate-page-in",
         className,
       )}
     >
@@ -215,7 +224,7 @@ export function CascadingProfilePanel({
             size="icon"
             onClick={onClose}
             aria-label="Back to conversation"
-            className="size-8 rounded-full lg:hidden"
+            className="size-10 rounded-full lg:hidden"
           >
             <ArrowLeft className="size-4" />
           </Button>
@@ -229,7 +238,7 @@ export function CascadingProfilePanel({
           size="icon"
           onClick={onClose}
           aria-label="Close participant profile"
-          className="size-7 rounded-full"
+          className="size-10 sm:size-9 rounded-full"
         >
           <X className="size-4" />
         </Button>
@@ -242,6 +251,7 @@ export function CascadingProfilePanel({
           <h4 className="font-display font-bold text-base text-foreground truncate">
             {displayName}
           </h4>
+          <AccountTierBadge userId={profile.id} size="sm" />
           <VerificationBadge userId={profile.id} size="sm" />
         </div>
         <p className="text-xs text-muted-foreground font-mono">@{profile.username}</p>

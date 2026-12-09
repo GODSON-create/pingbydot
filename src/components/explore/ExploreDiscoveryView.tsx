@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PingCard } from "@/components/ping/PingCard";
 import { FounderAvatar } from "@/components/ping/Avatar";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { VerificationBadge } from "@/components/verification/VerificationBadge";
 import { CascadingProfilePanel } from "@/components/profile/CascadingProfilePanel";
 import { MomentsTray } from "@/components/moments/MomentsTray";
@@ -136,6 +137,7 @@ function PeopleDiscoveryCard({
                 >
                   {name}
                 </Link>
+                <AccountTierBadge userId={person.id} size="xs" />
                 <VerificationBadge userId={person.id} size="xs" />
               </div>
               <p className="truncate text-xs text-muted-foreground">@{person.username}</p>
@@ -384,7 +386,7 @@ export function ExploreDiscoveryView({
   return (
     <div
       data-explore-discovery-home="true"
-      className="mx-auto max-w-7xl w-full min-w-0 px-4 sm:px-6 py-6 sm:py-8 pb-24 overflow-x-clip"
+      className="mx-auto max-w-[1360px] w-full min-w-0 px-3 sm:px-6 py-4 sm:py-8 pb-24 overflow-x-clip"
     >
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -473,7 +475,7 @@ export function ExploreDiscoveryView({
             type="button"
             onClick={() => setSearchQuery("")}
             aria-label="Clear search"
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
+            className="absolute right-2 top-1/2 -translate-y-1/2 flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
           >
             <X className="size-4" />
           </button>
@@ -488,14 +490,18 @@ export function ExploreDiscoveryView({
         >
           {DISCOVERY_FILTERS.map((f) => {
             const isSelected = activeFilter === f.id;
+            // On mobile, Hubs & Signals are accessed via leftward swipe rather than visible top-navigation options
+            const hideOnMobileTopNav = f.id === "communities" || f.id === "signals";
             return (
               <button
                 key={f.id}
                 type="button"
                 onClick={() => setActiveFilter(f.id)}
                 aria-pressed={isSelected}
+                data-mobile-hidden-hubs-signals={hideOnMobileTopNav ? "true" : undefined}
                 className={cn(
-                  "shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition-colors",
+                  "shrink-0 min-h-10 sm:min-h-9 rounded-full border px-4 py-2 text-xs font-semibold transition-colors",
+                  hideOnMobileTopNav && "hidden md:inline-flex",
                   isSelected
                     ? "border-foreground bg-foreground text-background shadow-sm"
                     : "border-border bg-card text-foreground hover:bg-secondary",
@@ -519,7 +525,7 @@ export function ExploreDiscoveryView({
                 type="button"
                 onClick={() => setSortBy(mode)}
                 className={cn(
-                  "rounded-full px-2.5 py-1 font-semibold capitalize transition-colors",
+                  "min-h-9 sm:min-h-8 rounded-full px-3 py-1 font-semibold capitalize transition-colors",
                   sortBy === mode
                     ? "bg-foreground text-background"
                     : "text-muted-foreground hover:text-foreground",

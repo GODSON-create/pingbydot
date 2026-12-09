@@ -15,6 +15,7 @@ import {
   resolveSwipeEnd,
   type SwipeAxis,
 } from "@/lib/swipe-gesture";
+import { fireHaptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 
 export interface SwipeableNotificationItemProps {
@@ -45,13 +46,7 @@ interface ActiveDragState {
 const DELETE_EXIT_ANIMATION_MS = 180;
 
 function triggerSwipeDeleteHaptic() {
-  if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-    try {
-      navigator.vibrate(14);
-    } catch {
-      // Ignore environments where Vibration API is blocked
-    }
-  }
+  void fireHaptic("warning");
 }
 
 export function SwipeableNotificationItem({
@@ -273,7 +268,7 @@ export function SwipeableNotificationItem({
     finishDrag("touch", null, true);
   };
 
-  const itemWidth = containerRef.current?.getBoundingClientRect().width || 320;
+  const itemWidth = dragRef.current?.itemWidth || 320;
   const { commitReady } = computeSwipeProgress(offsetX, itemWidth);
   const showBackdrop = offsetX < 0 || isDeleting;
   const swipeState = isDeleting

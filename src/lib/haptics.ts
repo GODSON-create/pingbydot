@@ -77,6 +77,15 @@ export function useHapticsEnabled(): boolean {
 }
 
 export function prefersReducedMotion(): boolean {
+  if (typeof document !== "undefined") {
+    try {
+      if (document.documentElement.getAttribute("data-reduced-motion") === "true") {
+        return true;
+      }
+    } catch {
+      // Ignore DOM access issues
+    }
+  }
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
     return false;
   }

@@ -73,7 +73,7 @@ export const FALLBACK_EARLY_ACCESS_MANIFEST: EarlyAccessReleaseManifest = {
   ],
   support: {
     bugReportPath: "/app/download#early-access-signup",
-    helpEmail: "support@pingbydot.com",
+    helpEmail: "support@justping.cv",
   },
 };
 

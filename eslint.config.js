@@ -1,14 +1,36 @@
 import js from "@eslint/js";
-import firebaseRulesPlugin from "@firebase/eslint-plugin-security-rules";
 import eslintPluginPrettier from "eslint-plugin-prettier/recommended";
 import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
+let firebaseRulesConfigs = [];
+try {
+  const mod = await import("@firebase/eslint-plugin-security-rules");
+  const plugin = mod.default ?? mod;
+  if (plugin?.configs?.["flat/recommended"]) {
+    firebaseRulesConfigs = [plugin.configs["flat/recommended"]];
+  }
+} catch {
+  // Optional Firebase rules ESLint plugin may be absent in offline/locked environments
+}
+
 export default tseslint.config(
-  { ignores: ["dist/**/*", ".output", ".vinxi", "android", "ios", "scripts"] },
-  firebaseRulesPlugin.configs["flat/recommended"],
+  {
+    ignores: [
+      "dist/**/*",
+      ".output",
+      ".output-mobile",
+      ".vinxi",
+      "android",
+      "ios",
+      "scripts",
+      ...(firebaseRulesConfigs.length === 0 ? ["**/*.rules"] : []),
+    ],
+  },
+  ...firebaseRulesConfigs,
+  eslintPluginPrettier,
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ["**/*.{ts,tsx}"],
@@ -40,7 +62,6 @@ export default tseslint.config(
       "prettier/prettier": ["warn", { endOfLine: "auto" }],
     },
   },
-  eslintPluginPrettier,
   {
     files: ["**/*.rules"],
     rules: {

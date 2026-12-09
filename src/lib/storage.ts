@@ -455,8 +455,11 @@ export class LovableCloudMediaProvider implements MediaStorageProvider {
       throw new Error(formatStorageUploadError(err, "Media upload failed.", request.bucket));
     });
 
-    if (request.visibility === "public" && request.bucket === MEDIA_BUCKET) {
-      const { data: pub } = supabase.storage.from(MEDIA_BUCKET).getPublicUrl(uploadedPath);
+    if (
+      request.visibility === "public" &&
+      (request.bucket === MEDIA_BUCKET || request.bucket === CLIPS_MEDIA_BUCKET)
+    ) {
+      const { data: pub } = supabase.storage.from(request.bucket).getPublicUrl(uploadedPath);
       if (!pub?.publicUrl) {
         throw new Error("Media upload did not return a persistent URL.");
       }

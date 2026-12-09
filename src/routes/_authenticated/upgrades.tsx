@@ -34,6 +34,7 @@ import {
   type MembershipSlug,
 } from "@/lib/memberships";
 import { monetizationCatalogQuery } from "@/lib/monetization";
+import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { OptionalVerificationSection } from "@/components/verification/OptionalVerificationSection";
 import { Button } from "@/components/ui/button";
 import {
@@ -105,6 +106,9 @@ function UpgradesPage() {
   const cancelMutation = useCancelDotSubscription();
   const legacyUpgradeMutation = useUpgradeWithDots();
 
+  const [activeTab, setActiveTab] = useState<
+    "overview" | "plans" | "compare" | "receipts" | "verification"
+  >("overview");
   const [confirmPlan, setConfirmPlan] = useState<MembershipPlan | null>(null);
   const [confirmIdempotencyKey, setConfirmIdempotencyKey] = useState<string>("");
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -266,6 +270,7 @@ function UpgradesPage() {
                 Active Membership Entitlement
               </p>
               <div className="mt-1 flex items-center gap-2 flex-wrap">
+                <AccountTierBadge tier={canonicalTier} size="md" />
                 <h2 className="font-display text-2xl font-extrabold">
                   {MEMBERSHIP_TIER_META[canonicalTier].label} Membership
                 </h2>
@@ -394,395 +399,504 @@ function UpgradesPage() {
         </div>
       )}
 
-      {/* Configurable 4-Tier Membership Catalogue */}
-      <section aria-labelledby="membership-catalogue-heading" className="mt-8">
-        <div className="flex flex-wrap items-end justify-between gap-2 mb-4">
-          <div>
-            <h2
-              id="membership-catalogue-heading"
-              className="font-display text-2xl font-extrabold tracking-tight"
-            >
-              Membership Plans
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Prices, durations, and benefit limits are dynamically managed by Ping administrators.
-              All debits are verified server-side and idempotent.
-            </p>
-          </div>
-        </div>
-
-        {loadingPlans ? (
-          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-96 animate-pulse rounded-3xl bg-secondary/50" />
-            ))}
-          </div>
-        ) : (
-          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
-            {plans.map((plan) => {
-              const isCurrent = currentPlanSlug === plan.slug;
-              const isLower = SLUG_ORDER[plan.slug] < SLUG_ORDER[currentPlanSlug];
-              const affordable = balance >= plan.dot_price;
-              const missingDots = Math.max(0, plan.dot_price - balance);
-              const isPremiumBadge = plan.slug === "pro" || plan.slug === "business";
-
-              return (
-                <article
-                  key={plan.slug}
-                  data-testid={`membership-card-${plan.slug}`}
-                  className={cn(
-                    "surface-card flex flex-col justify-between rounded-3xl p-6 transition-all",
-                    plan.highlighted && "border-gold/50 ring-1 ring-gold/25",
-                    isCurrent && "border-primary/60 ring-1 ring-primary/30",
-                  )}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <PingMark
-                          variant={
-                            plan.slug === "free" ? "silver" : plan.slug === "plus" ? "lime" : "gold"
-                          }
-                          size="sm"
-                        />
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold",
-                            isPremiumBadge
-                              ? "bg-gold/15 text-gold border border-gold/30"
-                              : "bg-secondary text-secondary-foreground",
-                          )}
-                        >
-                          {plan.slug === "business" ? (
-                            <ShieldCheck className="size-3" />
-                          ) : plan.slug === "pro" ? (
-                            <Crown className="size-3" />
-                          ) : (
-                            <Sparkles className="size-3" />
-                          )}
-                          {plan.badge}
-                        </span>
-                      </div>
-                      {isCurrent && (
-                        <span className="rounded-full bg-lime/20 dark:bg-lime/15 px-2.5 py-0.5 text-[10px] font-bold text-lime-foreground dark:text-lime">
-                          Active
-                        </span>
-                      )}
-                    </div>
-
-                    <h3 className="mt-4 font-display text-xl font-extrabold">{plan.name}</h3>
-                    <div className="mt-2 flex items-baseline gap-1.5 flex-wrap">
-                      <span className="font-display text-3xl font-extrabold tabular-nums">
-                        {plan.dot_price === 0 ? "Free" : `${plan.dot_price} DOT`}
-                      </span>
-                      {plan.duration_days > 0 && (
-                        <span className="text-xs text-muted-foreground">
-                          / {plan.duration_days}d
-                        </span>
-                      )}
-                      {typeof plan.benefits.ngn_reference_price === "number" && (
-                        <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-bold text-muted-foreground">
-                          Ref ₦{plan.benefits.ngn_reference_price.toLocaleString()}
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                      {plan.tagline}
-                    </p>
-
-                    <ul className="mt-5 space-y-2.5 border-t border-border/60 pt-4 text-xs">
-                      {plan.perks.map((perk) => (
-                        <li key={perk} className="flex items-start gap-2">
-                          <Check className="mt-0.5 size-3.5 shrink-0 text-primary" />
-                          <span className="text-foreground/90">{perk}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <div className="mt-6">
-                    {isCurrent && plan.slug === "free" ? (
-                      <Button disabled variant="outline" className="w-full rounded-full">
-                        Current Plan
-                      </Button>
-                    ) : isCurrent && plan.dot_price > 0 ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={isBusy || !affordable}
-                        onClick={() => openSubscribeConfirm(plan)}
-                        className="w-full rounded-full font-semibold"
-                      >
-                        {affordable ? `Renew (${plan.dot_price} DOT)` : `Need ${missingDots} DOT`}
-                      </Button>
-                    ) : plan.slug === "free" || isLower ? (
-                      <Button disabled variant="outline" className="w-full rounded-full">
-                        Included
-                      </Button>
-                    ) : affordable ? (
-                      <Button
-                        type="button"
-                        variant={plan.highlighted ? "hero" : "default"}
-                        disabled={isBusy}
-                        onClick={() => openSubscribeConfirm(plan)}
-                        className="w-full rounded-full font-bold"
-                      >
-                        {`Subscribe · ${plan.dot_price} DOT`}
-                      </Button>
-                    ) : (
-                      <Button asChild variant="outline" className="w-full rounded-full">
-                        <Link to="/balance">Need {missingDots} more DOT</Link>
-                      </Button>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* Centralized Standard / Builder Plus / Builder Pro Comparison Matrix */}
-      <section
-        data-testid="membership-comparison-matrix"
-        aria-labelledby="membership-comparison-heading"
-        className="mt-10"
+      {/* Focused Section Tabs (Isolate any membership area without long vertical scrolling) */}
+      <div
+        role="tablist"
+        aria-label="Membership sections"
+        data-testid="upgrades-tabs"
+        className="mt-6 flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-border/70 bg-secondary/35 p-1 no-scrollbar"
       >
-        <div className="surface-card rounded-3xl p-6 border border-border/70">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+        {[
+          { id: "overview" as const, label: "All" },
+          { id: "plans" as const, label: "Plans" },
+          { id: "compare" as const, label: "Compare" },
+          { id: "receipts" as const, label: `Receipts (${receipts.length})` },
+          { id: "verification" as const, label: "Verification" },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={cn(
+              "min-h-[40px] shrink-0 flex-1 rounded-xl px-3.5 text-xs font-bold transition-colors",
+              activeTab === tab.id
+                ? "bg-background text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Configurable Membership Catalogue (Horizontal swipeable cards on mobile, 4-col grid on desktop) */}
+      {(activeTab === "overview" || activeTab === "plans") && (
+        <section aria-labelledby="membership-catalogue-heading" className="mt-6">
+          <div className="flex flex-wrap items-end justify-between gap-2 mb-4">
             <div>
               <h2
-                id="membership-comparison-heading"
-                className="font-display text-xl font-extrabold"
+                id="membership-catalogue-heading"
+                className="font-display text-2xl font-extrabold tracking-tight"
               >
-                Standard, Builder Plus &amp; Builder Pro Comparison
+                Membership Plans
               </h2>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Every paid membership inherits all lower-tier capabilities. Essential messaging,
-                account security, and organic reach never require a paid plan; paid promotions
-                remain a separate purchase.
+              <p className="text-xs text-muted-foreground">
+                Standard is free forever. Builder Plus (₦3,000/mo) elevates your Ping-green creator
+                identity; Builder Pro (₦30,000/mo) unlocks flagship black-and-gold presence and
+                inherits all Plus benefits.
               </p>
             </div>
-          </div>
-
-          <div className="mt-5 overflow-x-auto">
-            <table className="w-full min-w-[560px] text-left text-xs">
-              <thead>
-                <tr className="border-b border-border/70 text-[11px] uppercase tracking-wider text-muted-foreground">
-                  <th className="py-2.5 pr-4 font-bold">Capability</th>
-                  {MEMBERSHIP_TIERS.map((tier) => (
-                    <th key={tier} className="py-2.5 px-3 font-bold text-center">
-                      <span
-                        className={cn(
-                          "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5",
-                          canonicalTier === tier ? "bg-primary/15 text-primary" : "text-foreground",
-                        )}
-                      >
-                        {MEMBERSHIP_TIER_META[tier].label}
-                      </span>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/50">
-                {(Object.keys(FEATURE_CATEGORY_LABELS) as FeatureCategory[]).map((cat) => {
-                  const catFeatures = FEATURE_ENTITLEMENT_LIST.filter((f) => f.category === cat);
-                  if (catFeatures.length === 0) return null;
-                  return [
-                    <tr key={`cat-${cat}`} className="bg-secondary/35">
-                      <td
-                        colSpan={4}
-                        className="py-2 px-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
-                      >
-                        {FEATURE_CATEGORY_LABELS[cat]}
-                      </td>
-                    </tr>,
-                    ...catFeatures.map((feat) => (
-                      <tr key={feat.key} className="hover:bg-secondary/20 transition-colors">
-                        <td className="py-2.5 pr-4 pl-2">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-semibold text-foreground">{feat.name}</span>
-                            {feat.availability === "coming_soon" && (
-                              <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                                Coming Soon
-                              </span>
-                            )}
-                            {feat.requiresSeparatePurchase && (
-                              <span className="rounded-full bg-gold/15 px-2 py-0.5 text-[10px] font-semibold text-gold">
-                                Separate Purchase
-                              </span>
-                            )}
-                            {feat.requiresSeparateApproval && (
-                              <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                                Approval Required
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-muted-foreground mt-0.5">
-                            {feat.description}
-                          </p>
-                        </td>
-                        {MEMBERSHIP_TIERS.map((tier) => {
-                          const included = tierSatisfiesRequirement(tier, feat.minTier);
-                          const quota = feat.quota?.limits[tier];
-                          return (
-                            <td key={tier} className="py-2.5 px-3 text-center align-middle">
-                              {included ? (
-                                <span className="inline-flex items-center justify-center gap-1 font-semibold text-primary">
-                                  <Check className="size-3.5" />
-                                  {typeof quota === "number" ? (
-                                    <span className="tabular-nums text-[11px]">{quota}</span>
-                                  ) : feat.quota && quota === null ? (
-                                    <span className="text-[11px]">Max</span>
-                                  ) : null}
-                                </span>
-                              ) : (
-                                <span className="text-muted-foreground/50">—</span>
-                              )}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    )),
-                  ];
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      {/* Subscription History & Transaction Receipts */}
-      <section aria-labelledby="subscription-receipts-heading" className="mt-10">
-        <div className="surface-card rounded-3xl p-6 border border-border/70">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2
-                id="subscription-receipts-heading"
-                className="font-display text-lg font-extrabold flex items-center gap-2"
-              >
-                <Receipt className="size-4 text-primary" /> Subscription History &amp; Receipts
-              </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Immutable transaction receipts recorded by Ping&apos;s authoritative DOT ledger.
-              </p>
-            </div>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {receipts.length} {receipts.length === 1 ? "receipt" : "receipts"}
+            <span className="text-[11px] font-semibold text-muted-foreground md:hidden">
+              Swipe cards →
             </span>
           </div>
 
-          {receipts.length === 0 ? (
-            <p className="mt-4 rounded-2xl border border-dashed border-border/80 bg-secondary/25 px-4 py-6 text-center text-xs text-muted-foreground">
-              No subscription transactions yet. Once you activate or renew a DOT membership, every
-              verified receipt appears here.
-            </p>
-          ) : (
-            <div className="mt-4 space-y-2">
-              {receipts.map((r) => (
-                <div
-                  key={r.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/60 bg-secondary/25 px-4 py-3 text-xs"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold capitalize text-foreground">
-                        {r.plan_slug} · {r.action}
-                      </span>
-                      <span className="font-mono text-[11px] text-muted-foreground">
-                        {r.receipt_number}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            await navigator.clipboard.writeText(r.receipt_number);
-                            toast.success("Receipt number copied");
-                          } catch {
-                            toast.error("Couldn't copy receipt number");
-                          }
-                        }}
-                        aria-label={`Copy receipt ${r.receipt_number}`}
-                        className="text-muted-foreground hover:text-foreground transition-colors"
-                      >
-                        <Copy className="size-3" />
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      {format(new Date(r.created_at), "MMM d, yyyy · HH:mm")}
-                      {r.period_end
-                        ? ` · Active until ${format(new Date(r.period_end), "MMM d, yyyy")}`
-                        : ""}
-                    </p>
-                  </div>
-                  <span className="font-display font-extrabold tabular-nums text-sm">
-                    {r.dot_charged > 0 ? `-${r.dot_charged} DOT` : "0 DOT"}
-                  </span>
-                </div>
+          {loadingPlans ? (
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="h-96 animate-pulse rounded-3xl bg-secondary/50" />
               ))}
             </div>
+          ) : (
+            <div className="flex gap-4 overflow-x-auto snap-x snap-mandatory pb-2 -mx-5 px-5 no-scrollbar md:mx-0 md:px-0 md:grid md:grid-cols-2 lg:grid-cols-4 md:overflow-visible">
+              {plans.map((plan) => {
+                const isCurrent = currentPlanSlug === plan.slug;
+                const isLower = SLUG_ORDER[plan.slug] < SLUG_ORDER[currentPlanSlug];
+                const affordable = balance >= plan.dot_price;
+                const missingDots = Math.max(0, plan.dot_price - balance);
+                const isPlus = plan.slug === "plus";
+                const isPro = plan.slug === "pro";
+
+                return (
+                  <article
+                    key={plan.slug}
+                    data-testid={`membership-card-${plan.slug}`}
+                    className={cn(
+                      "flex min-w-[82vw] sm:min-w-[300px] md:min-w-0 snap-center flex-col justify-between rounded-3xl p-6 transition-all border",
+                      isPro
+                        ? "bg-gradient-to-b from-neutral-950 via-neutral-900 to-neutral-950 text-white border-gold/65 shadow-lift ring-1 ring-gold/30"
+                        : isPlus
+                          ? "surface-card bg-gradient-to-b from-primary/[0.08] via-card to-card border-primary/45 ring-1 ring-primary/20"
+                          : "surface-card border-border/75",
+                      isCurrent && !isPro && "border-primary ring-1 ring-primary/35",
+                    )}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <PingMark
+                            variant={
+                              plan.slug === "free" ? "silver" : plan.slug === "plus" ? "lime" : "gold"
+                            }
+                            size="sm"
+                          />
+                          <AccountTierBadge
+                            tier={plan.slug}
+                            showLabel
+                            labelOverride={plan.badge}
+                            size="sm"
+                            testId={`membership-plan-badge-${plan.slug}`}
+                          />
+                        </div>
+                        {isCurrent && (
+                          <span
+                            className={cn(
+                              "text-[11px] font-bold uppercase tracking-wider",
+                              isPro ? "text-gold" : "text-primary",
+                            )}
+                          >
+                            Active
+                          </span>
+                        )}
+                      </div>
+
+                      <h3
+                        className={cn(
+                          "mt-4 font-display text-xl font-extrabold",
+                          isPro ? "text-white" : "text-foreground",
+                        )}
+                      >
+                        {plan.name}
+                      </h3>
+                      <div className="mt-2 flex items-baseline gap-1.5 flex-wrap">
+                        <span
+                          className={cn(
+                            "font-display text-3xl font-extrabold tabular-nums",
+                            isPro ? "text-gold" : isPlus ? "text-primary" : "text-foreground",
+                          )}
+                        >
+                          {plan.dot_price === 0 ? "Free" : `${plan.dot_price} DOT`}
+                        </span>
+                        {plan.duration_days > 0 && (
+                          <span
+                            className={cn(
+                              "text-xs",
+                              isPro ? "text-white/65" : "text-muted-foreground",
+                            )}
+                          >
+                            / {plan.duration_days}d
+                          </span>
+                        )}
+                        {typeof plan.benefits.ngn_reference_price === "number" && (
+                          <span
+                            className={cn(
+                              "text-xs font-semibold",
+                              isPro ? "text-gold/85" : "text-muted-foreground",
+                            )}
+                          >
+                            · ₦{plan.benefits.ngn_reference_price.toLocaleString()}/mo ref
+                          </span>
+                        )}
+                      </div>
+                      <p
+                        className={cn(
+                          "mt-2 text-xs leading-relaxed",
+                          isPro ? "text-white/75" : "text-muted-foreground",
+                        )}
+                      >
+                        {plan.tagline}
+                      </p>
+                      {isPro && (
+                        <p className="mt-2 text-[11px] font-semibold text-gold">
+                          Includes everything in Builder Plus
+                        </p>
+                      )}
+
+                      <ul
+                        className={cn(
+                          "mt-4 space-y-2 border-t pt-4 text-xs",
+                          isPro ? "border-white/15" : "border-border/60",
+                        )}
+                      >
+                        {plan.perks.map((perk) => (
+                          <li key={perk} className="flex items-start gap-2">
+                            <Check
+                              className={cn(
+                                "mt-0.5 size-3.5 shrink-0",
+                                isPro ? "text-gold" : "text-primary",
+                              )}
+                            />
+                            <span className={isPro ? "text-white/90" : "text-foreground/90"}>
+                              {perk}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="mt-6">
+                      {isCurrent && plan.slug === "free" ? (
+                        <Button
+                          disabled
+                          variant="outline"
+                          className="min-h-[44px] w-full rounded-full"
+                        >
+                          Current Plan
+                        </Button>
+                      ) : isCurrent && plan.dot_price > 0 ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={isBusy || !affordable}
+                          onClick={() => openSubscribeConfirm(plan)}
+                          className={cn(
+                            "min-h-[44px] w-full rounded-full font-semibold",
+                            isPro && "border-gold/50 text-gold hover:bg-gold/10",
+                          )}
+                        >
+                          {affordable ? `Renew (${plan.dot_price} DOT)` : `Need ${missingDots} DOT`}
+                        </Button>
+                      ) : plan.slug === "free" || isLower ? (
+                        <Button
+                          disabled
+                          variant="outline"
+                          className="min-h-[44px] w-full rounded-full"
+                        >
+                          Included
+                        </Button>
+                      ) : affordable ? (
+                        <Button
+                          type="button"
+                          variant={plan.highlighted || isPlus ? "hero" : "default"}
+                          disabled={isBusy}
+                          onClick={() => openSubscribeConfirm(plan)}
+                          className={cn(
+                            "min-h-[44px] w-full rounded-full font-bold",
+                            isPro && "bg-gold text-neutral-950 hover:bg-gold/90",
+                          )}
+                        >
+                          {`Subscribe · ${plan.dot_price} DOT`}
+                        </Button>
+                      ) : (
+                        <Button
+                          asChild
+                          variant="outline"
+                          className={cn(
+                            "min-h-[44px] w-full rounded-full",
+                            isPro && "border-gold/50 text-gold hover:bg-gold/10",
+                          )}
+                        >
+                          <Link to="/balance">Need {missingDots} more DOT</Link>
+                        </Button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
           )}
-        </div>
-      </section>
+        </section>
+      )}
 
-      {/* Optional Identity & Professional Account-Type Verification */}
-      <OptionalVerificationSection />
-
-      {/* Monetization & Commerce Foundation Catalog (Non-Compulsory, Payment Gateway Inactive) */}
-      <section aria-labelledby="monetization-foundation-heading" className="mt-10">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2
-              id="monetization-foundation-heading"
-              className="font-display text-2xl font-extrabold tracking-tight"
-            >
-              Commercial &amp; Creator Service Foundations
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Prepared service tiers across personal, creator, business, and verification pathways.
-            </p>
-          </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary/70 px-3 py-1 text-[11px] font-semibold text-muted-foreground self-start">
-            <Lock className="size-3" /> Cash Checkout Not Active Yet
-          </span>
-        </div>
-
-        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {(foundation?.offerings ?? []).map((offering) => (
-            <article
-              key={offering.slug}
-              className="surface-card rounded-3xl p-5 flex flex-col justify-between"
-            >
+      {/* Centralized Standard / Builder Plus / Builder Pro Comparison Matrix */}
+      {activeTab === "compare" && (
+        <section
+          data-testid="membership-comparison-matrix"
+          aria-labelledby="membership-comparison-heading"
+          className="mt-6"
+        >
+          <div className="surface-card rounded-3xl p-6 border border-border/70">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-full bg-secondary px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-secondary-foreground">
-                    {offering.category.replace("_", " ")}
-                  </span>
-                  <span className="text-[11px] font-semibold text-muted-foreground">
-                    {offering.billing_mode === "free"
-                      ? "Free · Optional"
-                      : offering.billing_mode === "dot_credits"
-                        ? `${offering.dot_credit_cost ?? 0} DOT (non-cash)`
-                        : "Planned (Payment Audit Pending)"}
-                  </span>
-                </div>
-                <h3 className="mt-3 font-display text-base font-bold">{offering.title}</h3>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  {offering.summary}
+                <h2
+                  id="membership-comparison-heading"
+                  className="font-display text-xl font-extrabold"
+                >
+                  Standard, Builder Plus &amp; Builder Pro Comparison
+                </h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Every paid membership inherits all lower-tier capabilities. Essential messaging,
+                  account security, and organic reach never require a paid plan; paid promotions
+                  remain a separate purchase.
                 </p>
               </div>
-              <ul className="mt-4 space-y-1.5 border-t border-border/50 pt-3 text-[11px] text-muted-foreground">
-                {offering.features.map((feat) => (
-                  <li key={feat} className="flex items-start gap-1.5">
-                    <Check className="mt-0.5 size-3 shrink-0 text-primary" />
-                    <span>{feat}</span>
-                  </li>
+            </div>
+
+            <div className="mt-5 overflow-x-auto">
+              <table className="w-full min-w-[560px] text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border/70 text-[11px] uppercase tracking-wider text-muted-foreground">
+                    <th className="py-2.5 pr-4 font-bold">Capability</th>
+                    {MEMBERSHIP_TIERS.map((tier) => (
+                      <th key={tier} className="py-2.5 px-3 font-bold text-center">
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1 px-2.5 py-0.5",
+                            canonicalTier === tier ? "text-primary font-extrabold" : "text-foreground",
+                          )}
+                        >
+                          {MEMBERSHIP_TIER_META[tier].label}
+                        </span>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/50">
+                  {(Object.keys(FEATURE_CATEGORY_LABELS) as FeatureCategory[]).map((cat) => {
+                    const catFeatures = FEATURE_ENTITLEMENT_LIST.filter((f) => f.category === cat);
+                    if (catFeatures.length === 0) return null;
+                    return [
+                      <tr key={`cat-${cat}`} className="bg-secondary/35">
+                        <td
+                          colSpan={4}
+                          className="py-2 px-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
+                        >
+                          {FEATURE_CATEGORY_LABELS[cat]}
+                        </td>
+                      </tr>,
+                      ...catFeatures.map((feat) => (
+                        <tr key={feat.key} className="hover:bg-secondary/20 transition-colors">
+                          <td className="py-2.5 pr-4 pl-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold text-foreground">{feat.name}</span>
+                              {feat.availability === "coming_soon" && (
+                                <span className="text-[10px] font-semibold text-muted-foreground">
+                                  · Coming Soon
+                                </span>
+                              )}
+                              {feat.requiresSeparatePurchase && (
+                                <span className="text-[10px] font-semibold text-gold">
+                                  · Separate Purchase
+                                </span>
+                              )}
+                              {feat.requiresSeparateApproval && (
+                                <span className="text-[10px] font-semibold text-muted-foreground">
+                                  · Approval Required
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-muted-foreground mt-0.5">
+                              {feat.description}
+                            </p>
+                          </td>
+                          {MEMBERSHIP_TIERS.map((tier) => {
+                            const included = tierSatisfiesRequirement(tier, feat.minTier);
+                            const quota = feat.quota?.limits[tier];
+                            return (
+                              <td key={tier} className="py-2.5 px-3 text-center align-middle">
+                                {included ? (
+                                  <span className="inline-flex items-center justify-center gap-1 font-semibold text-primary">
+                                    <Check className="size-3.5" />
+                                    {typeof quota === "number" ? (
+                                      <span className="tabular-nums text-[11px]">{quota}</span>
+                                    ) : feat.quota && quota === null ? (
+                                      <span className="text-[11px]">Max</span>
+                                    ) : null}
+                                  </span>
+                                ) : (
+                                  <span className="text-muted-foreground/50">—</span>
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      )),
+                    ];
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Subscription History & Transaction Receipts */}
+      {activeTab === "receipts" && (
+        <section aria-labelledby="subscription-receipts-heading" className="mt-6">
+          <div className="surface-card rounded-3xl p-6 border border-border/70">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2
+                  id="subscription-receipts-heading"
+                  className="font-display text-lg font-extrabold flex items-center gap-2"
+                >
+                  <Receipt className="size-4 text-primary" /> Subscription History &amp; Receipts
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Immutable transaction receipts recorded by Ping&apos;s authoritative DOT ledger.
+                </p>
+              </div>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {receipts.length} {receipts.length === 1 ? "receipt" : "receipts"}
+              </span>
+            </div>
+
+            {receipts.length === 0 ? (
+              <p className="mt-4 rounded-2xl border border-dashed border-border/80 bg-secondary/25 px-4 py-6 text-center text-xs text-muted-foreground">
+                No subscription transactions yet. Once you activate or renew a DOT membership, every
+                verified receipt appears here.
+              </p>
+            ) : (
+              <div className="mt-4 space-y-2">
+                {receipts.map((r) => (
+                  <div
+                    key={r.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/60 bg-secondary/25 px-4 py-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold capitalize text-foreground">
+                          {r.plan_slug} · {r.action}
+                        </span>
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          {r.receipt_number}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(r.receipt_number);
+                              toast.success("Receipt number copied");
+                            } catch {
+                              toast.error("Couldn't copy receipt number");
+                            }
+                          }}
+                          aria-label={`Copy receipt ${r.receipt_number}`}
+                          className="text-muted-foreground hover:text-foreground transition-colors"
+                        >
+                          <Copy className="size-3" />
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        {format(new Date(r.created_at), "MMM d, yyyy · HH:mm")}
+                        {r.period_end
+                          ? ` · Active until ${format(new Date(r.period_end), "MMM d, yyyy")}`
+                          : ""}
+                      </p>
+                    </div>
+                    <span className="font-display font-extrabold tabular-nums text-sm">
+                      {r.dot_charged > 0 ? `-${r.dot_charged} DOT` : "0 DOT"}
+                    </span>
+                  </div>
                 ))}
-              </ul>
-            </article>
-          ))}
-        </div>
-      </section>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Optional Identity & Professional Account-Type Verification */}
+      {(activeTab === "overview" || activeTab === "verification") && <OptionalVerificationSection />}
+
+      {/* Monetization & Commerce Foundation Catalog (Horizontal compact deck on mobile) */}
+      {(activeTab === "overview" || activeTab === "compare") && (
+        <section aria-labelledby="monetization-foundation-heading" className="mt-6">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2
+                id="monetization-foundation-heading"
+                className="font-display text-xl font-extrabold tracking-tight"
+              >
+                Commercial &amp; Creator Service Foundations
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Prepared service tiers across personal, creator, business, and verification pathways.
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground self-start">
+              <Lock className="size-3" /> Cash Checkout Not Active Yet
+            </span>
+          </div>
+
+          <div className="mt-4 flex gap-4 overflow-x-auto snap-x snap-mandatory pb-2 -mx-5 px-5 no-scrollbar sm:mx-0 sm:px-0 sm:grid sm:grid-cols-2 lg:grid-cols-3 sm:overflow-visible">
+            {(foundation?.offerings ?? []).map((offering) => (
+              <article
+                key={offering.slug}
+                className="surface-card min-w-[78vw] sm:min-w-0 snap-center rounded-3xl p-5 flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                    <span className="font-bold uppercase tracking-wider text-foreground">
+                      {offering.category.replace("_", " ")}
+                    </span>
+                    <span className="font-semibold">
+                      {offering.billing_mode === "free"
+                        ? "Free · Optional"
+                        : offering.billing_mode === "dot_credits"
+                          ? `${offering.dot_credit_cost ?? 0} DOT`
+                          : "Planned"}
+                    </span>
+                  </div>
+                  <h3 className="mt-2.5 font-display text-base font-bold">{offering.title}</h3>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    {offering.summary}
+                  </p>
+                </div>
+                <ul className="mt-3.5 space-y-1.5 border-t border-border/50 pt-3 text-[11px] text-muted-foreground">
+                  {offering.features.map((feat) => (
+                    <li key={feat} className="flex items-start gap-1.5">
+                      <Check className="mt-0.5 size-3 shrink-0 text-primary" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Server-Verified Subscription Confirmation Dialog */}
       <Dialog open={Boolean(confirmPlan)} onOpenChange={(o) => !o && setConfirmPlan(null)}>

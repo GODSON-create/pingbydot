@@ -60,10 +60,22 @@ export interface ChatRetentionSweepOptions {
 
 const ALLOWED_DELETION_BUCKETS = new Set<string>([
   "media",
+  "clips",
   "dm-attachments",
   "hub-attachments",
   "private-moments",
 ]);
+
+function constantTimeEquals(a: string, b: string): boolean {
+  const aBytes = new TextEncoder().encode(a);
+  const bBytes = new TextEncoder().encode(b);
+  const maxLen = Math.max(aBytes.length, bBytes.length);
+  let diff = aBytes.length ^ bBytes.length;
+  for (let i = 0; i < maxLen; i++) {
+    diff |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0);
+  }
+  return diff === 0;
+}
 
 /**
  * Defense-in-depth validation inside the deletion worker so invalid bucket names,
@@ -199,7 +211,7 @@ export async function handleChatRetentionCronRequest(
     request.headers.get("authorization") || request.headers.get("Authorization") || "";
   const providedSecret = authHeader.replace(/^Bearer\s+/i, "").trim();
 
-  if (!expectedSecret || providedSecret !== expectedSecret) {
+  if (!expectedSecret || !constantTimeEquals(providedSecret, expectedSecret)) {
     return new Response(JSON.stringify({ error: "Unauthorized scheduled retention trigger." }), {
       status: 401,
       headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
@@ -229,11 +241,14 @@ export async function handleChatRetentionCronRequest(
 
   const fetchImpl = options.fetchImpl ?? fetch;
   const r2Cfg = readR2ServerConfig(env);
-  const rpcHeaders = {
+  const rpcHeaders: Record<string, string> = {
     apikey: serviceRoleKey,
-    Authorization: `Bearer ${serviceRoleKey}`,
     "Content-Type": "application/json",
   };
+  // New opaque `sb_secret_*` keys are sent via `apikey` only, not Bearer JWT Authorization
+  if (!serviceRoleKey.startsWith("sb_secret_")) {
+    rpcHeaders["Authorization"] = `Bearer ${serviceRoleKey}`;
+  }
 
   const rpc = async <T>(fn: string, body: Record<string, unknown>): Promise<T> => {
     const res = await fetchImpl(`${supabaseUrl}/rest/v1/rpc/${fn}`, {

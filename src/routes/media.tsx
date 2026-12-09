@@ -11,12 +11,12 @@ import {
   getActiveVideoProvider,
 } from "@/lib/media-pipeline";
 import { PingCard, PingCardSkeleton } from "@/components/ping/PingCard";
+import { MediaGalleryLightbox, type LightboxImageItem } from "@/components/media/MediaGalleryLightbox";
 import { VideoFeedPlayer } from "@/components/media/VideoFeedPlayer";
 import { MomentsTray } from "@/components/moments/MomentsTray";
 import { DiscoverableMomentsFeed } from "@/components/moments/DiscoverableMomentsFeed";
 import { QueryErrorCard } from "@/components/QueryErrorCard";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
 type MediaFormatTab = "video" | "image" | "text" | "moments";
@@ -40,7 +40,10 @@ function MediaFeedsPage() {
   const { format: formatParam } = Route.useSearch();
   const [activeTab, setActiveTab] = useState<MediaFormatTab>(formatParam ?? "video");
   const [autoplay, setAutoplay] = useState(false);
-  const [lightboxImage, setLightboxImage] = useState<{ url: string; caption: string } | null>(null);
+  const [lightboxGallery, setLightboxGallery] = useState<{
+    items: LightboxImageItem[];
+    initialIndex: number;
+  } | null>(null);
 
   const { data: pings = [], isLoading, isError, error, refetch } = useQuery(feedQuery(null, 0));
 
@@ -220,14 +223,18 @@ function MediaFeedsPage() {
                         <button
                           type="button"
                           onClick={() =>
-                            setLightboxImage({
-                              url: imgs[0]!,
-                              caption: ping.content.slice(0, 140),
+                            setLightboxGallery({
+                              items: imgs.map((url, idx) => ({
+                                url,
+                                alt: `Image ${idx + 1} of ${imgs.length}`,
+                                caption: ping.content.slice(0, 140),
+                              })),
+                              initialIndex: 0,
                             })
                           }
-                          className="text-[11px] font-semibold text-primary hover:underline"
+                          className="min-h-9 px-2 text-xs font-semibold text-primary hover:underline"
                         >
-                          Inspect full image ({imgs.length} photo{imgs.length === 1 ? "" : "s"})
+                          Inspect full gallery ({imgs.length} photo{imgs.length === 1 ? "" : "s"})
                         </button>
                       </div>
                     )}
@@ -269,23 +276,15 @@ function MediaFeedsPage() {
         </section>
       )}
 
-      {/* Lightbox Dialog */}
-      <Dialog open={Boolean(lightboxImage)} onOpenChange={(o) => !o && setLightboxImage(null)}>
-        <DialogContent className="sm:max-w-3xl rounded-3xl p-4">
-          <DialogHeader>
-            <DialogTitle className="font-display text-sm truncate">
-              {lightboxImage?.caption || "Image preview"}
-            </DialogTitle>
-          </DialogHeader>
-          {lightboxImage && (
-            <img
-              src={lightboxImage.url}
-              alt={lightboxImage.caption}
-              className="max-h-[75dvh] w-full rounded-2xl object-contain bg-black/90"
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      {/* Unified Pinch-to-Zoom & Swipeable Multi-Photo Lightbox */}
+      <MediaGalleryLightbox
+        items={lightboxGallery?.items ?? []}
+        initialIndex={lightboxGallery?.initialIndex ?? 0}
+        open={Boolean(lightboxGallery)}
+        onOpenChange={(o) => {
+          if (!o) setLightboxGallery(null);
+        }}
+      />
     </div>
   );
 }
