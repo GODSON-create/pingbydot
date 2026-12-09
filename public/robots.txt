@@ -37,4 +37,4 @@ Disallow: /app/settings
 Disallow: /app/create
 Disallow: /app/edit/
 
-Sitemap: https://www.justping.cv/sitemap.xml
+Sitemap: https://justping.cv/sitemap.xml

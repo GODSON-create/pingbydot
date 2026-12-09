@@ -20,9 +20,9 @@ const colors = {
 };
 describe("Rich sharing", () => {
   it("preserves the verified public Ping URL in WhatsApp and social links", () => {
-    expect(shareMessage(ping)).toContain(`https://www.justping.cv/app/p/${ping.id}`);
+    expect(shareMessage(ping)).toContain(`https://justping.cv/app/p/${ping.id}`);
     expect(socialImageUrl(ping)).toBe(
-      `https://www.justping.cv/api/public/ping-card/${ping.id}?v=2026-10-25T00%3A00%3A00Z`,
+      `https://justping.cv/api/public/ping-card/${ping.id}?v=2026-10-25T00%3A00%3A00Z`,
     );
   });
   it("uses a concise excerpt without changing full card content", () => {

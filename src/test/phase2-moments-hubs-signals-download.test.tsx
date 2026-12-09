@@ -389,10 +389,10 @@ describe("Objectives D & E — Downloadable Ping (QR, PWA, Android, iOS) & Verce
       resolve(process.cwd(), "android/app/src/main/AndroidManifest.xml"),
       "utf8",
     );
-    expect(androidManifest).toContain('android:host="www.justping.cv"');
+    expect(androidManifest).toContain('android:host="justping.cv"');
     expect(androidManifest).toContain('android:path="/app"');
     expect(androidManifest).toContain('android:pathPrefix="/app/"');
-    expect(androidManifest).not.toContain('android:host="justping.cv"');
+    expect(androidManifest).not.toContain('android:host="www.justping.cv"');
     expect(androidManifest).not.toContain('android:host="pingbydot.lovable.app"');
 
     const iosEntitlements = readFileSync(

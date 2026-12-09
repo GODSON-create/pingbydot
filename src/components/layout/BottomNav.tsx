@@ -36,6 +36,8 @@ export function isInboxPath(pathname: string): boolean {
   return (
     pathname === "/inbox" ||
     pathname.startsWith("/inbox/") ||
+    pathname === "/chats" ||
+    pathname.startsWith("/chats/") ||
     pathname === "/messages" ||
     pathname.startsWith("/messages/") ||
     pathname === "/hubs" ||
@@ -87,6 +89,7 @@ export function BottomNav() {
   const isClipsActive = isClipsPath(pathname);
   const isInboxActive = isInboxPath(pathname);
   const isProfileActive =
+    pathname === "/profile" ||
     (Boolean(user && profile) && pathname === `/@${profile!.username}`) ||
     (!user && pathname === "/login");
 

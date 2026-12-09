@@ -956,6 +956,7 @@ export function shouldHideSiteFooter(params: {
 
   return (
     pathname.startsWith("/messages") ||
+    pathname.startsWith("/chats") ||
     inInboxChats ||
     Boolean(params.isClips) ||
     Boolean(params.hideBottomNav)

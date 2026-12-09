@@ -5,12 +5,12 @@ This document describes the canonical Android App Links configuration for **Ping
 ## Canonical Configuration
 
 - **Android package (`applicationId`)**: `app.lovable.pingbydot`
-- **Verified HTTPS App Links host**: `www.justping.cv` (only)
+- **Verified HTTPS App Links host**: `justping.cv` (canonical apex host only)
 - **App Link paths**: `/app` (exact) and `/app/` (prefix)
-- **Asset Links statement URL**: `https://www.justping.cv/.well-known/assetlinks.json` (must return HTTP `200` directly with `application/json` and zero redirects)
+- **Asset Links statement URL**: `https://justping.cv/.well-known/assetlinks.json` (must return HTTP `200` directly with `application/json` and zero redirects)
 - **Custom OAuth callback URL scheme**: `pingbydot://` (`@string/custom_url_scheme` in `android/app/src/main/res/values/strings.xml`)
 - **Excluded hosts from `autoVerify`**:
-  - `justping.cv` (currently returns HTTP `308` redirect on `/.well-known/assetlinks.json`, which fails Android's no-redirect domain verification requirement)
+  - `www.justping.cv` (permanently redirects via HTTP `308` to `https://justping.cv`, which fails Android's no-redirect domain verification requirement)
   - `pingbydot.lovable.app` (returns HTTP `404` on `/.well-known/assetlinks.json`)
 
 ## Current Verified Upload Signing Certificate Fingerprint
@@ -48,7 +48,7 @@ After uploading the first signed `.aab` to Google Play Console (Internal Testing
 ]
 ```
 
-5. Deploy `main` so `https://www.justping.cv/.well-known/assetlinks.json` serves both fingerprints directly with HTTP `200`.
+5. Deploy `main` so `https://justping.cv/.well-known/assetlinks.json` serves both fingerprints directly with HTTP `200`.
 
 ## How to Verify Android App Links on a Real Device (Android 12+ / API 31+)
 
@@ -70,10 +70,10 @@ Expected output when verified:
     ID: ...
     Signatures: [30:0E:9C:6A:...]
     Domain verification state:
-      www.justping.cv: verified
+      justping.cv: verified
 ```
 
 ```bash
 # 3. Smoke-test opening a /app deep link directly in Ping
-adb shell am start -W -a android.intent.action.VIEW -d "https://www.justping.cv/app/inbox?section=hubs"
+adb shell am start -W -a android.intent.action.VIEW -d "https://justping.cv/app/inbox?section=hubs"
 ```

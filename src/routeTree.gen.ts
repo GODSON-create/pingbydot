@@ -14,6 +14,7 @@ import { Route as AtChar123usernameChar125RouteImport } from './routes/@{$userna
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as BusinessesRouteImport } from './routes/businesses'
+import { Route as ChatsRouteImport } from './routes/chats'
 import { Route as ClipsRouteImport } from './routes/clips'
 import { Route as DevelopersRouteImport } from './routes/developers'
 import { Route as DownloadRouteImport } from './routes/download'
@@ -25,6 +26,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as MediaRouteImport } from './routes/media'
 import { Route as MessagesRouteImport } from './routes/messages'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ShareTargetRouteImport } from './routes/share-target'
 import { Route as SignalsRouteImport } from './routes/signals'
@@ -93,6 +95,11 @@ const BusinessesRoute = BusinessesRouteImport.update({
   path: '/businesses',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ChatsRoute = ChatsRouteImport.update({
+  id: '/chats',
+  path: '/chats',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ClipsRoute = ClipsRouteImport.update({
   id: '/clips',
   path: '/clips',
@@ -146,6 +153,11 @@ const MessagesRoute = MessagesRouteImport.update({
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -365,6 +377,7 @@ export interface FileRoutesByFullPath {
   '/@{$username}': typeof AtChar123usernameChar125Route
   '/admin': typeof AdminRoute
   '/businesses': typeof BusinessesRoute
+  '/chats': typeof ChatsRoute
   '/clips': typeof ClipsRoute
   '/developers': typeof DevelopersRoute
   '/download': typeof DownloadRoute
@@ -376,6 +389,7 @@ export interface FileRoutesByFullPath {
   '/media': typeof MediaRoute
   '/messages': typeof MessagesRoute
   '/privacy': typeof PrivacyRoute
+  '/profile': typeof ProfileRoute
   '/reset-password': typeof ResetPasswordRoute
   '/share-target': typeof ShareTargetRoute
   '/signals': typeof SignalsRouteWithChildren
@@ -424,6 +438,7 @@ export interface FileRoutesByTo {
   '/@{$username}': typeof AtChar123usernameChar125Route
   '/admin': typeof AdminRoute
   '/businesses': typeof BusinessesRoute
+  '/chats': typeof ChatsRoute
   '/clips': typeof ClipsRoute
   '/developers': typeof DevelopersRoute
   '/download': typeof DownloadRoute
@@ -435,6 +450,7 @@ export interface FileRoutesByTo {
   '/media': typeof MediaRoute
   '/messages': typeof MessagesRoute
   '/privacy': typeof PrivacyRoute
+  '/profile': typeof ProfileRoute
   '/reset-password': typeof ResetPasswordRoute
   '/share-target': typeof ShareTargetRoute
   '/signals': typeof SignalsRouteWithChildren
@@ -485,6 +501,7 @@ export interface FileRoutesById {
   '/@{$username}': typeof AtChar123usernameChar125Route
   '/admin': typeof AdminRoute
   '/businesses': typeof BusinessesRoute
+  '/chats': typeof ChatsRoute
   '/clips': typeof ClipsRoute
   '/developers': typeof DevelopersRoute
   '/download': typeof DownloadRoute
@@ -496,6 +513,7 @@ export interface FileRoutesById {
   '/media': typeof MediaRoute
   '/messages': typeof MessagesRoute
   '/privacy': typeof PrivacyRoute
+  '/profile': typeof ProfileRoute
   '/reset-password': typeof ResetPasswordRoute
   '/share-target': typeof ShareTargetRoute
   '/signals': typeof SignalsRouteWithChildren
@@ -546,6 +564,7 @@ export interface FileRouteTypes {
     | '/@{$username}'
     | '/admin'
     | '/businesses'
+    | '/chats'
     | '/clips'
     | '/developers'
     | '/download'
@@ -557,6 +576,7 @@ export interface FileRouteTypes {
     | '/media'
     | '/messages'
     | '/privacy'
+    | '/profile'
     | '/reset-password'
     | '/share-target'
     | '/signals'
@@ -605,6 +625,7 @@ export interface FileRouteTypes {
     | '/@{$username}'
     | '/admin'
     | '/businesses'
+    | '/chats'
     | '/clips'
     | '/developers'
     | '/download'
@@ -616,6 +637,7 @@ export interface FileRouteTypes {
     | '/media'
     | '/messages'
     | '/privacy'
+    | '/profile'
     | '/reset-password'
     | '/share-target'
     | '/signals'
@@ -665,6 +687,7 @@ export interface FileRouteTypes {
     | '/@{$username}'
     | '/admin'
     | '/businesses'
+    | '/chats'
     | '/clips'
     | '/developers'
     | '/download'
@@ -676,6 +699,7 @@ export interface FileRouteTypes {
     | '/media'
     | '/messages'
     | '/privacy'
+    | '/profile'
     | '/reset-password'
     | '/share-target'
     | '/signals'
@@ -726,6 +750,7 @@ export interface RootRouteChildren {
   AtChar123usernameChar125Route: typeof AtChar123usernameChar125Route
   AdminRoute: typeof AdminRoute
   BusinessesRoute: typeof BusinessesRoute
+  ChatsRoute: typeof ChatsRoute
   ClipsRoute: typeof ClipsRoute
   DevelopersRoute: typeof DevelopersRoute
   DownloadRoute: typeof DownloadRoute
@@ -737,6 +762,7 @@ export interface RootRouteChildren {
   MediaRoute: typeof MediaRoute
   MessagesRoute: typeof MessagesRoute
   PrivacyRoute: typeof PrivacyRoute
+  ProfileRoute: typeof ProfileRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ShareTargetRoute: typeof ShareTargetRoute
   SignalsRoute: typeof SignalsRouteWithChildren
@@ -797,6 +823,13 @@ declare module '@tanstack/react-router' {
       path: '/businesses'
       fullPath: '/businesses'
       preLoaderRoute: typeof BusinessesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chats': {
+      id: '/chats'
+      path: '/chats'
+      fullPath: '/chats'
+      preLoaderRoute: typeof ChatsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/clips': {
@@ -874,6 +907,13 @@ declare module '@tanstack/react-router' {
       path: '/privacy'
       fullPath: '/privacy'
       preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -1253,6 +1293,7 @@ const rootRouteChildren: RootRouteChildren = {
   AtChar123usernameChar125Route: AtChar123usernameChar125Route,
   AdminRoute: AdminRoute,
   BusinessesRoute: BusinessesRoute,
+  ChatsRoute: ChatsRoute,
   ClipsRoute: ClipsRoute,
   DevelopersRoute: DevelopersRoute,
   DownloadRoute: DownloadRoute,
@@ -1264,6 +1305,7 @@ const rootRouteChildren: RootRouteChildren = {
   MediaRoute: MediaRoute,
   MessagesRoute: MessagesRoute,
   PrivacyRoute: PrivacyRoute,
+  ProfileRoute: ProfileRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ShareTargetRoute: ShareTargetRoute,
   SignalsRoute: SignalsRouteWithChildren,

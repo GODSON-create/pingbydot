@@ -188,6 +188,7 @@ export function SiteHeader() {
   const inClips = isClipsPath(pathname);
   const inInbox = isInboxPath(pathname);
   const isProfileActive =
+    pathname === "/profile" ||
     (Boolean(user && profile) && pathname === `/@${profile!.username}`) ||
     (!user && pathname === "/login");
 

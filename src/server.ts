@@ -2,6 +2,7 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { renderPublicLandingPage } from "./lib/public-landing";
 import { classifyServerRequest, rewriteRequestPathname } from "./lib/server-routing";
 
 type ServerEntry = {
@@ -49,13 +50,32 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const url = new URL(request.url);
-      const decision = classifyServerRequest(url.pathname, url.search, request.method);
+      const requestHost =
+        request.headers.get("x-forwarded-host") || request.headers.get("host") || url.host;
+      const decision = classifyServerRequest(
+        url.pathname,
+        url.search,
+        request.method,
+        undefined,
+        requestHost,
+      );
       if (decision.type === "redirect") {
         return new Response(null, {
           status: decision.status,
           headers: {
             Location: decision.location,
-            "Cache-Control": "no-store",
+            "Cache-Control": decision.status === 308 ? "public, max-age=3600" : "no-store",
+          },
+        });
+      }
+
+      if (decision.type === "landing") {
+        const isHead = request.method.toUpperCase() === "HEAD";
+        return new Response(isHead ? null : renderPublicLandingPage(), {
+          status: 200,
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "public, max-age=300, s-maxage=600",
           },
         });
       }

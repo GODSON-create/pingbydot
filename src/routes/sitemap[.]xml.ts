@@ -15,7 +15,10 @@ export const Route = createFileRoute("/sitemap.xml")({
     handlers: {
       GET: async () => {
         const router = await getRouterInstance();
-        const entries: SitemapEntry[] = sitemapStaticPaths(router).map((path) => ({ path }));
+        const entries: SitemapEntry[] = [
+          { path: "/" },
+          ...sitemapStaticPaths(router).map((path) => ({ path })),
+        ];
 
         const { createPublicSupabaseClient } = await import("@/lib/supabase-public-config");
         const supabase = createPublicSupabaseClient();

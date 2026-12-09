@@ -50,6 +50,9 @@ export function SiteFooter() {
         </nav>
         <nav className="flex flex-col gap-2 text-sm" aria-label="Account">
           <span className="font-display font-bold">Account & Legal</span>
+          <a href="/" className="text-muted-foreground hover:text-foreground">
+            About Ping Website
+          </a>
           <Link to="/welcome" className="text-muted-foreground hover:text-foreground">
             Welcome Tour
           </Link>

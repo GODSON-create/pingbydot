@@ -163,7 +163,7 @@ export function MessagesWorkspace({
   embeddedInInbox = false,
   redirectUnauthenticated = false,
 }: {
-  basePath?: "/inbox" | "/messages";
+  basePath?: "/inbox" | "/messages" | "/chats";
   conversationId?: string | undefined;
   userIdParam?: string | undefined;
   embeddedInInbox?: boolean;

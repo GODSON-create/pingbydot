@@ -640,7 +640,7 @@ export async function diagnoseSupabaseAuthConfig(
   // 2. Non-interactive Google OAuth authorize probe to detect missing OAuth secret directly
   let googleAuthorizeProbe: GoogleAuthorizeProbeResult | null = null;
   try {
-    const redirectTo = options.probeRedirectTo ?? "https://www.justping.cv/app/login";
+    const redirectTo = options.probeRedirectTo ?? "https://justping.cv/app/login";
     const probeUrl = `${creds.supabaseOrigin}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`;
     const probeRes = await fetchFn(probeUrl, {
       method: "GET",
@@ -731,7 +731,7 @@ export async function diagnoseSupabaseAuthConfig(
     remediation.push(
       `Open Supabase Dashboard for project '${creds.projectRef ?? "unknown"}' -> Authentication -> Providers -> Google and enter your Google OAuth Client ID and Client Secret.`,
       `In Google Cloud Console -> Credentials -> OAuth 2.0 Client IDs, add authorized redirect URI: ${creds.supabaseOrigin}/auth/v1/callback`,
-      "In Supabase Authentication -> URL Configuration, allow https://www.justping.cv/app/** and pingbydot://login.",
+      "In Supabase Authentication -> URL Configuration, allow https://justping.cv/app/**, https://www.justping.cv/app/**, and pingbydot://login.",
     );
   } else if (
     googleAuthorizeProbe?.providerDisabled ||
@@ -904,7 +904,7 @@ export async function logClientSupabaseAuthConfig(
     options.probeRedirectTo ??
     (typeof window !== "undefined" && window.location?.origin
       ? `${window.location.origin}/app/login`
-      : "https://www.justping.cv/app/login");
+      : "https://justping.cv/app/login");
 
   return diagnoseSupabaseAuthConfig({
     ...options,

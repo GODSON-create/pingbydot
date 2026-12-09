@@ -1,6 +1,8 @@
 // Public canonical site origin & web application base path.
 // Override with VITE_SITE_ORIGIN or VITE_APP_BASE_PATH when deploying to another origin or prefix.
-const DEFAULT_ORIGIN = "https://www.justping.cv";
+export const CANONICAL_HOST = "justping.cv";
+export const WWW_REDIRECT_HOST = "www.justping.cv";
+const DEFAULT_ORIGIN = `https://${CANONICAL_HOST}`;
 export const PUBLIC_WEB_APP_BASE_PATH = "/app";
 
 const ROOT_STATIC_PREFIXES = [
@@ -59,7 +61,7 @@ export const SITE_ORIGIN = normalizeOrigin(
 
 /**
  * Runtime router base path:
- * - Web builds default to `/app` (`https://www.justping.cv/app`).
+ * - Web builds default to `/app` (`https://justping.cv/app`).
  * - Capacitor native mobile builds set `VITE_APP_BASE_PATH="/"` so offline WebViews serve at `/`.
  */
 export const APP_BASE_PATH = normalizeAppBasePath(
@@ -130,12 +132,18 @@ export function appUrl(path = "/", origin?: string, basePath: string = APP_BASE_
 
 /**
  * Builds a canonical public URL on `SITE_ORIGIN`.
- * Application routes always resolve under the canonical web prefix (`https://www.justping.cv/app/...`),
+ * Application routes always resolve under the canonical web prefix (`https://justping.cv/app/...`),
  * even when generated inside the Capacitor native build where runtime `APP_BASE_PATH` is `/`.
  * Static root assets (`/brand/*`, `/icons/*`, `/.well-known/*`, `/sitemap.xml`) stay at root.
  */
 export const siteUrl = (path = "/") =>
   new URL(appPath(path, PUBLIC_WEB_APP_BASE_PATH), SITE_ORIGIN).href;
+
+/**
+ * Builds a canonical URL on the apex public website (`https://justping.cv/...`) without
+ * automatically adding the `/app` prefix.
+ */
+export const publicWebsiteUrl = (path = "/") => new URL(path || "/", SITE_ORIGIN).href;
 
 /**
  * Builds safe TanStack Router navigation options for an internal path that may include
@@ -168,7 +176,7 @@ export function siteJsonLd() {
     "@type": "Organization",
     "@id": `${SITE_ORIGIN}/#organization`,
     name: SITE_NAME,
-    url: siteUrl("/"),
+    url: publicWebsiteUrl("/"),
   };
   if (OFFICIAL_LOGO_URL) organization["logo"] = OFFICIAL_LOGO_URL;
   return {
@@ -179,7 +187,7 @@ export function siteJsonLd() {
         "@type": "WebSite",
         "@id": `${SITE_ORIGIN}/#website`,
         name: SITE_NAME,
-        url: siteUrl("/"),
+        url: publicWebsiteUrl("/"),
         description: "Build in public. Share your story.",
         publisher: { "@id": `${SITE_ORIGIN}/#organization` },
       },

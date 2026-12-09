@@ -63,6 +63,7 @@ export function DesktopSidebar() {
   const inInbox = isInboxPath(pathname);
   const inChatWorkspace =
     pathname.startsWith("/messages") ||
+    pathname.startsWith("/chats") ||
     (pathname === "/inbox" &&
       !searchStr.includes("section=hubs") &&
       !searchStr.includes("section=signals"));

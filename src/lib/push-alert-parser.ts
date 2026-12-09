@@ -260,7 +260,7 @@ export function normalizePushUrlToInternalRoute(rawUrl: string): string | null {
   // Allow safe app-relative paths directly (reject protocol-relative "//evil.com")
   if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
     try {
-      const parsed = new URL(trimmed, "https://www.justping.cv");
+      const parsed = new URL(trimmed, "https://justping.cv");
       const internalPath = stripPublicAppPrefix(parsed.pathname || "/");
       return `${internalPath}${parsed.search}${parsed.hash}`;
     } catch {

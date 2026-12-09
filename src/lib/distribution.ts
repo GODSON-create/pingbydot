@@ -67,7 +67,7 @@ export const FALLBACK_EARLY_ACCESS_MANIFEST: EarlyAccessReleaseManifest = {
   },
   releaseNotes: [
     "Official signed Android APK release v1.0.0-b1 (Android 7.0+ / API 24, 16 KB page-aligned, SHA-256 verified).",
-    "Canonical Ping web application hosted under https://www.justping.cv/app with verified Android App Links.",
+    "Canonical Ping web application hosted under https://justping.cv/app with verified Android App Links.",
     "Unified 5-destination navigation across Explore, Clips, Create (+), Inbox (Chats, Hubs, Signals), and Profile.",
     "Progressive Web App installability with offline fallback, update notifications, and privacy-hardened caching.",
   ],
