@@ -148,17 +148,22 @@ export function classifyServerRequest(
   method: string,
   basePath: string = APP_BASE_PATH,
   hostHeader?: string | null,
+  options?: { enforceApexHostRedirect?: boolean },
 ): ServerRouteAction {
   const normalizedBase = normalizeAppBasePath(basePath);
   if (normalizedBase === "/") {
     return { type: "pass" };
   }
 
-  // Canonicalize `www.justping.cv` -> `https://justping.cv` (308 Permanent Redirect),
-  // preserving the exact path and query parameters.
-  const hostRedirect = classifyHostRedirect(hostHeader, pathname, search);
-  if (hostRedirect) {
-    return hostRedirect;
+  // Optional app-level `www.justping.cv` -> `https://justping.cv` 308 redirect.
+  // Disabled by default because Vercel Domains handles canonical host redirects at the edge;
+  // keeping it opt-in prevents an infinite 308 loop during cutover if Vercel still redirects
+  // apex `justping.cv` -> `www.justping.cv` before the domain setting is flipped.
+  if (options?.enforceApexHostRedirect) {
+    const hostRedirect = classifyHostRedirect(hostHeader, pathname, search);
+    if (hostRedirect) {
+      return hostRedirect;
+    }
   }
 
   // Never intercept or redirect static root files or App Links metadata

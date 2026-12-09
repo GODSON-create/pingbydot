@@ -211,7 +211,7 @@ describe("Phase 2 & 3 — /app Base Path Routing, Auth Callbacks & Canonical And
       });
     });
 
-    it("permanently redirects www.justping.cv to https://justping.cv (308) preserving path and query, never apex to www", () => {
+    it("permanently redirects www.justping.cv to https://justping.cv (308) when apex redirect is enforced, and avoids cutover loops by default", () => {
       expect(classifyHostRedirect("justping.cv", "/", "")).toBeNull();
       expect(classifyHostRedirect("localhost:4173", "/", "")).toBeNull();
       expect(classifyHostRedirect("www.justping.cv", "/", "")).toEqual({
@@ -219,15 +219,23 @@ describe("Phase 2 & 3 — /app Base Path Routing, Auth Callbacks & Canonical And
         location: "https://justping.cv/",
         status: 308,
       });
+      // Default mode avoids a 308 loop while Vercel Domains still points apex -> www prior to cutover
+      expect(classifyServerRequest("/", "", "GET", "/app", "www.justping.cv")).toEqual({
+        type: "landing",
+      });
       expect(
-        classifyServerRequest("/app/explore", "?tab=latest&q=dot", "GET", "/app", "www.justping.cv"),
+        classifyServerRequest("/app/explore", "?tab=latest&q=dot", "GET", "/app", "www.justping.cv", {
+          enforceApexHostRedirect: true,
+        }),
       ).toEqual({
         type: "redirect",
         location: "https://justping.cv/app/explore?tab=latest&q=dot",
         status: 308,
       });
       expect(
-        classifyServerRequest("/p/ping-123", "?ref=wa", "GET", "/app", "WWW.JUSTPING.CV:443"),
+        classifyServerRequest("/p/ping-123", "?ref=wa", "GET", "/app", "WWW.JUSTPING.CV:443", {
+          enforceApexHostRedirect: true,
+        }),
       ).toEqual({
         type: "redirect",
         location: "https://justping.cv/p/ping-123?ref=wa",
@@ -292,21 +300,37 @@ describe("Phase 2 & 3 — /app Base Path Routing, Auth Callbacks & Canonical And
       expect(apexHead.status).toBe(200);
       expect(await apexHead.text()).toBe("");
 
-      const wwwRoot = await serverHandler.fetch(
+      // Default mode: www serves landing (200) to avoid a 308 loop while Vercel apex -> www is still active
+      const wwwRootDefault = await serverHandler.fetch(
         new Request("https://www.justping.cv/", { method: "GET" }),
         {},
         {},
       );
-      expect(wwwRoot.status).toBe(308);
-      expect(wwwRoot.headers.get("location")).toBe("https://justping.cv/");
+      expect(wwwRootDefault.status).toBe(200);
 
-      const wwwDeepLink = await serverHandler.fetch(
-        new Request("https://www.justping.cv/app/explore?tab=latest", { method: "GET" }),
-        {},
-        {},
-      );
-      expect(wwwDeepLink.status).toBe(308);
-      expect(wwwDeepLink.headers.get("location")).toBe("https://justping.cv/app/explore?tab=latest");
+      // Opt-in app-level enforcement: www permanently redirects (308) to apex preserving path & query
+      process.env["PING_ENFORCE_APEX_HOST_REDIRECT"] = "1";
+      try {
+        const wwwRoot = await serverHandler.fetch(
+          new Request("https://www.justping.cv/", { method: "GET" }),
+          {},
+          {},
+        );
+        expect(wwwRoot.status).toBe(308);
+        expect(wwwRoot.headers.get("location")).toBe("https://justping.cv/");
+
+        const wwwDeepLink = await serverHandler.fetch(
+          new Request("https://www.justping.cv/app/explore?tab=latest", { method: "GET" }),
+          {},
+          {},
+        );
+        expect(wwwDeepLink.status).toBe(308);
+        expect(wwwDeepLink.headers.get("location")).toBe(
+          "https://justping.cv/app/explore?tab=latest",
+        );
+      } finally {
+        delete process.env["PING_ENFORCE_APEX_HOST_REDIRECT"];
+      }
 
       const oauthFallback = await serverHandler.fetch(
         new Request("https://justping.cv/?code=pkce_test&next=%2Fprofile", { method: "GET" }),

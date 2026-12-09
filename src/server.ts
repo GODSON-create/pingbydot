@@ -52,12 +52,15 @@ export default {
       const url = new URL(request.url);
       const requestHost =
         request.headers.get("x-forwarded-host") || request.headers.get("host") || url.host;
+      const enforceApexHostRedirect =
+        typeof process !== "undefined" && process.env?.["PING_ENFORCE_APEX_HOST_REDIRECT"] === "1";
       const decision = classifyServerRequest(
         url.pathname,
         url.search,
         request.method,
         undefined,
         requestHost,
+        { enforceApexHostRedirect },
       );
       if (decision.type === "redirect") {
         return new Response(null, {
