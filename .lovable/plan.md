@@ -2,7 +2,7 @@
 
 ## Scope and approval
 
-Complete web-only Credits and Plus/Pro recurring checkout in existing screens; preserve users, auth, backend/storage, earned-credit use, homepage and routing.
+Web-only Credits/Plus/Pro checkout; preserve users, auth, backend, earned credits, homepage and routing.
 
 **Approve code/isolated tests only.** No deployment, live activation, reconnection, production migration or data mutation. Shared preview/production database changes need separate approval.
 
@@ -36,7 +36,7 @@ No Paystack connection/API/signing secret is available here. No `.env`/credentia
 
 ### 3. Webhook security, adjustments and admin
 
-- Add `/api/public/paystack-webhook`; retain old receiver as a same-security compatibility wrapper. Existing API rewrites need no redesign.
+- Add `/api/public/paystack-webhook`; retain old receiver as a same-security compatibility wrapper. Keep API rewrites.
 - Prefer **Paystack-Signature** with provider-issued signing secret: raw bytes, signed timestamp/replay window, documented version/key-ID parsing, timing-safe comparisons and rotation. Current official documentation confirms modern/legacy headers; full parsing/tolerance must be rechecked before coding because direct document access was blocked during review. [Current specification](https://paystack.com/docs/v2/developer-tools/integration/webhooks)
 - Legacy HMAC-SHA512 is transitional only when modern header is absent and explicitly enabled; never fall back after invalid modern signatures. Legacy has no signed timestamp: persistent deduplication/verified settlement provide replay safety instead.
 - Validate/bound requests; sanitize audit records; acknowledge unknown events; retry transient failures without marking them processed.
@@ -46,7 +46,7 @@ No Paystack connection/API/signing secret is available here. No `.env`/credentia
 
 ### 4. Web-only compliance
 
-Disable fiat purchases/external-browser checkout in native/mobile builds and reject known native origins. Client platform flags are not an authorization boundary. Preserve earned-DOT use/membership visibility; no native billing/deep-link changes.
+Disable fiat purchases/external-browser checkout in native/mobile builds and reject known native origins. Platform flags cannot authorize payments. Preserve earned-DOT use/membership visibility; no native billing/deep-link changes.
 
 ## Exact proposed changes
 
