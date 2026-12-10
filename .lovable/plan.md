@@ -8,11 +8,11 @@ Complete web-only Credits and Plus/Pro recurring checkout in existing screens; p
 
 ## Verified findings
 
-Read-only code/database inspection confirms: checkout/transaction verification and recurring handling are absent; the webhook trusts signed event amounts; localStorage fallback intents exist. Live pricing is **₦25/DOT / $0.02/DOT**, not approved DC pricing. Live Plus/Pro redemption is **20/200 DOT**, versus fallback **150/350**, while monthly reference prices are **₦3,000/₦30,000**. Purchased credits share the redeemable wallet, creating a pricing blocker.
+Verified: initialization/verify/recurring are absent; webhook trusts event amounts; localStorage intents exist. Live legacy pricing is **₦25/DOT / $0.02/DOT**. Plus/Pro redemption is **20/200 DOT** (fallback **150/350**), versus monthly references **₦3,000/₦30,000**. The shared wallet creates an unapproved-pricing blocker.
 
-Existing settlement has locking/idempotency/currency/state safeguards, but accepts minimum rather than exact amounts. Reversal clamps spent balances while recording full deductions. Owner reads/RLS/uniqueness exist; direct authenticated payment writes are blocked. Credit subscriptions debit wallets; local cancellation does not stop Paystack. Learn synchronization is session-bound/on-demand and its legacy fallback can revive expired access. Admin Economy exists without payment reconciliation; balance/upgrades lack explicit native purchase guards. Existing auth/CSRF stays unchanged.
+Settlement locks/idempotently checks currency/state but accepts overpayment. Reversal clamps spent balances while logging full deductions. RLS/owner reads/uniqueness exist; direct writes are blocked. Credit subscriptions debit wallets; cancellation is local. Learn sync is session-bound with unsafe legacy expiry fallback. Admin Economy lacks reconciliation; purchase screens lack native guards. Keep auth/CSRF.
 
-No accessible Paystack connection or listed Paystack API/signing secret exists. No `.env` or credential values were read; external-hosting credentials are unverified.
+No Paystack connection/API/signing secret is available here. No `.env`/credential values read; external-hosting configuration unverified.
 
 ## Implementation
 
@@ -26,7 +26,7 @@ No accessible Paystack connection or listed Paystack API/signing secret exists. 
 
 ### 2. Recurring memberships and Learn
 
-- Version remote plan mappings from active metadata. Pending confirmation: **Plus 300,000 kobo/month; Pro 3,000,000 kobo/month; NGN**. Validate remote amount/currency/monthly interval/mode, create versions once and never silently reprice subscribers.
+- Version remote plans: proposed **Plus 300,000 / Pro 3,000,000 kobo monthly, NGN**, pending confirmation. Validate terms/mode; create once, never silently reprice.
 - Initialize with stored plan code. Recurring supports **Card and Nigerian Direct Debit only**, subject to account availability. [Provider documentation](https://paystack.com/docs/payments/subscriptions/)
 - Add service-only atomic fiat settlement: verified payment → receipt → canonical membership → legacy compatibility mirror → Learn synchronization, **without DOT debit**.
 - Handle `subscription.create`, `charge.success`, `invoice.payment_failed`, `invoice.update`, `subscription.not_renew`, `subscription.disable`, refund/dispute events; re-fetch relevant resources. Resolve renewals through stored subscription/customer/plan mappings even without initial-order metadata.
@@ -60,18 +60,18 @@ Disable fiat purchases/external-browser checkout in native/mobile builds and rej
 - `docs/PAYMENT_READINESS_CHECKLIST.md`, `AGENTS.md`, `roadmap.md`
 
 **Add:**
-- `src/lib/payments/paystack.server.ts` — provider/signature/verification/reconciliation.
-- `src/lib/payments/paystack.functions.ts` — authenticated checkout/status/verify/cancel.
-- `src/lib/payments/paystack.schemas.ts` — strict schemas/safe DTOs.
+- `src/lib/payments/paystack.server.ts`
+- `src/lib/payments/paystack.functions.ts`
+- `src/lib/payments/paystack.schemas.ts`
 - `src/lib/payments/paystack-admin.functions.ts`
 - `src/components/admin/AdminPaymentsPanel.tsx`
 - `src/routes/api/public/paystack-webhook.ts`
 - `src/routes/api/public/paystack-reconcile.ts`
-- `src/routes/_authenticated/payments.return.tsx` — authenticated callback/readback, private metadata.
-- `docs/payments/paystack-forward-only.sql` — **unapplied proposal**, isolated tests only.
+- `src/routes/_authenticated/payments.return.tsx`
+- `docs/payments/paystack-forward-only.sql` — unapplied SQL proposal.
 - `src/test/paystack-checkout.test.ts`, `src/test/paystack-webhooks.test.ts`, `src/test/paystack-memberships.pg.test.ts`, `src/test/paystack-web-only.test.tsx`.
 
-**Future migration:** `paystack_checkout_and_recurring_memberships`, following current `0052`; generated filename/metadata/types only after separate database authorization. No historical edits/replay.
+**Future migration:** `paystack_checkout_and_recurring_memberships`, after `0052`; generated filename/types/metadata only with separate authorization. No history edits/replay.
 
 - Add `dot_credit_packages`, `paystack_membership_orders`, server-only `paystack_subscriptions`, `paystack_payment_events`; checkout snapshots on intents, remote-plan metadata on plans, fiat/provider fields on receipts.
 - Explicit grants/RLS, ownership/status/date indexes and unique payment/period/event keys. Subscription tokens stay outside owner-readable data.
@@ -80,8 +80,8 @@ Disable fiat purchases/external-browser checkout in native/mobile builds and rej
 
 ## Human confirmations and activation blockers
 
-1. **DC pricing:** approved SKUs/quantities/NGN totals/taxes; whether DC means existing spendable DOT; purchased-credit membership redemption rules. Legacy rates/live 20/200-DOT redemption are not assumed approved.
-2. **Monthly recurring:** confirm **₦3,000 Plus / ₦30,000 Pro**, NGN-only initially, tax-inclusive totals, paid-period-end cancellation and partial-refund/spent-credit policy. No parallel subscriptions/proration by default.
+1. **DC:** confirm SKUs/quantities/NGN totals/taxes, mapping to spendable DOT and membership redemption rules; legacy rates/20/200-DOT redemption are unapproved.
+2. **Recurring:** confirm **₦3,000 Plus / ₦30,000 Pro monthly**, NGN-only, tax totals, paid-end cancellation and partial-refund/spent-credit policy. No proration/parallel plans.
 3. **Secure test account:** after approval, create a test-mode [Paystack connection](https://lovable.dev/connectors/paystack/connect?workspace=e6e00b683258b0875be3), then link securely. Verify currency/recurring availability and invoice/dispute-read capability. Unsupported connector operations remain blockers, never reasons to bypass it with another credential.
 4. **Signing secret:** obtain from Paystack Developers → API configuration; save only in Project Settings → Secrets. Legacy support may need a securely supplied merchant secret. No chat secrets/placeholders.
 5. **Isolation:** real sandbox verification needs a separately authorized isolated database/account. Local tests require no production changes; no shared-backend migration is authorized.
@@ -92,4 +92,4 @@ Vitest (two workers maximum) and isolated PostgreSQL tests: auth/tampering; curr
 
 Run focused lint/diff checks and report automatic build/typecheck diagnostics. Verify authenticated wallet/receipt and membership/Learn readback in an isolated sandbox when available; distinguish mocked from provider checks and name unrun tests.
 
-Deliver exact files/results/preview and **code readiness separately from account activation**. Checkout stays closed until approved pricing/account/schema prerequisites are met; no production publication or migration.
+Deliver files/results/preview; distinguish **code readiness from activation**. Checkout stays closed pending prerequisites; nothing published/migrated to production.
