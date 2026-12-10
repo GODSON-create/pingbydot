@@ -4,7 +4,7 @@
 
 Complete web-only Credits and Plus/Pro recurring checkout in existing screens; preserve users, auth, backend/storage, earned-credit use, homepage and routing.
 
-**Approval authorizes code preparation and isolated tests only.** No deployment, live activation, reconnection, production migration or production data mutation. Preview and production share this Cloud database; applying changes requires separate authorization.
+**Approve code/isolated tests only.** No deployment, live activation, reconnection, production migration or data mutation. Shared preview/production database changes need separate approval.
 
 ## Verified findings
 
@@ -74,9 +74,9 @@ Disable fiat purchases/external-browser checkout in native/mobile builds and rej
 **Future migration:** `paystack_checkout_and_recurring_memberships`, after `0052`; generated filename/types/metadata only with separate authorization. No history edits/replay.
 
 - Add `dot_credit_packages`, `paystack_membership_orders`, server-only `paystack_subscriptions`, `paystack_payment_events`; checkout snapshots on intents, remote-plan metadata on plans, fiat/provider fields on receipts.
-- Explicit grants/RLS, ownership/status/date indexes and unique payment/period/event keys. Subscription tokens stay outside owner-readable data.
+- Use grants/RLS, ownership/status indexes and unique payment/event/period keys; keep subscription tokens private.
 - New RPCs: `create_dot_package_topup_intent`, `create_paystack_membership_order`, `claim_paystack_checkout_initialization`, `settle_paystack_membership_order`, `sync_learn_entitlements_for_user`, `apply_paystack_subscription_state`, `apply_paystack_payment_adjustment`, `expire_paystack_memberships`.
-- Amend RPCs: `create_dot_topup_intent` (close legacy pricing bypass), `settle_dot_topup_intent`, `reverse_dot_topup_intent`, `sync_my_learn_entitlements`, `subscribe_with_dots`, `upgrade_account_with_dots`, `cancel_my_dot_subscription`. Preserve signatures through wrappers where possible.
+- Amend RPCs: `create_dot_topup_intent` (close legacy pricing bypass), `settle_dot_topup_intent`, `reverse_dot_topup_intent`, `sync_my_learn_entitlements`, `subscribe_with_dots`, `upgrade_account_with_dots`, `cancel_my_dot_subscription`. Retain compatible wrappers.
 
 ## Human confirmations and activation blockers
 
