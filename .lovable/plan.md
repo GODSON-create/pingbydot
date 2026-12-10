@@ -2,30 +2,25 @@
 
 ## Scope and approval
 
-Complete web-only Credits top-ups and Builder Plus/Pro recurring payments within existing balance, upgrades and Admin Economy screens. Preserve users, authentication, backend reference, storage, earned-credit features, homepage and native/domain routing.
+Complete web-only Credits and Plus/Pro recurring checkout in existing screens; preserve users, auth, backend/storage, earned-credit use, homepage and routing.
 
 **Approval authorizes code preparation and isolated tests only.** No deployment, live activation, reconnection, production migration or production data mutation. Preview and production share this Cloud database; applying changes requires separate authorization.
 
 ## Verified findings
 
-Repository and read-only live queries confirm:
+Read-only code/database inspection confirms: checkout/transaction verification and recurring handling are absent; the webhook trusts signed event amounts; localStorage fallback intents exist. Live pricing is **₦25/DOT / $0.02/DOT**, not approved DC pricing. Live Plus/Pro redemption is **20/200 DOT**, versus fallback **150/350**, while monthly reference prices are **₦3,000/₦30,000**. Purchased credits share the redeemable wallet, creating a pricing blocker.
 
-- Existing webhook checks legacy raw-body HMAC-SHA512, then settles from event payloads. Initialization, transaction re-verification and recurring processing are absent; balance creates intents only. Browser helpers contain localStorage fallbacks and public-key-based readiness.
-- Live intent pricing is **₦25/DOT / $0.02/DOT**, not approved DC package pricing. Generated references contain unsupported underscores.
-- Settlement locks intents, checks currency/minimum amount and blocks cancelled/failed replay; exact amount/customer/metadata checks are needed. Reversal clamps balances while logging full deductions, requiring partial-refund/spent-credit accounting.
-- Owner reads, RLS and unique intent/ledger/receipt keys exist; authenticated direct inserts/updates to inspected payment/membership tables are disabled.
-- Live monthly reference prices are **₦3,000 Plus / ₦30,000 Pro**; live redemption is **20 / 200 DOT**, versus fallback **150 / 350**. Purchased credits share that wallet: pricing/redemption alignment blocks launch.
-- Credit subscription RPCs debit the wallet; local cancellation does not stop Paystack. Learn synchronization is session-bound/on-demand, without a membership synchronization trigger; its legacy fallback can revive expired/suspended access.
-- Admin Economy exists without payment reconciliation. Native detection/builds exist, but purchase guards are absent from balance/upgrades. Existing bearer attachment/CSRF remain unchanged.
-- No accessible Paystack connection or listed Paystack API/signing secret exists. No `.env` or credential values were read; external-hosting credentials are unverified.
+Existing settlement has locking/idempotency/currency/state safeguards, but accepts minimum rather than exact amounts. Reversal clamps spent balances while recording full deductions. Owner reads/RLS/uniqueness exist; direct authenticated payment writes are blocked. Credit subscriptions debit wallets; local cancellation does not stop Paystack. Learn synchronization is session-bound/on-demand and its legacy fallback can revive expired access. Admin Economy exists without payment reconciliation; balance/upgrades lack explicit native purchase guards. Existing auth/CSRF stays unchanged.
+
+No accessible Paystack connection or listed Paystack API/signing secret exists. No `.env` or credential values were read; external-hosting credentials are unverified.
 
 ## Implementation
 
 ### 1. Checkout and settlement
 
 - Authenticate checkout/status/verify/cancel server-side. Accept only SKU/plan slug, scoped idempotency key and validated return origin; derive user, customer, credits, currency and total from trusted configuration. Unconfirmed SKUs remain disabled.
-- Reuse `dot_topup_intents`; add separate fiat membership orders. Snapshot terms, atomically claim initialization, create valid immutable references, persist checkout URL/access code/expiry and reuse them on retries. Recover ambiguous initialization timeouts by the same reference, never a second charge.
-- Initialize Paystack server-side through the securely linked connector using merchant-secret authentication. Validate checkout destinations/allowed return origins with existing `/app` helpers. Replace localStorage payment fallbacks and public-key readiness with real unavailable/pending/server-readiness states. No client wallet mutation.
+- Reuse top-up intents; add fiat membership orders with immutable price snapshots, valid references, initialization locks and saved checkout URLs/access codes. Resume retries and recover timeouts by the same reference; never double-charge.
+- Initialize through the secure server-side connector; validate checkout/return URLs using existing `/app` helpers. Remove localStorage payments/public-key readiness; show real pending/unavailable states. Never mutate wallets client-side.
 - Webhook, authenticated return page and admin reconciliation share one verifier: re-fetch transaction and require `success`, exact reference/amount/currency/customer/mode and expected order/SKU/plan metadata.
 - Harden existing settlement to exact matching. Atomically deduplicate transaction/event IDs, settlement and audit so concurrent callback/webhook/recheck grants once. Preserve legacy references/receipts. Cancelled/failed replay never credits; late real payments require refund/reconciliation.
 
@@ -46,12 +41,12 @@ Repository and read-only live queries confirm:
 - Legacy HMAC-SHA512 is transitional only when modern header is absent and explicitly enabled; never fall back after invalid modern signatures. Legacy has no signed timestamp: persistent deduplication/verified settlement provide replay safety instead.
 - Bound/validate bodies; keep sanitized audit records without tokens/unnecessary PII. Acknowledge unknown events safely; retry transient failures without prematurely marking them processed.
 - Re-fetch refund/dispute state before adjustments. Separate dispute holds from completed refunds, deduplicate adjustments, record partial refunds/spent-credit shortfalls and preserve unrelated/manual access. Unresolved policy cases remain held for reconciliation; unverified resolutions never restore value.
-- Add a narrow Payments tab to Admin Economy: bounded orders/history/refund/dispute status and audited Recheck. Existing server-verified `economy.view` controls reads; finance/owner authority controls privileged rechecks. No role grants or refund-execution UI.
+- Add a Payments tab with paginated orders/history/adjustments and audited Recheck; server-check `economy.view` for reads and finance/owner authority for rechecks. No role grants/refund-execution UI.
 - Add bounded reconciliation/expiry processing and a secured scheduler endpoint, inactive until separately configured. Read-time expiry prevents scheduler outages extending access.
 
 ### 4. Web-only compliance
 
-Disable fiat checkout/external-browser purchase actions in Android/iOS wrappers/mobile builds; reject known native/mobile origins at initialization. Client platform flags are not an authorization boundary. Preserve native membership visibility/earned-DOT usage; no native projects, billing SDKs or deep-link changes.
+Disable fiat purchases/external-browser checkout in native/mobile builds and reject known native origins. Client platform flags are not an authorization boundary. Preserve earned-DOT use/membership visibility; no native billing/deep-link changes.
 
 ## Exact proposed changes
 
@@ -88,13 +83,13 @@ Disable fiat checkout/external-browser purchase actions in Android/iOS wrappers/
 1. **DC pricing:** approved SKUs/quantities/NGN totals/taxes; whether DC means existing spendable DOT; purchased-credit membership redemption rules. Legacy rates/live 20/200-DOT redemption are not assumed approved.
 2. **Monthly recurring:** confirm **₦3,000 Plus / ₦30,000 Pro**, NGN-only initially, tax-inclusive totals, paid-period-end cancellation and partial-refund/spent-credit policy. No parallel subscriptions/proration by default.
 3. **Secure test account:** after approval, create a test-mode [Paystack connection](https://lovable.dev/connectors/paystack/connect?workspace=e6e00b683258b0875be3), then link securely. Verify currency/recurring availability and invoice/dispute-read capability. Unsupported connector operations remain blockers, never reasons to bypass it with another credential.
-4. **Signing secret:** obtain provider-issued test secret in Paystack Developers → API configuration; save only through Project Settings → Secrets. Legacy compatibility may require a securely supplied merchant secret. Never request values in chat or generate placeholders.
-5. **Isolated schema:** local SQL tests require no production changes; real sandbox end-to-end checks need separately authorized isolated database/account setup. No migration tool call against the shared backend under this approval.
+4. **Signing secret:** obtain from Paystack Developers → API configuration; save only in Project Settings → Secrets. Legacy support may need a securely supplied merchant secret. No chat secrets/placeholders.
+5. **Isolation:** real sandbox verification needs a separately authorized isolated database/account. Local tests require no production changes; no shared-backend migration is authorized.
 
 ## Validation and delivery
 
-Focused Vitest (maximum two workers), isolated PostgreSQL tests and existing payment/membership/routing regressions cover: auth/cross-user denial; price/credit/SKU tampering; wrong currency/underpayment/overpayment/customer/metadata; hostile return URLs; duplicate/timeout initialization; callback/webhook concurrency; cancelled replay; modern/legacy invalid signatures/rotation/replay; successful top-up; recurring activation/renewal/failure/cancel/disable/refund/dispute; partial/spent-credit holds; expiry/canonical precedence/protected grants; native checkout denial.
+Vitest (two workers maximum) and isolated PostgreSQL tests: auth/tampering; currency/amount/customer/metadata mismatch; duplicate callback/webhook/initialization; cancelled replay; signature invalid/replay/rotation; successful top-up; recurring activation/renewal/failure/cancel/refund/dispute/expiry; protected grants; partial/spent-credit cases; native denial. Run existing payment/membership/routing regressions.
 
-Run focused lint, inspect diff and automatic preview diagnostics; report actual platform build/typecheck results. Verify authenticated wallet/receipt readback and membership/Learn access in an isolated sandbox when available; separate mocked/local tests from provider tests and name unrun checks.
+Run focused lint/diff checks and report automatic build/typecheck diagnostics. Verify authenticated wallet/receipt and membership/Learn readback in an isolated sandbox when available; distinguish mocked from provider checks and name unrun tests.
 
 Deliver exact files/results/preview and **code readiness separately from account activation**. Checkout stays closed until approved pricing/account/schema prerequisites are met; no production publication or migration.
