@@ -31,15 +31,15 @@ No Paystack connection/API/signing secret is available here. No `.env`/credentia
 - Add service-only atomic fiat settlement: verified payment → receipt → canonical membership → legacy compatibility mirror → Learn synchronization, **without DOT debit**.
 - Handle `subscription.create`, `charge.success`, `invoice.payment_failed`, `invoice.update`, `subscription.not_renew`, `subscription.disable`, refund/dispute events; re-fetch relevant resources. Resolve renewals through stored subscription/customer/plan mappings even without initial-order metadata.
 - Grant only verified paid periods, not status alone or blind 30-day extensions. Failure adds no period and preserves paid access. Non-renewing cancellation retains access until paid end; disable/expiry stops extension. Delayed events cannot resurrect expired access or shorten another valid period.
-- Cancel Paystack billing before local synchronization; preserve earned-DOT cancellation. Guard credit upgrade/subscribe paths against overwriting recurring/protected manual grants. Reject overlapping plan switches initially; no invented proration.
-- Extract internal user-scoped Learn synchronization, retain authenticated wrapper and call atomically on settlement/expiry. Canonical rows take precedence even when expired/suspended. Preserve independent grants, progress, assessments and certificates.
+- Cancel Paystack billing before local synchronization; preserve earned-DOT cancellation. Guard recurring/manual grants from credit upgrades; reject overlapping plans/proration.
+- Share user-scoped Learn sync with its authenticated wrapper; call atomically on settlement/expiry. Canonical rows win even when expired/suspended. Preserve grants/progress/certificates.
 
 ### 3. Webhook security, adjustments and admin
 
 - Add `/api/public/paystack-webhook`; retain old receiver as a same-security compatibility wrapper. Existing API rewrites need no redesign.
 - Prefer **Paystack-Signature** with provider-issued signing secret: raw bytes, signed timestamp/replay window, documented version/key-ID parsing, timing-safe comparisons and rotation. Current official documentation confirms modern/legacy headers; full parsing/tolerance must be rechecked before coding because direct document access was blocked during review. [Current specification](https://paystack.com/docs/v2/developer-tools/integration/webhooks)
 - Legacy HMAC-SHA512 is transitional only when modern header is absent and explicitly enabled; never fall back after invalid modern signatures. Legacy has no signed timestamp: persistent deduplication/verified settlement provide replay safety instead.
-- Bound/validate bodies; keep sanitized audit records without tokens/unnecessary PII. Acknowledge unknown events safely; retry transient failures without prematurely marking them processed.
+- Validate/bound requests; sanitize audit records; acknowledge unknown events; retry transient failures without marking them processed.
 - Re-fetch refund/dispute state before adjustments. Separate dispute holds from completed refunds, deduplicate adjustments, record partial refunds/spent-credit shortfalls and preserve unrelated/manual access. Unresolved policy cases remain held for reconciliation; unverified resolutions never restore value.
 - Add a Payments tab with paginated orders/history/adjustments and audited Recheck; server-check `economy.view` for reads and finance/owner authority for rechecks. No role grants/refund-execution UI.
 - Add bounded reconciliation/expiry processing and a secured scheduler endpoint, inactive until separately configured. Read-time expiry prevents scheduler outages extending access.
@@ -82,7 +82,7 @@ Disable fiat purchases/external-browser checkout in native/mobile builds and rej
 
 1. **DC:** confirm SKUs/quantities/NGN totals/taxes, mapping to spendable DOT and membership redemption rules; legacy rates/20/200-DOT redemption are unapproved.
 2. **Recurring:** confirm **₦3,000 Plus / ₦30,000 Pro monthly**, NGN-only, tax totals, paid-end cancellation and partial-refund/spent-credit policy. No proration/parallel plans.
-3. **Secure test account:** after approval, create a test-mode [Paystack connection](https://lovable.dev/connectors/paystack/connect?workspace=e6e00b683258b0875be3), then link securely. Verify currency/recurring availability and invoice/dispute-read capability. Unsupported connector operations remain blockers, never reasons to bypass it with another credential.
+3. **Test account:** after approval, create a test-mode [Paystack connection](https://lovable.dev/connectors/paystack/connect?workspace=e6e00b683258b0875be3), then link securely. Check currency/recurring/invoice/dispute capability; unsupported operations block completion, never justify credential workarounds.
 4. **Signing secret:** obtain from Paystack Developers → API configuration; save only in Project Settings → Secrets. Legacy support may need a securely supplied merchant secret. No chat secrets/placeholders.
 5. **Isolation:** real sandbox verification needs a separately authorized isolated database/account. Local tests require no production changes; no shared-backend migration is authorized.
 
@@ -90,6 +90,6 @@ Disable fiat purchases/external-browser checkout in native/mobile builds and rej
 
 Vitest (two workers maximum) and isolated PostgreSQL tests: auth/tampering; currency/amount/customer/metadata mismatch; duplicate callback/webhook/initialization; cancelled replay; signature invalid/replay/rotation; successful top-up; recurring activation/renewal/failure/cancel/refund/dispute/expiry; protected grants; partial/spent-credit cases; native denial. Run existing payment/membership/routing regressions.
 
-Run focused lint/diff checks and report automatic build/typecheck diagnostics. Verify authenticated wallet/receipt and membership/Learn readback in an isolated sandbox when available; distinguish mocked from provider checks and name unrun tests.
+Run lint/diff checks; report automatic build/typecheck results. Verify authenticated wallet/receipt/membership/Learn readback in an isolated sandbox; distinguish mocks and unrun checks.
 
 Deliver files/results/preview; distinguish **code readiness from activation**. Checkout stays closed pending prerequisites; nothing published/migrated to production.
