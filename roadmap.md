@@ -42,3 +42,13 @@
 - [ ] Replace the opening-screen line with the approved P-I-N-G sentence.
 - [ ] Confirm @iamdumvictor1's Platform Owner access and grant Builder Pro with no expiry.
 - [ ] Give @pingbydot administrator access with a recorded appointment.
+
+# Paystack integration (approved, no production migrations)
+
+- [x] Inspect repository, live RPCs, pricing discrepancies and payment safeguards.
+- [x] Link test-mode Paystack through the supported secure connection flow.
+- [ ] Build authenticated checkout, verification, webhook, recurring and admin paths with fail-closed readiness.
+- [ ] Prepare unapplied forward-only SQL and isolated regression tests; preserve the shared production database.
+- [ ] Validate focused tests, preview diagnostics and authenticated unavailable-state/readback flows.
+- [ ] Confirm final Credit packages/redemption and recurring/refund policies; blocked on human answers.
+- [ ] Activate modern webhook signing and real sandbox checks; blocked on signing secret and isolated schema authorization.
