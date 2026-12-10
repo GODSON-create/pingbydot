@@ -27,6 +27,8 @@
 
 - [x] Keep Ping Learn lesson content and answer keys out of the public app bundle; gate delivery by course entitlement.
 - [ ] Revoke the legacy Signal publisher permission bypass; blocked until migration history can be repaired without running the unrelated Clips storage change that makes its bucket public.
+- [x] Fix eight selected security findings with server-side plan, rights, role, counter, and verification checks; add focused regression tests and update their scan statuses.
+- [ ] Resolve removed-member DM media-link access; waiting for the user's choice between per-read authorization and a one-minute link lifetime.
 
 # Ping V2 (Connections and mobile navigation resumed; other modules out of scope)
 

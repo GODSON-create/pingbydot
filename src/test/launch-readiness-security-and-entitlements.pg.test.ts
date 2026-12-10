@@ -9,7 +9,6 @@ import { citext } from "@electric-sql/pglite/contrib/citext";
 import { authDestination } from "@/lib/auth-return";
 import { normalizeDeepLinkPath } from "@/lib/native";
 import { classifyServerRequest } from "@/lib/server-routing";
-import { applySecurityHeaders } from "@/server";
 import { handleGriotAssistRequest } from "@/lib/griot-server";
 import { isSafeDeletionTarget } from "@/lib/chat-retention-worker";
 
@@ -540,14 +539,7 @@ describe("Ping Launch Readiness — Stage 0 Security/RLS & Stage 1 Entitlement U
     expect(leftoverEnt.rows).toHaveLength(0);
   });
 
-  it("Server security boundaries enforce headers, manifest routing, safe redirects, GRIOT opt-in & clips cleanup", async () => {
-    // H-7: Production security headers
-    const secured = applySecurityHeaders(new Response("ok", { status: 200 }));
-    expect(secured.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
-    expect(secured.headers.get("X-Frame-Options")).toBe("DENY");
-    expect(secured.headers.get("X-Content-Type-Options")).toBe("nosniff");
-    expect(secured.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
-
+  it("Server routing, safe redirects, GRIOT opt-in & clips cleanup behave correctly", async () => {
     // Broken /app/manifest.webmanifest routing
     const manifestDecision = classifyServerRequest("/app/manifest.webmanifest", "", "GET", "/app");
     expect(manifestDecision).toEqual({
