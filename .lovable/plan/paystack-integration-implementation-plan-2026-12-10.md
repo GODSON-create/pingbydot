@@ -8,7 +8,7 @@ Web-only Credits/Plus/Pro checkout; preserve users, auth, backend, earned credit
 
 ## Verified findings
 
-Verified: initialization/verify/recurring are absent; webhook trusts event amounts; localStorage intents exist. Live legacy pricing is **₦25/DOT / $0.02/DOT**. Plus/Pro redemption is **20/200 DOT** (fallback **150/350**), versus monthly references **₦3,000/₦30,000**. The shared wallet creates an unapproved-pricing blocker.
+Verified: initialization/verify/recurring are absent; webhook trusts event amounts; localStorage intents exist. Live legacy pricing is **₦150/DOT / $0.1/DOT**. Plus/Pro redemption is **20/200 DOT** versus monthly references **₦3,000/₦30,000**. The shared wallet creates an unapproved-pricing blocker.
 
 Settlement locks/idempotently checks currency/state but accepts overpayment. Reversal clamps spent balances while logging full deductions. RLS/owner reads/uniqueness exist; direct writes are blocked. Credit subscriptions debit wallets; cancellation is local. Learn sync is session-bound with unsafe legacy expiry fallback. Admin Economy lacks reconciliation; purchase screens lack native guards. Keep auth/CSRF.
 
@@ -51,6 +51,7 @@ Disable fiat purchases/external-browser checkout in native/mobile builds and rej
 ## Exact proposed changes
 
 **Modify:**
+
 - `src/lib/payments/paystack.ts`
 - `src/routes/api/webhooks/paystack.ts`
 - `src/routes/_authenticated/balance.tsx`
@@ -60,6 +61,7 @@ Disable fiat purchases/external-browser checkout in native/mobile builds and rej
 - `docs/PAYMENT_READINESS_CHECKLIST.md`, `AGENTS.md`, `roadmap.md`
 
 **Add:**
+
 - `src/lib/payments/paystack.server.ts`
 - `src/lib/payments/paystack.functions.ts`
 - `src/lib/payments/paystack.schemas.ts`
