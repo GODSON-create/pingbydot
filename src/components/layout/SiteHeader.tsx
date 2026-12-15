@@ -45,7 +45,11 @@ import {
   markCentralNotificationsRead,
   type GroupedNotification,
 } from "@/lib/notifications";
-import { hydrateStoredPushAlerts, usePushNotificationState } from "@/lib/push-notifications";
+import {
+  hydrateStoredPushAlerts,
+  markAllPushAlertsRead,
+  usePushNotificationState,
+} from "@/lib/push-notifications";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { FounderAvatar } from "@/components/ping/Avatar";
@@ -149,16 +153,21 @@ export function useNotificationsState(userId?: string) {
   );
 
   const markSeen = useCallback(() => {
+    markAllPushAlertsRead();
     if (!userId) return;
-    const latestCreatedAt = rawNotifications[0]?.created_at ?? new Date().toISOString();
-    const nextSeen =
-      seenAt && new Date(seenAt).getTime() > new Date(latestCreatedAt).getTime()
-        ? seenAt
-        : latestCreatedAt;
-    if (nextSeen !== seenAt) {
-      writeSeenTimestamp(userId, nextSeen);
-      qc.setQueryData(["notif-seen-at", userId], nextSeen);
-    }
+    const nowIso = new Date().toISOString();
+    const latestCreatedAt = rawNotifications[0]?.created_at ?? nowIso;
+    const candidateMs = Math.max(
+      new Date(nowIso).getTime(),
+      new Date(latestCreatedAt).getTime(),
+      seenAt ? new Date(seenAt).getTime() : 0,
+    );
+    const nextSeen = new Date(candidateMs).toISOString();
+    writeSeenTimestamp(userId, nextSeen);
+    qc.setQueryData(["notif-seen-at", userId], nextSeen);
+    qc.setQueryData<typeof rawNotifications>(["header-notifications", userId], (prev) =>
+      prev ? prev.map((item) => ({ ...item, read_at: item.read_at ?? nextSeen })) : prev,
+    );
     void markCentralNotificationsRead().catch(() => {});
   }, [userId, rawNotifications, seenAt, qc]);
 
@@ -411,6 +420,11 @@ export function SiteHeader() {
                         </Link>
                       </DropdownMenuItem>
                       <DropdownMenuItem asChild className="rounded-xl">
+                        <Link to="/inbox" search={{ section: "moments" }} onClick={closeOverlays}>
+                          <Sparkles /> Moments
+                        </Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem asChild className="rounded-xl">
                         <Link to="/inbox" search={{ section: "signals" }} onClick={closeOverlays}>
                           <Radio /> Signals
                         </Link>
@@ -480,17 +494,22 @@ export function SiteHeader() {
               </SheetTitle>
               {user && (
                 <div className="flex items-center gap-2">
-                  {notifications.length > 0 && (
+                  {(notifications.length > 0 || hasUnreadNotifications) && (
                     <button
                       type="button"
-                      onClick={markSeen}
+                      data-testid="header-notifications-read-all"
+                      onClick={() => {
+                        markSeen();
+                        closeOverlays();
+                      }}
                       className="text-[11px] font-semibold text-primary hover:underline"
                     >
-                      Mark all read
+                      Read all
                     </button>
                   )}
                   <Link
                     to="/settings"
+                    search={{ section: "notifications" } as any}
                     onClick={closeOverlays}
                     className="text-[11px] font-medium text-muted-foreground hover:text-foreground"
                   >
@@ -505,7 +524,14 @@ export function SiteHeader() {
           </SheetHeader>
 
           <div className="mt-5 space-y-5">
-            <Notifications compact onNavigate={closeOverlays} />
+            <Notifications
+              compact
+              onNavigate={closeOverlays}
+              onAfterMarkAllRead={() => {
+                markSeen();
+                closeOverlays();
+              }}
+            />
 
             <div className="space-y-2.5 border-t border-border/60 pt-4">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">

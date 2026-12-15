@@ -348,8 +348,8 @@ describe("Ping Final Navigation & Communication Architecture Regression Suite", 
     });
   });
 
-  describe("2. Inbox Central Communication Centre (Chats, Hubs, Signals)", () => {
-    it("renders EXACTLY three primary sections in InboxSectionTabs: Chats, Hubs, Signals", () => {
+  describe("2. Inbox Central Communication Centre (Chats, Hubs, Moments)", () => {
+    it("renders EXACTLY three primary sections in InboxSectionTabs: Chats, Hubs, Moments", () => {
       renderWithQuery(<InboxSectionTabs activeSection="hubs" />);
 
       const tabsNav = screen.getByRole("navigation", { name: "Inbox sections" });
@@ -358,18 +358,18 @@ describe("Ping Final Navigation & Communication Architecture Regression Suite", 
       expect(links.map((l) => l.getAttribute("data-inbox-section"))).toEqual([
         "chats",
         "hubs",
-        "signals",
+        "moments",
       ]);
       expect(links.map((l) => l.textContent?.replace(/\d+/g, "").trim())).toEqual([
         "Chats",
         "Hubs",
-        "Signals",
+        "Moments",
       ]);
 
       expect(links[0]).toHaveAttribute("href", "/inbox");
       expect(links[1]).toHaveAttribute("href", "/inbox?section=hubs");
       expect(links[1]).toHaveAttribute("aria-current", "page");
-      expect(links[2]).toHaveAttribute("href", "/inbox?section=signals");
+      expect(links[2]).toHaveAttribute("href", "/inbox?section=moments");
     });
 
     it("registers /inbox alongside existing deep links (/messages, /hubs, /signals, /signals/channels, /signals/$slug)", () => {

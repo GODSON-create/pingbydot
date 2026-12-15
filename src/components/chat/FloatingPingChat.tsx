@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Maximize2, X } from "lucide-react";
@@ -6,11 +6,19 @@ import { PingMark } from "@/components/BrandLogo";
 import { MessagesWorkspace } from "@/components/messages/MessagesWorkspace";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
+import { useDeviceNotificationMuted } from "@/lib/device-privacy";
 import { useFocusedWorkspace } from "@/lib/draft-store";
 import {
+  clampFloatingLauncherPosition,
   countUnreadMessagesFromConversations,
+  getDefaultFloatingLauncherPosition,
+  isDragGesture,
   isFloatingChatVisiblePath,
+  readStoredFloatingLauncherPosition,
   shouldPlayFloatingChatSound,
+  writeStoredFloatingLauncherPosition,
+  type FloatingLauncherPosition,
+  type FloatingViewportBounds,
 } from "@/lib/floating-chat";
 import { fireHaptic } from "@/lib/haptics";
 import { userConversationsQuery } from "@/lib/messages";
@@ -34,13 +42,24 @@ function readMessagesNotificationsEnabled(userId?: string): boolean {
   }
 }
 
+function getViewportBounds(): FloatingViewportBounds {
+  if (typeof window === "undefined") {
+    return { width: 1280, height: 800 };
+  }
+  const vv = window.visualViewport;
+  return {
+    width: Math.round(vv?.width ?? window.innerWidth),
+    height: Math.round(vv?.height ?? window.innerHeight),
+  };
+}
+
 /**
  * Floating Ping Chat Launcher & Panel.
  *
  * - Visible strictly on Explore (`/` and `/explore`), Clips (`/clips`), and Profile (`/@username`).
  * - Hidden on Inbox/Chat/Hubs/Signals and auth/onboarding screens.
- * - Uses official PingMark logo, respects safe-area insets and bottom nav, and avoids overlapping
- *   primary CTAs, Clip controls, and Profile controls.
+ * - Draggable with pointer capture, persisted to localStorage, and clamped safely within
+ *   viewport/visualViewport bounds on resize, orientation change, and keyboard open.
  * - Live unread indicator bound strictly to real backend `userConversationsQuery`.
  * - Reuses existing `MessagesWorkspace` (zero duplicate messaging tables/services/history).
  */
@@ -50,18 +69,58 @@ export function FloatingPingChat() {
   const navigate = useNavigate();
   const keyboardOpen = useKeyboardOpen();
   const focusedWorkspace = useFocusedWorkspace();
+  const deviceMuted = useDeviceNotificationMuted();
   const { isOpen, openOverlay, closeOverlays } = useNavOverlay();
 
   const visibleOnRoute = isFloatingChatVisiblePath(pathname);
   const panelOpen = isOpen("floating-chat");
 
   const [activeConvId, setActiveConvId] = useState<string | undefined>(undefined);
+  const [launcherPos, setLauncherPos] = useState<FloatingLauncherPosition | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+
   const prevUnreadRef = useRef<number | null>(null);
   const userHasInteractedRef = useRef(false);
   const launcherRef = useRef<HTMLButtonElement | null>(null);
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+  } | null>(null);
+  const suppressNextClickRef = useRef(false);
 
   const { data: conversations = [] } = useQuery(userConversationsQuery(user?.id));
   const unreadCount = countUnreadMessagesFromConversations(conversations);
+
+  // Hydrate persisted position & re-clamp safely on resize / visualViewport / orientation change
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncPosition = () => {
+      const bounds = getViewportBounds();
+      setLauncherPos((current) => {
+        if (current) {
+          return clampFloatingLauncherPosition(current, bounds);
+        }
+        return (
+          readStoredFloatingLauncherPosition(bounds) ??
+          getDefaultFloatingLauncherPosition(bounds)
+        );
+      });
+    };
+
+    syncPosition();
+    window.addEventListener("resize", syncPosition, { passive: true });
+    window.addEventListener("orientationchange", syncPosition, { passive: true });
+    window.visualViewport?.addEventListener("resize", syncPosition);
+    return () => {
+      window.removeEventListener("resize", syncPosition);
+      window.removeEventListener("orientationchange", syncPosition);
+      window.visualViewport?.removeEventListener("resize", syncPosition);
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -92,12 +151,13 @@ export function FloatingPingChat() {
       soundId,
       messagesNotificationsEnabled: messagesEnabled,
       userHasInteracted: userHasInteractedRef.current,
+      isMuted: deviceMuted,
     });
 
     if (shouldPlay && !panelOpen) {
       playChimePreview(soundId);
     }
-  }, [unreadCount, user?.id, panelOpen]);
+  }, [unreadCount, user?.id, panelOpen, deviceMuted]);
 
   useEffect(() => {
     if (!panelOpen) return;
@@ -110,6 +170,77 @@ export function FloatingPingChat() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [panelOpen, closeOverlays]);
+
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      const bounds = getViewportBounds();
+      const basePos =
+        launcherPos ??
+        readStoredFloatingLauncherPosition(bounds) ??
+        getDefaultFloatingLauncherPosition(bounds);
+
+      dragStateRef.current = {
+        pointerId: e.pointerId,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        originX: basePos.x,
+        originY: basePos.y,
+        moved: false,
+      };
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore in synthetic test environments without pointer capture
+      }
+    },
+    [launcherPos],
+  );
+
+  const handlePointerMove = useCallback((e: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const dx = e.clientX - drag.startClientX;
+    const dy = e.clientY - drag.startClientY;
+    if (!drag.moved && !isDragGesture(dx, dy)) return;
+
+    if (!drag.moved) {
+      drag.moved = true;
+      setIsDragging(true);
+    }
+    const clamped = clampFloatingLauncherPosition(
+      { x: drag.originX + dx, y: drag.originY + dy },
+      getViewportBounds(),
+    );
+    setLauncherPos(clamped);
+  }, []);
+
+  const finishDrag = useCallback((e: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    dragStateRef.current = null;
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore in synthetic environments
+    }
+
+    if (drag.moved) {
+      suppressNextClickRef.current = true;
+      setIsDragging(false);
+      const dx = e.clientX - drag.startClientX;
+      const dy = e.clientY - drag.startClientY;
+      const finalPos = clampFloatingLauncherPosition(
+        { x: drag.originX + dx, y: drag.originY + dy },
+        getViewportBounds(),
+      );
+      setLauncherPos(finalPos);
+      writeStoredFloatingLauncherPosition(finalPos);
+      void fireHaptic("selection");
+    }
+  }, []);
 
   if (!visibleOnRoute || keyboardOpen || focusedWorkspace) {
     return null;
@@ -138,11 +269,31 @@ export function FloatingPingChat() {
           type="button"
           data-testid="floating-ping-chat-launcher"
           data-floating-chat="true"
+          data-draggable="true"
+          data-dragging={isDragging ? "true" : "false"}
           data-no-gesture="true"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={finishDrag}
+          onPointerCancel={finishDrag}
           onClick={() => {
+            if (suppressNextClickRef.current) {
+              suppressNextClickRef.current = false;
+              return;
+            }
             void fireHaptic("light");
             openOverlay("floating-chat");
           }}
+          style={
+            launcherPos
+              ? {
+                  left: `${launcherPos.x}px`,
+                  top: `${launcherPos.y}px`,
+                  right: "auto",
+                  bottom: "auto",
+                }
+              : undefined
+          }
           aria-label={
             unreadCount > 0
               ? `Open Ping Chat (${unreadCount} unread ${unreadCount === 1 ? "message" : "messages"})`
@@ -150,15 +301,17 @@ export function FloatingPingChat() {
           }
           aria-expanded={panelOpen}
           aria-haspopup="dialog"
-          title="Ping Chat"
+          title="Ping Chat (drag to reposition)"
           className={cn(
-            "fixed z-40 inline-flex items-center justify-center rounded-full",
+            "fixed z-40 inline-flex items-center justify-center rounded-full touch-none select-none",
             "size-12 sm:size-14",
-            "right-3.5 md:right-6",
-            "bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6",
+            !launcherPos &&
+              "right-3.5 md:right-6 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6",
             "bg-card/95 backdrop-blur-xl border border-primary/40 shadow-lift",
-            "ring-1 ring-lime/25 hover:border-lime/70 hover:scale-105 active:scale-95",
-            "transition-all duration-200 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "ring-1 ring-lime/25 hover:border-lime/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            isDragging
+              ? "cursor-grabbing scale-105 shadow-xl transition-none"
+              : "cursor-grab hover:scale-105 active:scale-95 transition-transform duration-200 motion-reduce:transition-none",
           )}
         >
           <PingMark
@@ -172,7 +325,7 @@ export function FloatingPingChat() {
             <span
               data-testid="floating-ping-chat-unread-badge"
               aria-live="polite"
-              className="absolute -top-1 -right-1 flex items-center justify-center"
+              className="absolute -top-1 -right-1 flex items-center justify-center pointer-events-none"
             >
               <span
                 aria-hidden="true"

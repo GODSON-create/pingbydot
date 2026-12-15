@@ -88,9 +88,14 @@ export const submitLearnAssessment = createServerFn({ method: "POST" })
     }
 
     const score = gradePrivateLearnAssessment(data.courseSlug, data.answers);
-    const { data: resultData, error: submitError } = await context.supabase.rpc(
-      "submit_learn_assessment",
-      { p_course_slug: data.courseSlug, p_score: score },
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: resultData, error: submitError } = await (supabaseAdmin as any).rpc(
+      "submit_learn_assessment_for_user",
+      {
+        p_user_id: context.userId,
+        p_course_slug: data.courseSlug,
+        p_score: score,
+      },
     );
     if (submitError) throw new Error("Assessment submission failed.");
 
@@ -99,6 +104,15 @@ export const submitLearnAssessment = createServerFn({ method: "POST" })
       progress?: { certificate_code?: string | null };
       grant_dot_released?: number;
     } | null;
+
+    if (result?.passed) {
+      try {
+        await context.supabase.rpc("sync_my_learn_entitlements");
+      } catch {
+        // Non-blocking entitlement sync
+      }
+    }
+
     return {
       passed: Boolean(result?.passed),
       score,

@@ -361,19 +361,42 @@ export async function syncPushTokenWithUser(
   if (!token) return;
 
   const platformName = Capacitor.getPlatform();
+  const normalizedPlatform =
+    platformName === "android" || platformName === "ios" ? platformName : "web";
   try {
-    const { error: tokenErr } = await (supabase as any).from("user_push_tokens").upsert(
-      {
-        user_id: userId,
-        token,
-        platform: platformName,
-        app_id: "app.lovable.pingbydot",
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id,token" },
-    );
-    if (tokenErr && !isOptionalPushTableMissing(tokenErr)) {
-      console.warn("Push token sync warning:", tokenErr.message);
+    const { error: rpcErr } = await (supabase as any).rpc("register_push_token", {
+      _token: token,
+      _platform: normalizedPlatform,
+      _app_id: "app.lovable.pingbydot",
+      _endpoint: null,
+      _p256dh: null,
+      _auth_secret: null,
+      _device_label: null,
+    });
+    if (rpcErr) {
+      const isMissingRpc =
+        rpcErr.code === "PGRST202" ||
+        rpcErr.code === "42883" ||
+        String(rpcErr.message ?? "")
+          .toLowerCase()
+          .includes("register_push_token");
+      if (isMissingRpc) {
+        const { error: tokenErr } = await (supabase as any).from("user_push_tokens").upsert(
+          {
+            user_id: userId,
+            token,
+            platform: normalizedPlatform,
+            app_id: "app.lovable.pingbydot",
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "user_id,token" },
+        );
+        if (tokenErr && !isOptionalPushTableMissing(tokenErr)) {
+          console.warn("Push token sync warning:", tokenErr.message);
+        }
+      } else if (!isOptionalPushTableMissing(rpcErr)) {
+        console.warn("Push token sync warning:", rpcErr.message);
+      }
     }
   } catch {
     // Optional table may not be provisioned yet
@@ -1053,11 +1076,17 @@ export async function clearPushNotificationsOnSignOut(userId?: string | null): P
 
   if (userId && token) {
     try {
-      await (supabase as any)
-        .from("user_push_tokens")
-        .delete()
-        .eq("user_id", userId)
-        .eq("token", token);
+      const { error: rpcErr } = await (supabase as any).rpc("revoke_push_token", {
+        _token: token,
+        _reason: "sign_out",
+      });
+      if (rpcErr) {
+        await (supabase as any)
+          .from("user_push_tokens")
+          .delete()
+          .eq("user_id", userId)
+          .eq("token", token);
+      }
     } catch {
       // Optional table cleanup — ignore if table not present
     }

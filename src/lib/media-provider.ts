@@ -8,7 +8,12 @@
 import { uploadPartsDirectly, type MultipartPartUrl } from "@/lib/resumable-upload";
 
 export type StorageBucketId =
-  "media" | "clips" | "dm-attachments" | "hub-attachments" | "private-moments";
+  | "media"
+  | "clips"
+  | "private-clips"
+  | "dm-attachments"
+  | "hub-attachments"
+  | "private-moments";
 
 export type MediaProviderId = "lovable_cloud" | "cloudflare_r2";
 
@@ -74,6 +79,7 @@ const KNOWN_PRIVATE_BUCKETS = new Set<string>([
   "dm-attachments",
   "hub-attachments",
   "private-moments",
+  "private-clips",
 ]);
 
 const KNOWN_PUBLIC_BUCKETS = ["clips", "media"] as const;

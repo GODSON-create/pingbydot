@@ -38,6 +38,7 @@ import {
   CLIPS_MEDIA_BUCKET,
   deleteOwnedPublicMedia,
   isPrivateMediaRef,
+  uploadPrivateClipMedia,
   uploadUserMedia,
 } from "@/lib/storage";
 import { MomentToClipDialog } from "@/components/clips/MomentToClipDialog";
@@ -291,23 +292,36 @@ export function ClipComposerDialog({
         if (controller.signal.aborted) return;
         setUploadProgress(15);
 
-        const uploaded = await uploadUserMedia(
-          buildPublicMediaPath(user.id, "clips", file.name, "mp4"),
-          file,
-          {
-            bucket: CLIPS_MEDIA_BUCKET,
-            cacheControl: "31536000",
-            upsert: false,
-            ownerId: user.id,
-            signal: controller.signal,
-            onProgress: (pct) => {
-              setUploadProgress(Math.max(15, Math.min(95, Math.round(pct))));
-            },
-          },
-        );
+        const isRestrictedClip = visibility !== "public";
+        const uploaded = isRestrictedClip
+          ? (
+              await uploadPrivateClipMedia(user.id, "clips", file, {
+                signal: controller.signal,
+                fallbackExt: "mp4",
+                onProgress: (pct) => {
+                  setUploadProgress(Math.max(15, Math.min(95, Math.round(pct))));
+                },
+              })
+            ).storageRef
+          : await uploadUserMedia(
+              buildPublicMediaPath(user.id, "clips", file.name, "mp4"),
+              file,
+              {
+                bucket: CLIPS_MEDIA_BUCKET,
+                cacheControl: "31536000",
+                upsert: false,
+                ownerId: user.id,
+                signal: controller.signal,
+                onProgress: (pct) => {
+                  setUploadProgress(Math.max(15, Math.min(95, Math.round(pct))));
+                },
+              },
+            );
 
         if (controller.signal.aborted) {
-          void deleteOwnedPublicMedia(uploaded, user.id);
+          if (!isRestrictedClip) {
+            void deleteOwnedPublicMedia(uploaded, user.id);
+          }
           return;
         }
 
@@ -320,22 +334,29 @@ export function ClipComposerDialog({
             const pFile = new File([probe.posterBlob], `clip-poster-${Date.now()}.jpg`, {
               type: "image/jpeg",
             });
-            const pUrl = await uploadUserMedia(
-              buildPublicMediaPath(user.id, "clips/posters", pFile.name, "jpg"),
-              pFile,
-              {
-                bucket: CLIPS_MEDIA_BUCKET,
-                cacheControl: "31536000",
-                upsert: false,
-                optimizeImage: false,
-                ownerId: user.id,
-                signal: controller.signal,
-              },
-            );
+            const pUrl = isRestrictedClip
+              ? (
+                  await uploadPrivateClipMedia(user.id, "clips/posters", pFile, {
+                    signal: controller.signal,
+                    fallbackExt: "jpg",
+                  })
+                ).storageRef
+              : await uploadUserMedia(
+                  buildPublicMediaPath(user.id, "clips/posters", pFile.name, "jpg"),
+                  pFile,
+                  {
+                    bucket: CLIPS_MEDIA_BUCKET,
+                    cacheControl: "31536000",
+                    upsert: false,
+                    optimizeImage: false,
+                    ownerId: user.id,
+                    signal: controller.signal,
+                  },
+                );
             if (!controller.signal.aborted) {
               uploadedBySessionRef.current.posterUrl = pUrl;
               setPosterUrl(pUrl);
-            } else {
+            } else if (!isRestrictedClip) {
               void deleteOwnedPublicMedia(pUrl, user.id);
             }
           } catch {
@@ -366,7 +387,7 @@ export function ClipComposerDialog({
         setUploading(false);
       }
     },
-    [cleanupAbandonedUploads, revokeLocalPreview, uploadConfig, user],
+    [cleanupAbandonedUploads, revokeLocalPreview, uploadConfig, user, visibility],
   );
 
   const handleVideoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {

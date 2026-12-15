@@ -22,6 +22,10 @@ import { toast } from "sonner";
 import { SwipeableNotificationItem } from "@/components/notifications/SwipeableNotificationItem";
 import { Button } from "@/components/ui/button";
 import {
+  setDeviceNotificationMuted,
+  useDeviceNotificationMuted,
+} from "@/lib/device-privacy";
+import {
   NOTIFICATION_CATEGORIES,
   NOTIFICATION_SOUNDS,
   buildNotificationExportFilename,
@@ -55,6 +59,8 @@ export type PushNotificationFilter = PushCategoryFilter;
 export interface NotificationsProps {
   /** Optional callback invoked after an alert routes the user (e.g., closing a drawer/sheet). */
   onNavigate?: () => void;
+  /** Optional callback invoked after Mark all read completes (e.g., auto-collapsing a drawer/sheet). */
+  onAfterMarkAllRead?: () => void;
   /** Optional custom navigation handler (defaults to TanStack Router navigation). */
   navigateTo?: (path: string) => void;
   /** Optional initial alerts (useful for testing or standalone embedding). */
@@ -121,6 +127,7 @@ const NOTIFICATIONS_PAGE_SIZE = 8;
 
 export function Notifications({
   onNavigate,
+  onAfterMarkAllRead,
   navigateTo,
   initialAlerts,
   compact = false,
@@ -128,6 +135,7 @@ export function Notifications({
 }: NotificationsProps) {
   const routerNavigate = useNavigate();
   const pushState = usePushNotificationState();
+  const deviceMuted = useDeviceNotificationMuted();
   const [filter, setFilter] = useState<PushNotificationFilter>("all");
   const [page, setPage] = useState(1);
   const [hydrated, setHydrated] = useState(false);
@@ -197,6 +205,7 @@ export function Notifications({
       return next;
     });
     markAllPushAlertsRead();
+    onAfterMarkAllRead?.();
   };
 
   const handleRemoveAlert = (alertId: string) => {
@@ -398,12 +407,26 @@ export function Notifications({
             variant="outline"
             size="sm"
             data-testid="push-sound-preview-btn"
-            disabled={selectedSound === "silent"}
+            disabled={selectedSound === "silent" || deviceMuted}
             onClick={() => void handlePreviewSound()}
             aria-label={`Preview ${selectedSoundOption.label} chime`}
             className="h-7 rounded-lg border-border/70 px-2.5 text-[11px] font-medium"
           >
             {previewingSound ? "Playing…" : "Preview"}
+          </Button>
+          <Button
+            type="button"
+            variant={deviceMuted ? "secondary" : "outline"}
+            size="sm"
+            data-testid="push-device-mute-toggle"
+            aria-pressed={deviceMuted}
+            onClick={() => {
+              const next = setDeviceNotificationMuted(!deviceMuted);
+              toast.success(next ? "Muted alerts on this device" : "Unmuted alerts on this device");
+            }}
+            className="h-7 rounded-lg border-border/70 px-2.5 text-[11px] font-medium"
+          >
+            {deviceMuted ? "Muted on device" : "Mute device"}
           </Button>
         </div>
       </div>

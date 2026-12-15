@@ -358,8 +358,11 @@ export function usePublishClip(userId?: string, _creatorProfile?: PingClip["crea
     }) => {
       if (!userId) throw new Error("Sign in to publish a Ping Clip.");
       const cleanedUrl = input.videoUrl.trim();
-      if (!/^https?:\/\//i.test(cleanedUrl)) {
-        throw new Error("A valid uploaded HTTPS video URL is required to publish a Clip.");
+      const isPrivateClipRef =
+        cleanedUrl.startsWith("storage://private-clips/") ||
+        cleanedUrl.startsWith("r2://private-clips/");
+      if (!/^https?:\/\//i.test(cleanedUrl) && !isPrivateClipRef) {
+        throw new Error("A valid uploaded video URL or private Clip reference is required.");
       }
       const { maxDurationSec } = getClipsUploadConfig();
       if (

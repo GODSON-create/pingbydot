@@ -46,6 +46,37 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
+export function applySecurityHeaders(response: Response, request?: Request): Response {
+  const headers = new Headers(response.headers);
+  if (!headers.has("X-Content-Type-Options")) {
+    headers.set("X-Content-Type-Options", "nosniff");
+  }
+  if (!headers.has("Referrer-Policy")) {
+    headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  }
+  if (!headers.has("Permissions-Policy")) {
+    headers.set(
+      "Permissions-Policy",
+      "geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=()",
+    );
+  }
+  if (!headers.has("X-DNS-Prefetch-Control")) {
+    headers.set("X-DNS-Prefetch-Control", "off");
+  }
+  const forwardedProto = request?.headers.get("x-forwarded-proto") ?? "";
+  const isHttps =
+    forwardedProto.split(",")[0]?.trim().toLowerCase() === "https" ||
+    (request?.url?.startsWith("https://") ?? false);
+  if (isHttps && !headers.has("Strict-Transport-Security")) {
+    headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
@@ -63,24 +94,30 @@ export default {
         { enforceApexHostRedirect },
       );
       if (decision.type === "redirect") {
-        return new Response(null, {
-          status: decision.status,
-          headers: {
-            Location: decision.location,
-            "Cache-Control": decision.status === 308 ? "public, max-age=3600" : "no-store",
-          },
-        });
+        return applySecurityHeaders(
+          new Response(null, {
+            status: decision.status,
+            headers: {
+              Location: decision.location,
+              "Cache-Control": decision.status === 308 ? "public, max-age=3600" : "no-store",
+            },
+          }),
+          request,
+        );
       }
 
       if (decision.type === "landing") {
         const isHead = request.method.toUpperCase() === "HEAD";
-        return new Response(isHead ? null : renderPublicLandingPage(), {
-          status: 200,
-          headers: {
-            "content-type": "text/html; charset=utf-8",
-            "cache-control": "public, max-age=300, s-maxage=600",
-          },
-        });
+        return applySecurityHeaders(
+          new Response(isHead ? null : renderPublicLandingPage(), {
+            status: 200,
+            headers: {
+              "content-type": "text/html; charset=utf-8",
+              "cache-control": "public, max-age=300, s-maxage=600",
+            },
+          }),
+          request,
+        );
       }
 
       const forwardedRequest =
@@ -90,13 +127,16 @@ export default {
 
       const handler = await getServerEntry();
       const response = await handler.fetch(forwardedRequest, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      return applySecurityHeaders(await normalizeCatastrophicSsrResponse(response), request);
     } catch (error) {
       console.error(error);
-      return new Response(renderErrorPage(), {
-        status: 500,
-        headers: { "content-type": "text/html; charset=utf-8" },
-      });
+      return applySecurityHeaders(
+        new Response(renderErrorPage(), {
+          status: 500,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+        request,
+      );
     }
   },
 };

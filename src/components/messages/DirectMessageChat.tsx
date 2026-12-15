@@ -72,6 +72,7 @@ import {
   type MessageMediaType,
   type PrivateMessage,
   conversationReactionsQuery,
+  fetchConversationMessagesPage,
   savedMessagesQuery,
   useSendPrivateMessage,
   useMarkConversationRead,
@@ -166,6 +167,9 @@ export function DirectMessageChat({
   const [retentionDialogOpen, setRetentionDialogOpen] = useState(false);
   const [mobileActionMsg, setMobileActionMsg] = useState<PrivateMessage | null>(null);
   const [swipeState, setSwipeState] = useState<{ id: string; dx: number } | null>(null);
+  const [olderMessages, setOlderMessages] = useState<PrivateMessage[]>([]);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [hasMoreOlder, setHasMoreOlder] = useState(true);
   const touchOriginRef = useRef<{
     id: string;
     x: number;
@@ -187,6 +191,9 @@ export function DirectMessageChat({
     setFailedFile(null);
     setReplyingTo(null);
     setEditingMsg(null);
+    setOlderMessages([]);
+    setHasMoreOlder(true);
+    setLoadingOlder(false);
   }, [conversation.id]);
 
   const handleCopyMessage = async (text: string) => {
@@ -288,17 +295,59 @@ export function DirectMessageChat({
     otherUser?.id,
   );
 
-  const pinnedMessages = useMemo(() => messages.filter((m) => Boolean(m.is_pinned)), [messages]);
+  const combinedMessages = useMemo(() => {
+    if (olderMessages.length === 0) return messages;
+    const seen = new Set<string>();
+    const merged: PrivateMessage[] = [];
+    for (const msg of [...olderMessages, ...messages]) {
+      if (seen.has(msg.id)) continue;
+      seen.add(msg.id);
+      merged.push(msg);
+    }
+    return merged;
+  }, [olderMessages, messages]);
+
+  const handleLoadOlderMessages = async () => {
+    if (!user?.id || loadingOlder || !hasMoreOlder) return;
+    const oldest = combinedMessages[0];
+    if (!oldest?.created_at) return;
+    setLoadingOlder(true);
+    try {
+      const page = await fetchConversationMessagesPage({
+        conversationId: conversation.id,
+        currentUserId: user.id,
+        limit: 50,
+        beforeCreatedAt: oldest.created_at,
+      });
+      if (page.messages.length > 0) {
+        setOlderMessages((prev) => {
+          const existing = new Set(prev.map((m) => m.id));
+          const additions = page.messages.filter((m) => !existing.has(m.id));
+          return [...additions, ...prev];
+        });
+      }
+      setHasMoreOlder(page.hasMore);
+    } catch {
+      toast.error("Couldn't load older messages");
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
+
+  const pinnedMessages = useMemo(
+    () => combinedMessages.filter((m) => Boolean(m.is_pinned)),
+    [combinedMessages],
+  );
   const visibleMessages = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return messages;
-    return messages.filter(
+    if (!q) return combinedMessages;
+    return combinedMessages.filter(
       (m) =>
         m.content.toLowerCase().includes(q) ||
         (m.sender?.display_name ?? "").toLowerCase().includes(q) ||
         (m.sender?.username ?? "").toLowerCase().includes(q),
     );
-  }, [messages, searchQuery]);
+  }, [combinedMessages, searchQuery]);
 
   // Auto-scroll to bottom on new message (respects reduced motion)
   useEffect(() => {
@@ -1022,7 +1071,30 @@ export function DirectMessageChat({
             </p>
           </div>
         ) : (
-          visibleMessages.map((msg, idx) => {
+          <>
+            {hasMoreOlder && combinedMessages.length >= 20 && !searchQuery.trim() && (
+              <div className="flex justify-center pb-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="chat-load-older-messages"
+                  disabled={loadingOlder}
+                  onClick={() => void handleLoadOlderMessages()}
+                  className="h-7 rounded-full px-3 text-[11px] font-semibold"
+                >
+                  {loadingOlder ? (
+                    <>
+                      <Loader2 className="size-3 mr-1.5 animate-spin" />
+                      Loading older…
+                    </>
+                  ) : (
+                    "Load older messages"
+                  )}
+                </Button>
+              </div>
+            )}
+            {visibleMessages.map((msg, idx) => {
             const prevMsg = idx > 0 ? visibleMessages[idx - 1] : null;
             const showDateSep =
               !prevMsg || !isSameDay(new Date(prevMsg.created_at), new Date(msg.created_at));
@@ -1539,7 +1611,8 @@ export function DirectMessageChat({
                 )}
               </div>
             );
-          })
+          })}
+          </>
         )}
 
         {otherTyping && (

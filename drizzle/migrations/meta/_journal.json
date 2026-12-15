@@ -372,6 +372,20 @@
       "when": 1798000000004,
       "tag": "0052_selected_security_finding_remediations",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798000000005,
+      "tag": "0053_user_push_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798000000006,
+      "tag": "0054_release_sprint_critical_defect_remediations",
+      "breakpoints": true
     }
   ]
 }

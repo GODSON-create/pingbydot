@@ -61,6 +61,7 @@ export interface ChatRetentionSweepOptions {
 const ALLOWED_DELETION_BUCKETS = new Set<string>([
   "media",
   "clips",
+  "private-clips",
   "dm-attachments",
   "hub-attachments",
   "private-moments",

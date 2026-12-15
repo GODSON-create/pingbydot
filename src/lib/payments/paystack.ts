@@ -47,7 +47,7 @@ export const DOT_TOPUP_LIMITS = {
 
 const UNIT_PRICE_MINOR: Record<DotTopupCurrency, number> = {
   NGN: 2500, // ₦25.00 per DOT credit (2500 kobo)
-  USD: 2, // $0.02 per DOT credit (2 cents)
+  USD: 3, // $0.03 per DOT credit (3 cents, parity floor)
 };
 
 export function calculateDotTopupQuote(

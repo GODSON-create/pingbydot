@@ -79,3 +79,97 @@ export function shouldPlayFloatingChatSound(input: {
   if (input.soundId === "silent") return false;
   return input.nextUnread > input.prevUnread && input.nextUnread > 0;
 }
+
+export const FLOATING_CHAT_POSITION_KEY = "ping:floating-chat-pos:v1";
+
+export interface FloatingLauncherPosition {
+  x: number;
+  y: number;
+}
+
+export interface FloatingViewportBounds {
+  width: number;
+  height: number;
+  launcherSize?: number;
+  edgePadding?: number;
+  topSafeInset?: number;
+  bottomSafeInset?: number;
+}
+
+/**
+ * Computes default bottom-right anchor coordinates while staying clear of the mobile bottom nav.
+ */
+export function getDefaultFloatingLauncherPosition(
+  bounds: FloatingViewportBounds,
+): FloatingLauncherPosition {
+  const size = bounds.launcherSize ?? (bounds.width >= 640 ? 56 : 48);
+  const pad = bounds.edgePadding ?? (bounds.width >= 768 ? 24 : 14);
+  const bottomInset = bounds.bottomSafeInset ?? (bounds.width >= 768 ? 24 : 88);
+  return clampFloatingLauncherPosition(
+    {
+      x: bounds.width - size - pad,
+      y: bounds.height - size - bottomInset,
+    },
+    bounds,
+  );
+}
+
+/**
+ * Clamps the Floating Ping launcher strictly inside the visible viewport & safe margins.
+ */
+export function clampFloatingLauncherPosition(
+  pos: FloatingLauncherPosition,
+  bounds: FloatingViewportBounds,
+): FloatingLauncherPosition {
+  const size = bounds.launcherSize ?? (bounds.width >= 640 ? 56 : 48);
+  const pad = bounds.edgePadding ?? 12;
+  const topInset = bounds.topSafeInset ?? 68;
+  const bottomInset = bounds.bottomSafeInset ?? (bounds.width >= 768 ? 20 : 84);
+
+  const minX = pad;
+  const maxX = Math.max(minX, bounds.width - size - pad);
+  const minY = topInset;
+  const maxY = Math.max(minY, bounds.height - size - bottomInset);
+
+  const safeX = Number.isFinite(pos.x) ? pos.x : maxX;
+  const safeY = Number.isFinite(pos.y) ? pos.y : maxY;
+
+  return {
+    x: Math.round(Math.min(maxX, Math.max(minX, safeX))),
+    y: Math.round(Math.min(maxY, Math.max(minY, safeY))),
+  };
+}
+
+/**
+ * Distinguishes intentional launcher drags from normal taps/clicks.
+ */
+export function isDragGesture(dx: number, dy: number, thresholdPx = 7): boolean {
+  return Math.hypot(dx, dy) >= thresholdPx;
+}
+
+export function readStoredFloatingLauncherPosition(
+  bounds: FloatingViewportBounds,
+): FloatingLauncherPosition | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(FLOATING_CHAT_POSITION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<FloatingLauncherPosition>;
+    if (typeof parsed.x !== "number" || typeof parsed.y !== "number") return null;
+    return clampFloatingLauncherPosition({ x: parsed.x, y: parsed.y }, bounds);
+  } catch {
+    return null;
+  }
+}
+
+export function writeStoredFloatingLauncherPosition(pos: FloatingLauncherPosition): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      FLOATING_CHAT_POSITION_KEY,
+      JSON.stringify({ x: Math.round(pos.x), y: Math.round(pos.y) }),
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}

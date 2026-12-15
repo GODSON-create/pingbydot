@@ -393,6 +393,7 @@ export function discoverableMomentsQuery(currentUserId?: string) {
         .eq("is_discoverable", true)
         .eq("audience", "public") // STRICT: Only public discoverable moments appear on For You!
         .is("deleted_at", null)
+        .gt("expires_at", new Date().toISOString())
         .order("like_count", { ascending: false })
         .order("created_at", { ascending: false })
         .limit(30);
@@ -568,17 +569,33 @@ export function useDeleteMoment() {
 
   return useMutation({
     mutationFn: async (momentId: string) => {
-      const { error } = await supabase
-        .from("moments")
-        .update({ deleted_at: new Date().toISOString() })
-        .eq("id", momentId);
+      const { error: rpcError } = await (supabase as any).rpc("delete_moment", {
+        _moment_id: momentId,
+      });
 
-      if (error) throw error;
+      if (rpcError) {
+        const isMissingRpc =
+          rpcError.code === "PGRST202" ||
+          rpcError.code === "42883" ||
+          String(rpcError.message ?? "")
+            .toLowerCase()
+            .includes("delete_moment");
+        if (!isMissingRpc) throw rpcError;
+
+        const { error } = await supabase
+          .from("moments")
+          .update({ deleted_at: new Date().toISOString() })
+          .eq("id", momentId);
+
+        if (error) throw error;
+      }
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["moments-tray"] });
       qc.invalidateQueries({ queryKey: ["discoverable-moments"] });
       qc.invalidateQueries({ queryKey: ["user-active-moments"] });
+      qc.invalidateQueries({ queryKey: ["user-highlights"] });
+      qc.invalidateQueries({ queryKey: ["profile-highlights"] });
     },
   });
 }

@@ -36,7 +36,14 @@ const MAX_SIGNED_READ_TTL_SEC = 900;
 
 const presignUploadSchema = z
   .object({
-    bucket: z.enum(["media", "clips", "dm-attachments", "hub-attachments", "private-moments"]),
+    bucket: z.enum([
+      "media",
+      "clips",
+      "private-clips",
+      "dm-attachments",
+      "hub-attachments",
+      "private-moments",
+    ]),
     objectKey: z.string().min(3).max(360),
     fileName: z.string().min(1).max(180),
     contentType: z.string().min(1).max(120),
@@ -57,7 +64,14 @@ const signReadSchema = z
 
 const deleteMediaSchema = z
   .object({
-    bucket: z.enum(["media", "clips", "dm-attachments", "hub-attachments", "private-moments"]),
+    bucket: z.enum([
+      "media",
+      "clips",
+      "private-clips",
+      "dm-attachments",
+      "hub-attachments",
+      "private-moments",
+    ]),
     objectKeys: z.array(z.string().min(3).max(360)).min(1).max(50),
   })
   .strict();
@@ -332,6 +346,28 @@ export async function defaultAuthorizeAgainstSupabase(params: {
     return allowed === true
       ? { allowed: true }
       : { allowed: false, reason: "Caller is not in this Moment's authorized audience." };
+  }
+
+  if (params.bucket === "private-clips") {
+    const parts = params.objectKey.split("/");
+    const creatorSeg = parts[0];
+    if (params.action === "upload" || params.action === "delete") {
+      return creatorSeg === params.userId
+        ? { allowed: true }
+        : { allowed: false, reason: "Restricted Clips must be managed under creator's UID." };
+    }
+    const rpcRes = await params.fetchImpl(`${restBase}/rpc/can_access_clip_storage_object`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ p_object_name: params.objectKey }),
+    });
+    if (!rpcRes.ok) {
+      return { allowed: false, reason: "Clip visibility authorization failed." };
+    }
+    const allowed = (await rpcRes.json().catch(() => false)) as unknown;
+    return allowed === true
+      ? { allowed: true }
+      : { allowed: false, reason: "Caller is not authorized to access this restricted Clip." };
   }
 
   return { allowed: false, reason: "Unknown storage bucket." };

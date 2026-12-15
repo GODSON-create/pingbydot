@@ -6,7 +6,10 @@ export type AccountTier = "free" | "plus" | "pro" | "institution";
 export interface DotWallet {
   user_id: string;
   balance: number;
+  purchased_balance?: number;
+  earned_balance?: number;
   lifetime_earned: number;
+  lifetime_purchased?: number;
   lifetime_spent: number;
   streak_days: number;
   last_checkin_at: string | null;
@@ -16,6 +19,7 @@ export interface DotTransaction {
   id: string;
   amount: number;
   tx_type: "earn" | "spend" | "bonus" | "upgrade";
+  credit_bucket?: "earned" | "purchased" | "mixed";
   source: string;
   description: string;
   created_at: string;

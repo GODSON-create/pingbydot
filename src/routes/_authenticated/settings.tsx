@@ -29,6 +29,7 @@ import { ImageUploadField } from "@/components/media/ImageUploadField";
 import { useSignOut } from "@/components/layout/SiteHeader";
 import { ConnectionsEditor } from "@/components/connections/ConnectionsEditor";
 import { PingActivityPrivacy } from "@/components/settings/PingActivityPrivacy";
+import { DevicePermissionsPrivacyCard } from "@/components/settings/DevicePermissionsPrivacyCard";
 import { AppearanceSettings } from "@/components/settings/AppearanceSettings";
 import { LanguageSettings } from "@/components/settings/LanguageSettings";
 import { CloseCircleDialog } from "@/components/moments/CloseCircleDialog";
@@ -1278,6 +1279,7 @@ function Settings() {
                       Manage Close Circle
                     </Button>
                   </section>
+                  <DevicePermissionsPrivacyCard />
                 </div>
               ) : (
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -1636,11 +1638,17 @@ function Settings() {
                 ))}
               </div>
 
-              <div className="[&>*]:!mt-0">
+              <div className="space-y-4 [&>*]:!mt-0">
                 {notifSubTab === "preferences" ? (
                   <NotificationPreferencesCard userId={user?.id} />
                 ) : (
-                  <MobilePushNotificationsCard userId={user?.id} />
+                  <>
+                    <MobilePushNotificationsCard userId={user?.id} />
+                    <DevicePermissionsPrivacyCard />
+                    <section className="surface-card rounded-3xl border border-border/75 p-5">
+                      <Notifications compact />
+                    </section>
+                  </>
                 )}
               </div>
             </div>
@@ -1681,7 +1689,7 @@ function Settings() {
                   <LanguageSettings />
                 </div>
               ) : (
-                <div className="[&>*]:!mt-0">
+                <div className="space-y-4 [&>*]:!mt-0">
                   <SettingsGroupSection
                     title="Platform & Device Experience"
                     subtitle="Tactile haptic feedback, GRIOT AI permissions (private DMs permanently excluded), and developer integrations."
@@ -1722,6 +1730,7 @@ function Settings() {
                       <ChevronRight className="size-4 text-muted-foreground" />
                     </Link>
                   </SettingsGroupSection>
+                  <DevicePermissionsPrivacyCard />
                 </div>
               )}
             </div>

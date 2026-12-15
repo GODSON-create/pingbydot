@@ -29,6 +29,7 @@ import {
 
 export const MEDIA_BUCKET = "media";
 export const CLIPS_MEDIA_BUCKET = "clips";
+export const PRIVATE_CLIPS_BUCKET = "private-clips";
 export const DM_MEDIA_BUCKET = "dm-attachments";
 export const HUB_MEDIA_BUCKET = "hub-attachments";
 export const PRIVATE_MOMENTS_BUCKET = "private-moments";
@@ -37,6 +38,7 @@ const LEGACY_PRIVATE_DM_PREFIX = `storage://${DM_MEDIA_BUCKET}/`;
 const R2_PRIVATE_DM_PREFIX = `r2://${DM_MEDIA_BUCKET}/`;
 const PRIVATE_HUB_PREFIX = `storage://${HUB_MEDIA_BUCKET}/`;
 const PRIVATE_MOMENT_PREFIX = `storage://${PRIVATE_MOMENTS_BUCKET}/`;
+const PRIVATE_CLIPS_PREFIX = `storage://${PRIVATE_CLIPS_BUCKET}/`;
 
 /** Short-lived TTL for private attachment signed URLs (15 minutes). */
 export const DEFAULT_DM_SIGNED_URL_TTL_SEC = 900;
@@ -84,6 +86,9 @@ export function formatStorageUploadError(
     }
     if (bucket === PRIVATE_MOMENTS_BUCKET) {
       return "Restricted Moments storage bucket 'private-moments' is missing on this Supabase project. Apply migration 0038 and try again.";
+    }
+    if (bucket === PRIVATE_CLIPS_BUCKET) {
+      return "Restricted Clips storage bucket 'private-clips' is missing on this Supabase project. Apply migration 0054 and try again.";
     }
     if (bucket === CLIPS_MEDIA_BUCKET) {
       return "Clips video storage bucket 'clips' is missing on this Supabase project. Apply migration 0046 (or run `npm run storage:diagnose`) and try again.";
@@ -240,7 +245,11 @@ export function isPrivateDmMediaRef(urlOrPath: string | null | undefined): boole
   if (trimmed.startsWith(LEGACY_PRIVATE_DM_PREFIX) || trimmed.startsWith(R2_PRIVATE_DM_PREFIX)) {
     return true;
   }
-  if (trimmed.startsWith(PRIVATE_HUB_PREFIX) || trimmed.startsWith(PRIVATE_MOMENT_PREFIX)) {
+  if (
+    trimmed.startsWith(PRIVATE_HUB_PREFIX) ||
+    trimmed.startsWith(PRIVATE_MOMENT_PREFIX) ||
+    trimmed.startsWith(PRIVATE_CLIPS_PREFIX)
+  ) {
     return false;
   }
   if (/^(https?:|blob:|data:|\/|r2:\/\/|storage:\/\/)/i.test(trimmed)) return false;
@@ -893,6 +902,75 @@ export async function uploadPrivateMomentMedia(
     fileName: finalFile.name,
     status: "ready",
     ...(hubId ? { hubId } : {}),
+  });
+
+  return {
+    storageRef: result.storedRef,
+    signedUrl: result.readUrl,
+    expiresAtMs: result.expiresAtMs ?? Date.now() + DEFAULT_DM_SIGNED_URL_TTL_SEC * 1000,
+    sizeBytes: result.sizeBytes,
+  };
+}
+
+/**
+ * Constructs the canonical creator-scoped private Clip path:
+ *   `{creator_id}/{folder}/{unique_filename}`
+ *
+ * Enforced by Migration `0054` Storage RLS on private bucket `private-clips`.
+ */
+export function buildPrivateClipPath(
+  creatorId: string,
+  folder: string,
+  fileName: string,
+  fallbackExt = "mp4",
+): string {
+  return buildPublicMediaPath(creatorId, folder, fileName, fallbackExt);
+}
+
+/**
+ * Uploads restricted Clips (`followers` or `hub` visibility) strictly into the non-public
+ * `private-clips` bucket. NEVER falls back to public `clips` or `media` buckets.
+ */
+export async function uploadPrivateClipMedia(
+  creatorId: string,
+  folder: string,
+  file: File,
+  options: {
+    onProgress?: (percent: number) => void;
+    signal?: AbortSignal;
+    fallbackExt?: string;
+  } = {},
+): Promise<{ storageRef: string; signedUrl: string; expiresAtMs: number; sizeBytes: number }> {
+  const objectKey = buildPrivateClipPath(
+    creatorId,
+    folder,
+    file.name,
+    options.fallbackExt ?? (file.type.startsWith("image/") ? "jpg" : "mp4"),
+  );
+  const contentType = resolveNormalizedMime(file) || "application/octet-stream";
+
+  const provider = getActiveMediaStorageProvider();
+  const result = await provider.upload({
+    bucket: PRIVATE_CLIPS_BUCKET,
+    objectKey,
+    file,
+    fileName: file.name,
+    contentType,
+    visibility: "private",
+    ...(options.onProgress ? { onProgress: options.onProgress } : {}),
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+
+  await recordMediaAssetMetadata({
+    ownerId: creatorId,
+    provider: result.provider === "cloudflare_r2" ? "cloudflare_r2" : "supabase_storage",
+    bucket: PRIVATE_CLIPS_BUCKET,
+    objectKey: result.objectKey,
+    sourceUrl: result.storedRef,
+    visibility: "private",
+    file,
+    fileName: file.name,
+    status: "ready",
   });
 
   return {

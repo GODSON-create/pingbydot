@@ -1,12 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { verifyPaystackSignature } from "@/lib/payments/paystack";
+import { verifyWebhookSignature } from "@/lib/payments/paystack.server";
+
+const MAX_WEBHOOK_BODY_BYTES = 256 * 1024; // 256 KB ceiling
 
 /**
- * Signed Paystack Webhook Receiver (Phase 4.9).
+ * Signed Paystack Webhook Receiver (Phase 4.9 + Release Sprint Hardening).
  *
  * Security invariants:
- * - Verifies HMAC-SHA512 `x-paystack-signature` using server-only `PAYSTACK_SECRET_KEY`.
- * - Never credits DOT based on client-side payment callbacks.
+ * - Rejects oversized payloads (> 256 KB) before JSON parsing.
+ * - Verifies HMAC-SHA512 signature with rotated secrets (`PAYSTACK_WEBHOOK_SECRET_CURRENT`
+ *   / `PAYSTACK_WEBHOOK_SECRET_PREVIOUS`) and legacy fallback (`PAYSTACK_SECRET_KEY`).
+ * - Validates positive integer minor amount and 3-letter ISO currency on settlement.
+ * - Deduplicates provider event IDs in `paystack_webhook_events` (with safe fallback if table
+ *   is not yet migrated) and never credits DOT client-side.
  * - Uses server-side `SUPABASE_SERVICE_ROLE_KEY` ONLY to execute idempotent
  *   `settle_dot_topup_intent` / `reverse_dot_topup_intent` RPCs.
  * - Returns HTTP 503 if server payment secrets are not configured.
@@ -19,10 +25,12 @@ export const Route = createFileRoute("/api/webhooks/paystack")({
         const env = (globalThis as { process?: { env?: Record<string, string | undefined> } })
           .process?.env;
         const paystackSecret = env?.["PAYSTACK_SECRET_KEY"];
+        const currentSecret = env?.["PAYSTACK_WEBHOOK_SECRET_CURRENT"];
+        const previousSecret = env?.["PAYSTACK_WEBHOOK_SECRET_PREVIOUS"];
         const supabaseUrl = env?.["VITE_SUPABASE_URL"] ?? env?.["SUPABASE_URL"];
         const serviceRoleKey = env?.["SUPABASE_SERVICE_ROLE_KEY"];
 
-        if (!paystackSecret || !supabaseUrl || !serviceRoleKey) {
+        if ((!paystackSecret && !currentSecret) || !supabaseUrl || !serviceRoleKey) {
           return new Response(
             JSON.stringify({
               error: "Payment webhook not activated — server credentials not configured.",
@@ -31,9 +39,32 @@ export const Route = createFileRoute("/api/webhooks/paystack")({
           );
         }
 
+        const contentLengthHeader = request.headers.get("content-length");
+        if (contentLengthHeader) {
+          const declaredBytes = Number(contentLengthHeader);
+          if (Number.isFinite(declaredBytes) && declaredBytes > MAX_WEBHOOK_BODY_BYTES) {
+            return new Response(JSON.stringify({ error: "Payload too large" }), {
+              status: 413,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
+        }
+
         const rawBody = await request.text();
-        const sig = request.headers.get("x-paystack-signature");
-        const valid = await verifyPaystackSignature(rawBody, sig, paystackSecret);
+        const rawBytes = new TextEncoder().encode(rawBody);
+        if (rawBytes.byteLength > MAX_WEBHOOK_BODY_BYTES) {
+          return new Response(JSON.stringify({ error: "Payload too large" }), {
+            status: 413,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+
+        const valid = await verifyWebhookSignature(rawBytes, request.headers, {
+          ...(currentSecret ? { current: currentSecret } : {}),
+          ...(previousSecret ? { previous: previousSecret } : {}),
+          ...(paystackSecret ? { legacy: paystackSecret } : {}),
+          allowLegacy: true,
+        });
         if (!valid) {
           return new Response(JSON.stringify({ error: "Invalid webhook signature" }), {
             status: 401,
@@ -64,7 +95,7 @@ export const Route = createFileRoute("/api/webhooks/paystack")({
           });
         }
 
-        const eventName = payload.event ?? "";
+        const eventName = typeof payload.event === "string" ? payload.event.trim() : "";
         const ref =
           eventName === "refund.processed"
             ? (payload.data?.transaction_reference ??
@@ -83,15 +114,76 @@ export const Route = createFileRoute("/api/webhooks/paystack")({
           });
         }
 
+        const normalizedRef = ref.trim();
+        const providerEventId = `${eventName}:${String(payload.data?.id ?? normalizedRef)}`;
+
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const adminClient = supabaseAdmin as any;
 
+        // Idempotency guard via paystack_webhook_events (safe fallback if migration not yet applied)
+        let eventRecorded = false;
+        try {
+          const { error: idempErr } = await adminClient.from("paystack_webhook_events").insert({
+            provider_event_id: providerEventId,
+            event_type: eventName || "unknown",
+            provider_reference: normalizedRef,
+            payload_hash: null,
+          });
+          if (idempErr) {
+            if (idempErr.code === "23505") {
+              return new Response(JSON.stringify({ ok: true, deduplicated: true }), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+              });
+            }
+            // Ignore missing-table errors on environments that haven't applied 0054 yet
+          } else {
+            eventRecorded = true;
+          }
+        } catch {
+          // Non-fatal if table is absent
+        }
+
+        const releaseEventLockOnError = async () => {
+          if (!eventRecorded) return;
+          try {
+            await adminClient
+              .from("paystack_webhook_events")
+              .delete()
+              .eq("provider_event_id", providerEventId);
+          } catch {
+            // Best-effort rollback so Paystack can retry transient failures
+          }
+        };
+
         if (eventName === "charge.success") {
+          const rawAmount = payload.data?.amount;
+          const amountMinor =
+            typeof rawAmount === "number" && Number.isInteger(rawAmount) && rawAmount > 0
+              ? rawAmount
+              : null;
+          const rawCurrency =
+            typeof payload.data?.currency === "string"
+              ? payload.data.currency.trim().toUpperCase()
+              : "";
+          const validCurrency = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : null;
+
+          if (!amountMinor || !validCurrency) {
+            await releaseEventLockOnError();
+            return new Response(
+              JSON.stringify({ error: "Invalid settlement amount or currency" }),
+              {
+                status: 400,
+                headers: { "Content-Type": "application/json" },
+              },
+            );
+          }
+
           const { data, error } = await adminClient.rpc("settle_dot_topup_intent", {
-            p_provider_reference: ref.trim(),
-            p_provider_event_id: String(payload.data?.id ?? ref),
-            p_verified_amount_minor: Number(payload.data?.amount ?? 0),
-            p_currency: String(payload.data?.currency ?? "NGN"),
+            p_provider_reference: normalizedRef,
+            p_provider_event_id: String(payload.data?.id ?? normalizedRef),
+            p_verified_amount_minor: amountMinor,
+            p_currency: validCurrency,
           });
           if (error) {
             if (/not found/i.test(String(error.message ?? ""))) {
@@ -100,6 +192,7 @@ export const Route = createFileRoute("/api/webhooks/paystack")({
                 headers: { "Content-Type": "application/json" },
               });
             }
+            await releaseEventLockOnError();
             return new Response(JSON.stringify({ error: "Settlement failed" }), {
               status: 500,
               headers: { "Content-Type": "application/json" },
@@ -113,7 +206,7 @@ export const Route = createFileRoute("/api/webhooks/paystack")({
 
         if (eventName === "refund.processed" || eventName === "charge.dispute.create") {
           const { data, error } = await adminClient.rpc("reverse_dot_topup_intent", {
-            p_provider_reference: ref.trim(),
+            p_provider_reference: normalizedRef,
             p_reason: payload.data?.reason ?? eventName,
           });
           if (error) {
@@ -123,6 +216,7 @@ export const Route = createFileRoute("/api/webhooks/paystack")({
                 headers: { "Content-Type": "application/json" },
               });
             }
+            await releaseEventLockOnError();
             return new Response(JSON.stringify({ error: "Reversal failed" }), {
               status: 500,
               headers: { "Content-Type": "application/json" },

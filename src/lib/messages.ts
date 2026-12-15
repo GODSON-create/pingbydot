@@ -420,6 +420,92 @@ export function conversationMessagesQuery(
 }
 
 /**
+ * Fetch an older cursor page of private messages (`created_at < beforeCreatedAt`)
+ * returned chronologically along with `hasMore`.
+ */
+export async function fetchConversationMessagesPage({
+  conversationId,
+  currentUserId,
+  limit = 50,
+  beforeCreatedAt,
+}: {
+  conversationId: string;
+  currentUserId: string;
+  limit?: number;
+  beforeCreatedAt?: string;
+}): Promise<{ messages: PrivateMessage[]; hasMore: boolean }> {
+  if (!conversationId || !currentUserId) return { messages: [], hasMore: false };
+  const safeLimit = Math.min(100, Math.max(10, limit));
+
+  let query = (supabase as any)
+    .from("private_messages")
+    .select(
+      `
+      id, conversation_id, sender_id, content, media_url, media_type, status, deleted_at, created_at, updated_at,
+      reply_to_id, forwarded_from_id, is_pinned, edited_at,
+      retention_policy, expires_at, first_viewed_at, expired_at, is_saved_in_chat, media_size_bytes, is_system,
+      sender:profiles!private_messages_sender_id_fkey(id, username, display_name, avatar_url, bio, created_at)
+    `,
+    )
+    .eq("conversation_id", conversationId)
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false })
+    .limit(safeLimit + 1);
+
+  if (beforeCreatedAt) {
+    query = query.lt("created_at", beforeCreatedAt);
+  }
+
+  let { data, error } = await query;
+
+  if (
+    error &&
+    (error.code === "PGRST204" ||
+      error.code === "42703" ||
+      String(error.message ?? "")
+        .toLowerCase()
+        .includes("column"))
+  ) {
+    let fallback = supabase
+      .from("private_messages")
+      .select(
+        `
+        id, conversation_id, sender_id, content, media_url, media_type, status, deleted_at, created_at, updated_at,
+        sender:profiles!private_messages_sender_id_fkey(id, username, display_name, avatar_url, bio, created_at)
+      `,
+      )
+      .eq("conversation_id", conversationId)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false })
+      .limit(safeLimit + 1);
+    if (beforeCreatedAt) {
+      fallback = fallback.lt("created_at", beforeCreatedAt);
+    }
+    const res = await fallback;
+    data = res.data;
+    error = res.error;
+  }
+
+  if (error) throw error;
+
+  const rows = (data || []) as any[];
+  const hasMore = rows.length > safeLimit;
+  const pageRows = hasMore ? rows.slice(0, safeLimit) : rows;
+
+  return {
+    messages: pageRows
+      .map((msg) => ({
+        ...msg,
+        media_type: msg.media_type as MessageMediaType | null,
+        status: msg.status as MessageStatus,
+        sender: msg.sender as unknown as Profile,
+      }))
+      .reverse(),
+    hasMore,
+  };
+}
+
+/**
  * Mutation: Get or Create Direct (1-to-1) Conversation with a specific user.
  */
 export function useGetOrCreateDirectConversation() {
@@ -571,11 +657,22 @@ export function useDeletePrivateMessage() {
       messageId: string;
       conversationId: string;
     }) => {
-      const { error } = await supabase
-        .from("private_messages")
-        .update({ deleted_at: new Date().toISOString() })
-        .eq("id", messageId);
-      if (error) throw error;
+      const { error: rpcError } = await (supabase as any).rpc("delete_private_message", {
+        p_message_id: messageId,
+      });
+      if (rpcError) {
+        if (!isMissingRpcError(rpcError)) throw rpcError;
+        const { error } = await supabase
+          .from("private_messages")
+          .update({
+            deleted_at: new Date().toISOString(),
+            content: "",
+            media_url: null,
+            media_type: null,
+          })
+          .eq("id", messageId);
+        if (error) throw error;
+      }
       return conversationId;
     },
     onSuccess: (conversationId) => {

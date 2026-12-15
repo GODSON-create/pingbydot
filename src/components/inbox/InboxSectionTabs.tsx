@@ -1,11 +1,41 @@
 import { Link } from "@tanstack/react-router";
-import { MessageSquare, Radio, Users } from "lucide-react";
+import { MessageSquare, Radio, Sparkles, Users } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
 import { userConversationsQuery } from "@/lib/messages";
 import { cn } from "@/lib/utils";
 
-export type InboxSection = "chats" | "hubs" | "signals";
+export type InboxSection = "chats" | "hubs" | "moments" | "signals";
+
+export const PRIMARY_INBOX_SECTIONS = ["chats", "hubs", "moments"] as const;
+export type PrimaryInboxSection = (typeof PRIMARY_INBOX_SECTIONS)[number];
+
+/**
+ * Pure horizontal swipe resolver across the primary Inbox tabs (`Chats -> Hubs -> Moments`).
+ * - Swipe left (`deltaX < 0`) advances to the next tab.
+ * - Swipe right (`deltaX > 0`) returns to the previous tab.
+ * - Returns `null` when movement does not pass threshold or is already at an edge.
+ */
+export function resolveNextInboxSection(
+  current: InboxSection,
+  deltaX: number,
+  deltaY: number,
+  minDistance = 56,
+): PrimaryInboxSection | null {
+  if (Math.abs(deltaX) < minDistance) return null;
+  if (Math.abs(deltaX) < Math.abs(deltaY) * 1.25) return null;
+
+  const idx = PRIMARY_INBOX_SECTIONS.indexOf(current as PrimaryInboxSection);
+  if (idx === -1) {
+    return deltaX > 0 ? "moments" : null;
+  }
+
+  const nextIdx = deltaX < 0 ? idx + 1 : idx - 1;
+  if (nextIdx < 0 || nextIdx >= PRIMARY_INBOX_SECTIONS.length) {
+    return null;
+  }
+  return PRIMARY_INBOX_SECTIONS[nextIdx] ?? null;
+}
 
 interface InboxSectionTabsProps {
   activeSection: InboxSection;
@@ -30,6 +60,11 @@ const SECTION_META: Record<
     label: "Hubs",
     subtitle: "Group communication spaces",
     icon: Users,
+  },
+  moments: {
+    label: "Moments",
+    subtitle: "24-hour builder updates & circles",
+    icon: Sparkles,
   },
   signals: {
     label: "Signals",
@@ -72,7 +107,7 @@ export function InboxSectionTabs({
         data-inbox-sections="true"
         className="inline-flex w-full sm:w-auto items-center gap-1 rounded-full bg-secondary/80 p-1 border border-border/50"
       >
-        {(["chats", "hubs", "signals"] as const).map((sectionKey) => {
+        {PRIMARY_INBOX_SECTIONS.map((sectionKey) => {
           const meta = SECTION_META[sectionKey];
           const Icon = meta.icon;
           const isActive = activeSection === sectionKey;
