@@ -33,6 +33,7 @@ import { toast } from "sonner";
 import { FounderAvatar } from "@/components/ping/Avatar";
 import { AccountTierBadge } from "@/components/badges/AccountTierBadge";
 import { VerificationBadge } from "@/components/verification/VerificationBadge";
+import { recordFloatingPingChatEngagement } from "@/lib/floating-chat";
 import { fireHaptic } from "@/lib/haptics";
 import { MessageEmojiPicker, recordRecentEmoji } from "@/components/messages/MessageEmojiPicker";
 import { Button } from "@/components/ui/button";
@@ -375,6 +376,7 @@ export function DirectMessageChat({
     const cleaned = sanitizeUserText(content);
     if (!cleaned && !mediaUrl) return;
     if (!user || postingRestricted) return;
+    recordFloatingPingChatEngagement(user.id);
 
     // Handle editing an existing message
     if (editingMsg) {
@@ -1849,8 +1851,12 @@ export function DirectMessageChat({
           <Input
             value={content}
             onChange={(e) => {
-              setContent(e.target.value);
-              notifyTyping(e.target.value.trim().length > 0);
+              const nextVal = e.target.value;
+              setContent(nextVal);
+              notifyTyping(nextVal.trim().length > 0);
+              if (nextVal.trim().length > 0 && user?.id) {
+                recordFloatingPingChatEngagement(user.id);
+              }
             }}
             onFocus={(e) => {
               e.currentTarget.scrollIntoView({ block: "nearest", behavior: "smooth" });

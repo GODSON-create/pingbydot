@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { setFocusedWorkspaceActive } from "@/lib/draft-store";
+import { recordFloatingPingChatEngagement } from "@/lib/floating-chat";
 import { useKeyboardOpen } from "@/lib/native";
 import { useNavOverlay } from "@/lib/nav-overlay";
 import {
@@ -238,10 +239,13 @@ export function MessagesWorkspace({
     if (conversationId) {
       clearedByUserRef.current = false;
       setActiveConversationId(conversationId);
+      if (!floatingMode && user?.id) {
+        recordFloatingPingChatEngagement(user.id);
+      }
     } else if (!userIdParam) {
       setActiveConversationId(undefined);
     }
-  }, [conversationId, userIdParam]);
+  }, [conversationId, userIdParam, floatingMode, user?.id]);
 
   const {
     data: conversations = [],
@@ -311,6 +315,7 @@ export function MessagesWorkspace({
       const convId = await getOrCreateConversation(targetUserId);
       setActiveConversationId(convId);
       if (!floatingMode) {
+        recordFloatingPingChatEngagement(user?.id);
         navigate({ to: basePath, search: { conversationId: convId } as any });
       }
     } catch (err: any) {
@@ -433,6 +438,7 @@ export function MessagesWorkspace({
               onSelect={(c) => {
                 if (!floatingMode) {
                   closeOverlays();
+                  recordFloatingPingChatEngagement(user?.id);
                 }
                 setActiveConversationId(c.id);
                 if (!floatingMode) {
@@ -718,6 +724,9 @@ export function MessagesWorkspace({
         currentUserId={user?.id}
         onCreated={(convId) => {
           setActiveConversationId(convId);
+          if (!floatingMode) {
+            recordFloatingPingChatEngagement(user?.id);
+          }
           navigate({ to: basePath, search: { conversationId: convId } as any });
         }}
       />
