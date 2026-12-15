@@ -18,48 +18,12 @@ DROP POLICY IF EXISTS "Moments viewable by authorized audience" ON public.moment
 
 CREATE POLICY "Moments viewable by authorized audience" ON public.moments
   FOR SELECT TO anon, authenticated
-  USING (
-    deleted_at IS NULL
-    AND (
-      author_id = (select auth.uid())
-      OR (
-        expires_at > now()
-        AND NOT EXISTS (
-          SELECT 1 FROM public.user_blocks ub
-          WHERE (ub.blocker_id = author_id AND ub.blocked_id = (select auth.uid()))
-             OR (ub.blocker_id = (select auth.uid()) AND ub.blocked_id = author_id)
-        )
-        AND (
-          audience = 'public'
-          OR (
-            audience = 'followers'
-            AND (select auth.uid()) IS NOT NULL
-            AND EXISTS (
-              SELECT 1 FROM public.follows f
-              WHERE f.follower_id = (select auth.uid())
-                AND f.following_id = author_id
-            )
-          )
-          OR (
-            audience = 'close_circle'
-            AND (select auth.uid()) IS NOT NULL
-            AND public.is_close_circle_member(author_id, (select auth.uid()))
-          )
-          OR (
-            audience = 'hub'
-            AND hub_id IS NOT NULL
-            AND (select auth.uid()) IS NOT NULL
-            AND EXISTS (
-              SELECT 1 FROM public.hub_members hm
-              WHERE hm.hub_id = moments.hub_id
-                AND hm.user_id = (select auth.uid())
-                AND hm.status = 'active'
-            )
-          )
-        )
-      )
-    )
-  );
+  USING (public.can_view_moment(id, (select auth.uid())));
+
+DROP POLICY IF EXISTS "Authors view own moments" ON public.moments;
+CREATE POLICY "Authors view own moments" ON public.moments
+  FOR SELECT TO authenticated
+  USING (deleted_at IS NULL AND author_id = (select auth.uid()));
 
 DROP POLICY IF EXISTS "Authors update own moments" ON public.moments;
 CREATE POLICY "Authors update own moments" ON public.moments

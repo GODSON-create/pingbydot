@@ -116,6 +116,10 @@ export const Route = createFileRoute("/api/webhooks/paystack")({
 
         const normalizedRef = ref.trim();
         const providerEventId = `${eventName}:${String(payload.data?.id ?? normalizedRef)}`;
+        const digestBuffer = await crypto.subtle.digest("SHA-256", rawBytes);
+        const payloadSha256 = Array.from(new Uint8Array(digestBuffer))
+          .map((b) => b.toString(16).padStart(2, "0"))
+          .join("");
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const adminClient = supabaseAdmin as any;
@@ -124,10 +128,12 @@ export const Route = createFileRoute("/api/webhooks/paystack")({
         let eventRecorded = false;
         try {
           const { error: idempErr } = await adminClient.from("paystack_webhook_events").insert({
-            provider_event_id: providerEventId,
+            event_key: providerEventId,
             event_type: eventName || "unknown",
+            provider_event_id: String(payload.data?.id ?? normalizedRef),
             provider_reference: normalizedRef,
-            payload_hash: null,
+            payload_sha256: payloadSha256,
+            status: "processing",
           });
           if (idempErr) {
             if (idempErr.code === "23505") {
@@ -144,13 +150,25 @@ export const Route = createFileRoute("/api/webhooks/paystack")({
           // Non-fatal if table is absent
         }
 
+        const markEventStatus = async (status: "processed" | "ignored") => {
+          if (!eventRecorded) return;
+          try {
+            await adminClient
+              .from("paystack_webhook_events")
+              .update({ status, processed_at: new Date().toISOString() })
+              .eq("event_key", providerEventId);
+          } catch {
+            // Non-fatal audit update
+          }
+        };
+
         const releaseEventLockOnError = async () => {
           if (!eventRecorded) return;
           try {
             await adminClient
               .from("paystack_webhook_events")
               .delete()
-              .eq("provider_event_id", providerEventId);
+              .eq("event_key", providerEventId);
           } catch {
             // Best-effort rollback so Paystack can retry transient failures
           }
@@ -187,6 +205,7 @@ export const Route = createFileRoute("/api/webhooks/paystack")({
           });
           if (error) {
             if (/not found/i.test(String(error.message ?? ""))) {
+              await markEventStatus("ignored");
               return new Response(JSON.stringify({ ok: true, ignored: "unknown_reference" }), {
                 status: 200,
                 headers: { "Content-Type": "application/json" },
@@ -198,6 +217,7 @@ export const Route = createFileRoute("/api/webhooks/paystack")({
               headers: { "Content-Type": "application/json" },
             });
           }
+          await markEventStatus("processed");
           return new Response(JSON.stringify({ ok: true, settlement: data }), {
             status: 200,
             headers: { "Content-Type": "application/json" },
@@ -211,6 +231,7 @@ export const Route = createFileRoute("/api/webhooks/paystack")({
           });
           if (error) {
             if (/not found/i.test(String(error.message ?? ""))) {
+              await markEventStatus("ignored");
               return new Response(JSON.stringify({ ok: true, ignored: "unknown_reference" }), {
                 status: 200,
                 headers: { "Content-Type": "application/json" },
@@ -222,12 +243,14 @@ export const Route = createFileRoute("/api/webhooks/paystack")({
               headers: { "Content-Type": "application/json" },
             });
           }
+          await markEventStatus("processed");
           return new Response(JSON.stringify({ ok: true, reversal: data }), {
             status: 200,
             headers: { "Content-Type": "application/json" },
           });
         }
 
+        await markEventStatus("ignored");
         return new Response(JSON.stringify({ ok: true, ignored: eventName }), {
           status: 200,
           headers: { "Content-Type": "application/json" },

@@ -170,6 +170,11 @@ BEGIN
     IF p_endpoint !~* '^https://' THEN
       RAISE EXCEPTION 'Web Push endpoint must use HTTPS' USING ERRCODE = '22023';
     END IF;
+    IF p_endpoint ~* '^https://[^/]*@'
+       OR p_endpoint ~* '^https://(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.0\.0\.0|\[::1\]|172\.(1[6-9]|2[0-9]|3[01])\.)'
+       OR p_endpoint ~* '^https://[^/]+\.(local|internal)(:|/|$)' THEN
+      RAISE EXCEPTION 'Web Push endpoint must target a public HTTPS host' USING ERRCODE = '22023';
+    END IF;
   END IF;
 
   INSERT INTO public.user_push_tokens (

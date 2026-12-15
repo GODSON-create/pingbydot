@@ -103,7 +103,7 @@ export const Route = createFileRoute("/api/push/dispatch")({
             .is("revoked_at", null),
           admin
             .from("user_privacy_preferences")
-            .select("*")
+            .select("notification_preferences")
             .eq("user_id", parsed.data.userId)
             .maybeSingle(),
         ]);
@@ -124,7 +124,7 @@ export const Route = createFileRoute("/api/push/dispatch")({
             ...(parsed.data.data ? { data: parsed.data.data } : {}),
           },
           (tokensRes.data ?? []) as StoredPushTokenRecord[],
-          prefsRes.data ?? null,
+          (prefsRes.data?.notification_preferences ?? null) as Record<string, boolean> | null,
           {
             env,
             hasSentDedupeKey: async (dedupeKey) => {
