@@ -506,5 +506,222 @@ describe("Ping Release Sprint — Push Tokens & Critical Security Remediations (
     expect(bobCanAccess).toBe(true);
     expect(carolCanAccess).toBe(false);
     expect(anonCanAccess).toBe(false);
+
+    // Deleting the private clip revokes follower storage access immediately
+    await db.query(`DELETE FROM public.ping_clips WHERE id = $1::uuid`, [clipId]);
+    const bobAfterClipDelete = await asUser(BOB_ID, async () => {
+      const { rows } = await db.query<{ ok: boolean }>(
+        `SELECT public.can_access_clip_storage_object($1) AS ok`,
+        [objectName],
+      );
+      return rows[0]!.ok;
+    });
+    expect(bobAfterClipDelete).toBe(false);
+  });
+
+  it("7. blocks unauthorized wallet RPCs, rejects amount/currency mismatches, deduplicates settlement, and conserves balances across refunds", async () => {
+    const intent = await asUser(BOB_ID, async () => {
+      const { rows } = await db.query<{
+        res: { provider_reference: string; fiat_amount_minor: number; fiat_currency: string };
+      }>(`SELECT public.create_dot_topup_intent(50, 'paystack', 'USD', 150) AS res`);
+      return rows[0]!.res;
+    });
+    expect(intent.fiat_amount_minor).toBe(150);
+
+    // Authenticated user CANNOT settle or reverse top-up intents
+    await expectPgReject(
+      BOB_ID,
+      `SELECT public.settle_dot_topup_intent($1, 'spoof_evt', 150, 'USD')`,
+      [intent.provider_reference],
+    );
+    await expectPgReject(
+      BOB_ID,
+      `SELECT public.reverse_dot_topup_intent($1, 'spoof_refund')`,
+      [intent.provider_reference],
+    );
+
+    // Currency and amount mismatches are rejected by settle_dot_topup_intent
+    await expectPgReject(
+      "service_role",
+      `SELECT public.settle_dot_topup_intent($1, 'evt_wrong_ccy', 150, 'NGN')`,
+      [intent.provider_reference],
+    );
+    await expectPgReject(
+      "service_role",
+      `SELECT public.settle_dot_topup_intent($1, 'evt_wrong_amt', 99, 'USD')`,
+      [intent.provider_reference],
+    );
+
+    // Exactly-once settlement even if settle_dot_topup_intent is replayed
+    await asUser("service_role", async () => {
+      await db.query(`SELECT public.settle_dot_topup_intent($1, 'evt_bob_1', 150, 'USD')`, [
+        intent.provider_reference,
+      ]);
+      await db.query(`SELECT public.settle_dot_topup_intent($1, 'evt_bob_1', 150, 'USD')`, [
+        intent.provider_reference,
+      ]);
+    });
+
+    const settledWallet = await asUser("service_role", async () => {
+      const { rows } = await db.query<{
+        balance: number;
+        purchased_balance: number;
+        earned_balance: number;
+      }>(
+        `SELECT balance, purchased_balance, earned_balance FROM public.dot_wallets WHERE user_id = $1`,
+        [BOB_ID],
+      );
+      return rows[0]!;
+    });
+    expect(settledWallet).toEqual({ balance: 50, purchased_balance: 50, earned_balance: 0 });
+
+    // Refund/reversal deducts purchased_balance and preserves balance = purchased + earned
+    await asUser("service_role", async () => {
+      await db.query(`SELECT public.reverse_dot_topup_intent($1, 'refund.processed')`, [
+        intent.provider_reference,
+      ]);
+    });
+
+    const reversedWallet = await asUser("service_role", async () => {
+      const { rows } = await db.query<{
+        balance: number;
+        purchased_balance: number;
+        earned_balance: number;
+      }>(
+        `SELECT balance, purchased_balance, earned_balance FROM public.dot_wallets WHERE user_id = $1`,
+        [BOB_ID],
+      );
+      return rows[0]!;
+    });
+    expect(reversedWallet).toEqual({ balance: 0, purchased_balance: 0, earned_balance: 0 });
+
+    // Global conservation check across all wallets in the database
+    const mismatches = await asUser("service_role", async () => {
+      const { rows } = await db.query<{ cnt: number }>(
+        `SELECT count(*)::int AS cnt FROM public.dot_wallets WHERE (purchased_balance + earned_balance) <> balance`,
+      );
+      return rows[0]!.cnt;
+    });
+    expect(mismatches).toBe(0);
+  });
+
+  it("8. enforces Moments close-circle, mutual blocks, author expired access, media cleanup queue, and drops legacy 0037 bypass policies", async () => {
+    // Verify legacy 0037 policies are completely absent from pg_policies
+    const legacyPolicies = await asUser("service_role", async () => {
+      const { rows } = await db.query<{ policyname: string }>(
+        `SELECT policyname FROM pg_policies
+         WHERE schemaname = 'public' AND tablename = 'moments'
+           AND policyname IN ('Public moments viewable by anyone', 'Restricted moments viewable by authorized users')`,
+      );
+      return rows;
+    });
+    expect(legacyPolicies).toHaveLength(0);
+
+    const ccMomentId = "30000000-0000-4000-8000-000000000011";
+    const pubMomentId = "30000000-0000-4000-8000-000000000012";
+    const expMomentId = "30000000-0000-4000-8000-000000000013";
+
+    await db.query(
+      `INSERT INTO public.user_close_circle (user_id, member_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+      [ALICE_ID, BOB_ID],
+    );
+    await db.query(
+      `INSERT INTO public.moments (id, author_id, media_url, media_type, caption, audience, expires_at)
+       VALUES
+         ($1::uuid, $4::uuid, 'storage://private-moments/' || $4::text || '/cc-only.jpg', 'image', 'CC only', 'close_circle', now() + interval '12 hours'),
+         ($2::uuid, $4::uuid, 'storage://private-moments/' || $4::text || '/pub-block.jpg', 'image', 'Public block test', 'public', now() + interval '12 hours'),
+         ($3::uuid, $4::uuid, 'storage://private-moments/' || $4::text || '/exp-author.jpg', 'image', 'Expired author test', 'public', now() - interval '3 hours')`,
+      [ccMomentId, pubMomentId, expMomentId, ALICE_ID],
+    );
+
+    // Author Alice sees all 3 including her own expired Moment
+    const aliceIds = await asUser(ALICE_ID, async () => {
+      const { rows } = await db.query<{ id: string }>(
+        `SELECT id FROM public.moments WHERE id IN ($1, $2, $3)`,
+        [ccMomentId, pubMomentId, expMomentId],
+      );
+      return rows.map((r) => r.id);
+    });
+    expect(aliceIds).toHaveLength(3);
+
+    // Bob (Close Circle) sees cc + pub (NOT expired); Carol (non-Close Circle) sees ONLY pub
+    const bobIds = await asUser(BOB_ID, async () => {
+      const { rows } = await db.query<{ id: string }>(
+        `SELECT id FROM public.moments WHERE id IN ($1, $2, $3)`,
+        [ccMomentId, pubMomentId, expMomentId],
+      );
+      return rows.map((r) => r.id);
+    });
+    expect(bobIds.sort()).toEqual([ccMomentId, pubMomentId].sort());
+
+    const carolIds = await asUser(CAROL_ID, async () => {
+      const { rows } = await db.query<{ id: string }>(
+        `SELECT id FROM public.moments WHERE id IN ($1, $2, $3)`,
+        [ccMomentId, pubMomentId, expMomentId],
+      );
+      return rows.map((r) => r.id);
+    });
+    expect(carolIds).toEqual([pubMomentId]);
+
+    // Mutual block hides Alice's Moments from Carol immediately
+    await db.query(
+      `INSERT INTO public.user_blocks (blocker_id, blocked_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+      [ALICE_ID, CAROL_ID],
+    );
+    const carolAfterBlock = await asUser(CAROL_ID, async () => {
+      const { rows } = await db.query<{ id: string }>(
+        `SELECT id FROM public.moments WHERE id IN ($1, $2, $3)`,
+        [ccMomentId, pubMomentId, expMomentId],
+      );
+      return rows;
+    });
+    expect(carolAfterBlock).toHaveLength(0);
+
+    // Deleting ccMomentId enqueues its private storage object into media_deletion_queue
+    await asUser(ALICE_ID, async () => {
+      await db.query(`SELECT public.delete_moment($1::uuid)`, [ccMomentId]);
+    });
+    const queuedMedia = await asUser("service_role", async () => {
+      const { rows } = await db.query<{ bucket: string; object_key: string }>(
+        `SELECT bucket, object_key FROM public.media_deletion_queue WHERE object_key = $1`,
+        [`${ALICE_ID}/cc-only.jpg`],
+      );
+      return rows;
+    });
+    expect(queuedMedia).toHaveLength(1);
+    expect(queuedMedia[0]!.bucket).toBe("private-moments");
+  });
+
+  it("9. prevents duplicate Learn assessment credit grants on repeated server submissions", async () => {
+    const courseSlug = "release-sprint-verified-course";
+    const walletBefore = await asUser("service_role", async () => {
+      const { rows } = await db.query<{ balance: number; earned_balance: number }>(
+        `SELECT balance, earned_balance FROM public.dot_wallets WHERE user_id = $1`,
+        [ALICE_ID],
+      );
+      return rows[0]!;
+    });
+
+    // Re-submitting an already-passed course must NOT grant DOT a second time
+    const repeatRes = await asUser("service_role", async () => {
+      const { rows } = await db.query<{
+        res: { passed: boolean; grant_dot_released: number };
+      }>(`SELECT public.submit_learn_assessment_for_user($1::uuid, $2, 98) AS res`, [
+        ALICE_ID,
+        courseSlug,
+      ]);
+      return rows[0]!.res;
+    });
+    expect(repeatRes.passed).toBe(true);
+    expect(repeatRes.grant_dot_released).toBe(0);
+
+    const walletAfter = await asUser("service_role", async () => {
+      const { rows } = await db.query<{ balance: number; earned_balance: number }>(
+        `SELECT balance, earned_balance FROM public.dot_wallets WHERE user_id = $1`,
+        [ALICE_ID],
+      );
+      return rows[0]!;
+    });
+    expect(walletAfter).toEqual(walletBefore);
   });
 });

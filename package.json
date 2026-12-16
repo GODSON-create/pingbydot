@@ -25,6 +25,9 @@
     "android:bundle:signed": "node scripts/android-build.mjs release-aab --require-signed",
     "db:migrate": "node scripts/migrate-remote.mjs",
     "db:verify": "node scripts/migrate-remote.mjs --verify-only",
+    "db:staging:preflight": "node scripts/staging-migrate-and-verify.mjs --preflight",
+    "db:staging:apply": "node scripts/staging-migrate-and-verify.mjs --apply",
+    "db:staging:verify": "node scripts/staging-migrate-and-verify.mjs --verify-acceptance",
     "storage:check": "node scripts/provision-storage-buckets.mjs --check-only",
     "storage:diagnose": "node scripts/diagnose-storage-buckets.mjs"
   },
