@@ -41,6 +41,9 @@ export function SiteFooter() {
           <Link to="/businesses" className="text-muted-foreground hover:text-foreground">
             Businesses
           </Link>
+          <Link to="/affiliates" className="text-muted-foreground hover:text-foreground">
+            Ping Affiliates
+          </Link>
           <Link to="/developers" className="text-muted-foreground hover:text-foreground">
             Developer Platform
           </Link>

@@ -229,6 +229,17 @@ export const Route = createFileRoute("/api/webhooks/paystack")({
             p_provider_reference: normalizedRef,
             p_reason: payload.data?.reason ?? eventName,
           });
+          // Best-effort affiliate conversion reversal (non-blocking if migration 0055 is pending)
+          try {
+            await adminClient.rpc("reverse_affiliate_conversion", {
+              p_payment_reference: normalizedRef,
+              p_reason: payload.data?.reason ?? eventName,
+              p_is_chargeback: eventName === "charge.dispute.create",
+              p_actor_user_id: null,
+            });
+          } catch {
+            // Non-fatal if affiliate schema is not yet migrated in target environment
+          }
           if (error) {
             if (/not found/i.test(String(error.message ?? ""))) {
               await markEventStatus("ignored");

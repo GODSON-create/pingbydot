@@ -1,0 +1,794 @@
+# PING AFFILIATES & THE 100 AFRICAN CREATOR ARMY
+
+## 1. Executive Overview
+
+Ping Affiliates is a commercial distribution and performance-reward infrastructure that allows businesses, ventures, institutions and products within the Avantage ecosystem to recruit content creators, influencers, publishers and other distribution partners to promote their offerings and earn rewards from measurable commercial outcomes.
+
+The programme begins with Ping's own subscriptions and the DOT BUILD V1 campaign.
+
+The founding distribution cohort will consist of 100 African content creators and influencers, with audiences ranging from approximately 1,000 to 1 million followers.
+
+These creators will participate in five interconnected activities:
+
+1. Design the creator reward programme and earning rules.
+2. Help design creator analytics and reporting.
+3. Test referral attribution and campaign tracking.
+4. Test the complete affiliate and reward experience.
+5. Submit recommendations, complaints, feedback and product commitments.
+
+They will also receive early access to Ping Affiliates and participate in the first commercial campaigns.
+
+The long-term objective is to create a scalable African creator distribution network through which businesses can acquire customers and creators can earn from the value they generate.
+
+## 2. Strategic Objectives
+
+### Primary objectives
+
+- Acquire paying Ping users through creator-led distribution.
+- Drive subscriptions to Builder Plus and Builder Pro.
+- Build an affiliate infrastructure that can be reused by other ventures.
+- Establish DOT Diamonds as a reward instrument for eligible creator earnings.
+- Develop transparent creator analytics and referral attribution.
+- Use the founding 100 creators to validate and improve the system.
+- Build the distribution capacity required for the 10 Million Man Drive.
+
+### Long-term objective
+
+Make Ping Affiliates available to eligible ventures, businesses, institutions and external commercial partners.
+
+A campaign owner should eventually be able to distribute a product or service through a network of creators without independently building referral infrastructure, tracking systems, analytics or reward settlement processes.
+
+## 3. Programme Structure
+
+There are two connected but distinct components.
+
+### A. Ping Affiliates
+
+The permanent product infrastructure.
+
+It handles:
+- Campaign creation and management.
+- Campaign funding.
+- Creator recruitment and participation.
+- Unique referral links and codes.
+- Click and conversion tracking.
+- Subscription and transaction attribution.
+- Commission calculation.
+- DOT Credit campaign debiting.
+- DOT Diamond reward settlement.
+- Creator analytics.
+- Campaign reporting and administration.
+
+### B. 100 African Creator Army
+
+The founding cohort helping Ping develop, test and distribute the product.
+
+It handles:
+- Creator recruitment and onboarding.
+- Product co-design.
+- Reward programme feedback.
+- Analytics and dashboard feedback.
+- Attribution testing.
+- Product testing.
+- Commercial campaign participation.
+- Distribution and customer acquisition.
+- Structured feedback and recommendations.
+
+The Creator Army is not the entire affiliate network. After the founding programme, eligible creators beyond the original 100 must be able to join Ping Affiliates under the programme's admission and eligibility rules.
+
+## 4. Initial Commercial Rules
+
+The initial Ping subscription affiliate campaign will use the following rules:
+
+| Product | Commission | Commission frequency |
+|---|---:|---|
+| Builder Plus | 10% | First qualifying purchase only |
+| Builder Pro | 10% | First qualifying purchase only |
+
+### Commission conditions
+
+1. A creator must join the applicable campaign before generating an eligible referral.
+2. Every creator receives a unique tracking link and, where supported, referral code.
+3. A referral must be attributed to the creator under the published attribution rules.
+4. The referred customer must complete a successful qualifying purchase.
+5. The payment must be verified by the payment provider and Ping's backend.
+6. The transaction must pass fraud, eligibility and refund checks.
+7. Only then does the creator become eligible for DOT Diamond settlement.
+8. Subsequent subscription renewals do not generate additional commission under the initial Ping subscription campaign.
+9. A customer upgrading from Builder Plus to Builder Pro must be handled under a clearly defined upgrade-attribution rule.
+10. A refund or chargeback before settlement disqualifies the affected transaction. Post-settlement reversals must follow a documented recovery policy.
+
+### Commission calculation
+
+The initial rate is 10% for both subscription products.
+
+The commission base must be displayed clearly in the campaign terms. The recommended default is the actual qualifying subscription amount paid, excluding separately charged taxes, refunded amounts and cancelled transactions.
+
+Payment processing fees should be accounted for in the campaign owner's economics rather than silently changing a creator's advertised commission.
+
+The commission calculation must be deterministic and visible to both the campaign owner and creator.
+
+## 5. Affiliate Campaign Creation
+
+Ping Affiliates must support a campaign creation workflow.
+
+### Campaign owner types
+
+- Ping / Avantage administrator.
+- Avantage subsidiary.
+- Approved business or venture.
+- Approved institutional partner.
+- Other eligible commercial organisations.
+
+### Campaign creation fields
+
+Each campaign must define:
+
+- Campaign name.
+- Campaign owner.
+- Product or service being promoted.
+- Product description.
+- Campaign objectives.
+- Campaign start and end dates.
+- Eligible countries or markets.
+- Eligible creator categories.
+- Commission or reward structure.
+- Qualifying conversion event.
+- Attribution window.
+- Campaign budget.
+- Available reward allocation.
+- Refund and cancellation rules.
+- Campaign terms and conditions.
+- Promotional assets.
+- Campaign status.
+
+### Campaign funding
+
+For ordinary campaign owners, the funding workflow begins with DOT Credits.
+
+1. The campaign owner acquires DOT Credits.
+2. The owner creates an affiliate campaign.
+3. The system calculates or validates the proposed reward allocation.
+4. The owner authorises the campaign budget.
+5. The corresponding DOT Credits are reserved against the campaign.
+6. The campaign becomes eligible for activation after all required checks.
+
+The campaign creator should not be able to advertise rewards that the campaign cannot fund.
+
+### Founder and internal campaign exemption
+
+Ping's founder and authorised internal campaign administrators should be able to create and fund approved internal campaigns without personally purchasing DOT Credits.
+
+This must be implemented through an explicit internal treasury or sponsored-campaign funding mechanism.
+
+It must not be implemented as a general permission that allows arbitrary campaign owners to bypass funding.
+
+All internal allocations must still be recorded, budgeted and auditable.
+
+## 6. DOT Credits and DOT Diamonds Architecture
+
+The system must preserve the distinction between purchased platform credits and earned creator rewards.
+
+### DOT Credits
+
+DOT Credits are used to fund affiliate campaigns and other supported platform activities.
+
+They are not automatically withdrawable cash and must not be treated as transferable creator earnings.
+
+### DOT Diamonds
+
+DOT Diamonds represent creator rewards earned through qualifying campaign activity.
+
+They must have separate accounting, eligibility, redemption and settlement rules.
+
+### Core transaction flow
+
+1. Campaign owner funds the campaign using DOT Credits or an authorised internal allocation.
+2. Ping reserves the approved campaign reward budget.
+3. A creator distributes the campaign.
+4. A referred user clicks the creator's unique link.
+5. Ping records the referral attribution.
+6. The referred user completes the qualifying transaction.
+7. Ping verifies the payment and checks eligibility.
+8. The commission is calculated.
+9. The campaign's available reward allocation is debited or its reserved liability is consumed.
+10. The corresponding DOT Diamond reward is credited to the creator.
+11. Both parties receive an auditable transaction record.
+
+### Financial integrity requirements
+
+- Purchased DOT Credits and earned DOT Diamonds must never share an interchangeable balance.
+- Campaign funding must be reserved before campaign activation.
+- Reward liabilities must be recorded before settlement.
+- Each qualifying conversion must be processed idempotently.
+- One payment must not produce duplicate commissions.
+- Campaign budgets cannot become negative.
+- Reward credits must have a corresponding funding record.
+- Reversals must be traceable to the original conversion.
+- All balance changes must be recorded in append-only ledgers.
+- Administrative adjustments require a reason, authorisation and audit trail.
+
+The system should use an atomic settlement operation to prevent a campaign budget debit from succeeding without the corresponding creator reward entry, or vice versa.
+
+## 7. Referral Tracking and Attribution
+
+Every participating creator must receive a unique affiliate identifier and unique campaign referral link.
+
+Example structure:
+
+`https://justping.cv/r/{creator_code}/{campaign_code}`
+
+The exact URL structure is an implementation decision.
+
+### Tracking events
+
+The platform must track:
+
+- Link opened.
+- Click recorded.
+- Unique visitor identified where consent and technology permit.
+- Registration initiated.
+- Account created.
+- Identity verification completed, where required.
+- Builder Plus purchased.
+- Builder Pro purchased.
+- Payment verified.
+- Conversion qualified.
+- Reward pending.
+- Reward approved.
+- DOT Diamonds credited.
+- Refund or reversal recorded.
+
+### Attribution rules
+
+The first release should support:
+
+- Unique creator IDs.
+- Unique campaign IDs.
+- First-party referral cookies or equivalent supported attribution storage.
+- Server-side attribution records.
+- Authenticated account-level referral attribution.
+- Defined attribution expiry.
+- Protection against self-referrals.
+- Duplicate conversion prevention.
+- Attribution reporting.
+
+Recommended initial rule: last eligible creator referral within a configurable 30-day attribution window, with the attribution locked to the referred account for the first qualifying purchase.
+
+The attribution window is a proposed launch default and must be disclosed to creators.
+
+If a customer clicks multiple creators' links, the published rule must determine which creator receives attribution. The dashboard must not conceal this decision.
+
+## 8. Creator Analytics
+
+Each creator must have access to a dedicated affiliate analytics dashboard.
+
+### Dashboard sections
+
+#### A. Overview
+- Total campaigns joined.
+- Total referral clicks.
+- Unique clicks where measurable.
+- Total registrations.
+- Total paid subscriptions.
+- Total attributed revenue.
+- Total DOT Diamonds earned.
+
+#### B. Campaign performance
+- Campaign name.
+- Campaign owner.
+- Product promoted.
+- Campaign status.
+- Clicks.
+- Registrations.
+- Qualifying conversions.
+- Conversion rate.
+- Attributed revenue.
+- Reward rate.
+- Rewards earned.
+
+#### C. Earnings
+- Estimated rewards.
+- Pending rewards.
+- Approved rewards.
+- Settled DOT Diamonds.
+- Reversed rewards.
+- Redemption history where applicable.
+
+#### D. Product performance
+- Builder Plus subscriptions.
+- Builder Pro subscriptions.
+- Upgrades.
+- First purchases.
+- Cancelled or refunded purchases.
+
+#### E. Referral details
+- Referral ID.
+- Referral date.
+- Campaign.
+- Attribution status.
+- Conversion status.
+- Reward status.
+
+Personal information belonging to referred customers must not be unnecessarily exposed to creators.
+
+Creators should see anonymised or aggregated customer information, not another user's private account or payment details.
+
+## 9. Campaign Owner Analytics
+
+Campaign owners require a separate dashboard.
+
+It should display:
+
+- Total campaign budget.
+- DOT Credits reserved.
+- DOT Credits consumed.
+- Available campaign allocation.
+- Total clicks.
+- Registrations.
+- Qualified conversions.
+- Product sales.
+- Attributed revenue.
+- Creator reward liabilities.
+- DOT Diamonds settled.
+- Pending rewards.
+- Reversed rewards.
+- Creator performance comparisons.
+- Campaign return on investment.
+
+Campaign owners must be able to identify which creators are generating meaningful commercial outcomes.
+
+Creator rankings should be based on campaign-relevant outcomes, not raw follower count.
+
+## 10. Creator Management
+
+The affiliate system must provide a creator directory and campaign participation workflow.
+
+### Creator profile
+
+Each creator profile should include:
+
+- Display name.
+- Ping account.
+- Profile image.
+- Country.
+- Preferred languages.
+- Social media platforms.
+- Public social account links.
+- Audience size, where declared or verified.
+- Content categories.
+- Campaign participation history.
+- Affiliate performance.
+- Verification and eligibility status.
+
+### Creator onboarding
+
+1. Create or sign into Ping.
+2. Complete the affiliate application.
+3. Provide relevant social media information.
+4. Accept the affiliate terms.
+5. Complete any required identity or payment verification.
+6. Receive campaign eligibility.
+7. Join available campaigns.
+8. Generate referral links.
+9. Start distributing.
+
+Affiliate participation should not automatically require a paid Builder Plus or Builder Pro subscription unless a specific campaign explicitly establishes that requirement.
+
+KYC and payment eligibility must be treated separately from subscription tier.
+
+## 11. The 100 African Creator Army
+
+### Purpose
+
+The founding 100 will participate in product co-design, testing, commercial distribution and programme evaluation.
+
+They will not be recruited solely because they have large audiences.
+
+The selection process should prioritise:
+
+- Audience relevance.
+- Authentic engagement.
+- Distribution capability.
+- Credibility.
+- Country and regional representation.
+- Content quality.
+- Professionalism.
+- Willingness to test products.
+- Willingness to provide structured feedback.
+
+### Cohort composition
+
+The target is 100 creators across Africa.
+
+The recruitment process should avoid concentrating the entire cohort in one country, one social platform or one content category.
+
+Audience sizes should range from approximately 1,000 to 1 million followers.
+
+Follower count is a selection consideration, not the measure of creator value.
+
+### Five areas of participation
+
+Every creator is invited to participate across the programme.
+
+They can select areas in which they wish to contribute most:
+
+1. **Reward Design:** commission rates, earning rules, eligibility, reversals and redemption.
+2. **Creator Analytics:** dashboard structure, reporting and performance visibility.
+3. **Attribution:** referral links, tracking windows, conversion identification and reporting accuracy.
+4. **Product Testing:** campaign workflows, usability, mobile experience and settlement.
+5. **Community Feedback:** complaints, recommendations, commitments and opportunities for improvement.
+
+The five areas are contribution areas, not exclusive departments.
+
+### Creator participation profile
+
+Each founding creator should have:
+
+- A founding cohort identity.
+- An onboarding record.
+- Selected contribution areas.
+- Product testing assignments.
+- Feedback history.
+- Campaign participation history.
+- Distribution commitments, if voluntarily agreed.
+- Campaign performance.
+- Programme participation status.
+
+### Founding recognition
+
+The 100 creators receive:
+
+- Founding Creator Army recognition.
+- Early access to Ping Affiliates.
+- Early access to creator analytics.
+- Direct product feedback channels.
+- Participation in reward programme design.
+- Priority access to selected affiliate campaigns.
+- Recognition for meaningful contributions.
+
+Founding status does not mean guaranteed commissions, permanent exclusivity or guaranteed implementation of every suggestion.
+
+Creators are commercial partners and product contributors, not unpaid employees. Any separately commissioned work must have its own clear terms.
+
+## 12. Creator Feedback and Co-Design Infrastructure
+
+The founding programme needs an actual feedback system inside Ping or an associated administration interface.
+
+### Feedback categories
+
+- Reward programme.
+- Commission calculations.
+- DOT Diamonds.
+- Creator analytics.
+- Referral tracking.
+- Campaign discovery.
+- Campaign joining.
+- Mobile usability.
+- Payments and redemption.
+- Fraud and abuse.
+- Other recommendations.
+
+### Feedback workflow
+
+1. Creator submits feedback.
+2. The system assigns a reference number.
+3. The creator selects the category and impact.
+4. The programme team reviews it.
+5. The item receives a status.
+6. The team responds or requests clarification.
+7. Accepted recommendations enter the product backlog.
+8. The creator can see the outcome.
+
+Suggested statuses:
+
+- Submitted.
+- Under review.
+- Accepted.
+- Planned.
+- In development.
+- Released.
+- Declined with explanation.
+
+### Product testing
+
+The programme must distinguish between:
+- A bug report.
+- A feature request.
+- A usability observation.
+- A commercial recommendation.
+- A complaint.
+- A testing commitment.
+
+This prevents feedback from becoming an unstructured group chat.
+
+## 13. DOT BUILD V1 Affiliate Campaign
+
+DOT BUILD V1 will serve as the first major external venture campaign on Ping Affiliates.
+
+The campaign should demonstrate that the same infrastructure used to acquire Ping subscriptions can distribute opportunities across the Avantage ecosystem.
+
+### Campaign setup
+
+- Campaign owner: authorised DOT BUILD administrator.
+- Product: DOT BUILD V1 opportunity.
+- Distribution partners: eligible Ping creators.
+- Tracking: unique referral links.
+- Qualifying events: campaign-defined valid application, approval or admission milestones.
+- Reward: explicitly defined DOT Diamond allocation.
+- Campaign budget: funded and reserved before activation.
+
+### Campaign conversion stages
+
+1. Opportunity viewed.
+2. Application initiated.
+3. Valid application submitted.
+4. Application reviewed.
+5. Applicant approved.
+6. Admission completed.
+
+The campaign owner must select which stage generates a reward.
+
+A click or application start should not automatically be treated as a paid conversion.
+
+The campaign should publish its eligibility criteria, campaign budget and reward rules before creators begin promotion.
+
+## 14. Product Architecture
+
+Ping Affiliates should be implemented as a modular system integrated with Ping's existing accounts, subscriptions, payment infrastructure and DOT wallet architecture.
+
+### Core modules
+
+1. Affiliate Campaign Engine.
+2. Campaign Funding and Budget Management.
+3. Creator Membership and Eligibility.
+4. Referral Link Generation.
+5. Click and Attribution Tracking.
+6. Conversion Verification.
+7. Commission Calculation Engine.
+8. DOT Credit Campaign Ledger.
+9. DOT Diamond Reward Ledger.
+10. Creator Analytics.
+11. Campaign Owner Analytics.
+12. Feedback and Co-Design System.
+13. Administration and Fraud Management.
+14. Notifications and Reporting.
+
+### Architectural principles
+
+- Server-side commission calculation.
+- Server-side payment verification.
+- Atomic financial settlement.
+- Idempotent event processing.
+- Append-only accounting ledgers.
+- Role-based access control.
+- Tenant isolation between campaign owners.
+- Privacy-preserving analytics.
+- Auditable administrative actions.
+- Mobile-first performance.
+- Resilient processing for unreliable networks.
+- API-driven integration with other Avantage ventures.
+
+### Suggested data entities
+
+- `affiliate_profiles`
+- `affiliate_campaigns`
+- `affiliate_campaign_members`
+- `affiliate_campaign_budgets`
+- `affiliate_referral_links`
+- `affiliate_click_events`
+- `affiliate_attributions`
+- `affiliate_conversions`
+- `affiliate_commission_rules`
+- `affiliate_reward_liabilities`
+- `affiliate_reward_transactions`
+- `affiliate_feedback`
+- `affiliate_testing_assignments`
+- `affiliate_audit_logs`
+
+The final schema must first be reconciled against existing Ping users, subscription records, DOT wallet tables and transaction ledgers. Do not create duplicate wallet or subscription accounting systems.
+
+### Security and access control
+
+Creators can access only their own affiliate performance, rewards and feedback.
+
+Campaign owners can access only campaigns and campaign-level information they are authorised to manage.
+
+Administrators have scoped operational permissions and all sensitive actions are audited.
+
+Payment verification, commission calculation and reward settlement must never trust values submitted by the browser.
+
+## 15. Notifications
+
+The system should notify creators when:
+
+- A campaign becomes available.
+- They are accepted into a campaign.
+- Their referral link is generated.
+- A campaign changes its terms.
+- A qualifying conversion is recorded.
+- A reward is pending verification.
+- A reward is approved.
+- DOT Diamonds are credited.
+- A reward is reversed.
+- A campaign is approaching its end.
+- Feedback receives a response.
+
+Campaign owners should receive notifications about budgets, conversions, funding thresholds, campaign expiry and settlement activity.
+
+## 16. Administration and Operations
+
+Ping requires an internal administrative interface for:
+
+- Creator applications.
+- Founding cohort management.
+- Campaign approval.
+- Campaign funding.
+- Commission configuration.
+- Reward reconciliation.
+- Referral disputes.
+- Fraud investigation.
+- Campaign suspension.
+- Feedback review.
+- Product testing assignments.
+- Financial reporting.
+- Audit records.
+
+Administrators must not be able to silently edit previously settled rewards.
+
+Corrections should be recorded as explicit adjustment or reversal transactions with supporting reasons.
+
+## 17. Success Metrics
+
+### Ping subscription acquisition
+
+- New Ping registrations attributed to creators.
+- Builder Plus subscriptions attributed to creators.
+- Builder Pro subscriptions attributed to creators.
+- Paying subscriber acquisition cost.
+- Conversion rate from click to registration.
+- Conversion rate from registration to payment.
+- Revenue attributed to creators.
+- Refund and chargeback rate.
+
+### Creator economy
+
+- Active creators.
+- Campaign participation.
+- Creators generating qualifying conversions.
+- Total campaign-funded rewards.
+- DOT Diamonds earned.
+- DOT Diamonds settled.
+- Average conversion value.
+- Reward settlement time.
+- Creator retention.
+
+### Founding Creator Army
+
+- 100 creators onboarded.
+- Geographic and platform representation.
+- Product testing participation.
+- Feedback submitted.
+- Feedback reviewed.
+- Recommendations accepted.
+- Product defects identified.
+- Product defects resolved.
+- Campaign participation.
+- Verified customer acquisitions.
+
+### 10 Million Man Drive
+
+Track cumulative:
+- Registered Ping users.
+- Builder Plus paying subscribers.
+- Builder Pro paying subscribers.
+- Total paying subscribers.
+- Subscription revenue.
+- Creator-attributed subscribers.
+- Organic subscribers.
+- Creator distribution contribution.
+
+The target of 10 million refers to paying subscribers, not clicks, followers, registrations or free accounts.
+
+## 18. Rollout Plan
+
+### Phase 1 — Product Specification and Internal Preparation
+
+- Finalise campaign and commission rules.
+- Define the DOT Credit and DOT Diamond accounting model.
+- Map existing Ping subscription and wallet systems.
+- Define attribution and refund policies.
+- Establish creator application requirements.
+- Build the first campaign and analytics prototypes.
+
+### Phase 2 — Founding Creator Recruitment
+
+- Announce the 100 African Creator Army.
+- Invite creators across African markets.
+- Review applications.
+- Select the cohort.
+- Onboard creators.
+- Collect audience, platform and geographic information.
+- Assign contribution areas.
+
+### Phase 3 — Co-Design and Product Testing
+
+- Demonstrate the affiliate product.
+- Collect creator feedback.
+- Test campaign joining.
+- Test referral links.
+- Test attribution.
+- Test analytics.
+- Test reward calculations.
+- Test settlement and reversals.
+- Resolve critical defects.
+
+### Phase 4 — Ping Subscription Affiliate Launch
+
+- Activate the Ping Builder Plus and Builder Pro campaign.
+- Publish the 10% commission structure.
+- Generate creator referral links.
+- Enable analytics.
+- Verify purchases.
+- Settle eligible DOT Diamond rewards.
+- Monitor fraud and campaign economics.
+
+### Phase 5 — DOT BUILD V1 Campaign
+
+- Configure the DOT BUILD V1 campaign.
+- Fund its reward budget.
+- Define qualifying application and admission events.
+- Recruit eligible creators.
+- Activate tracking.
+- Evaluate campaign performance.
+
+### Phase 6 — Wider Ping Affiliates Launch
+
+- Open campaign creation to eligible ventures.
+- Introduce creator campaign discovery.
+- Expand country and currency support as permitted.
+- Improve reporting and fraud controls.
+- Establish external partner onboarding.
+- Scale the creator network beyond the founding 100.
+
+## 19. Launch Acceptance Criteria
+
+Ping Affiliates must not be considered production-ready merely because campaign creation and referral links work.
+
+The following must be verified:
+
+1. Campaign owners can create and fund campaigns.
+2. Campaign budgets are reserved correctly.
+3. Creators can join eligible campaigns.
+4. Unique referral links work across supported devices.
+5. Attribution persists through registration and login.
+6. A payment can be verified against its authoritative payment record.
+7. Commission calculations are correct.
+8. Renewals do not generate commission under the initial subscription campaign.
+9. Duplicate payment events cannot generate duplicate rewards.
+10. Refunds and chargebacks trigger the correct reward treatment.
+11. Campaign budget and reward ledgers reconcile.
+12. DOT Diamonds are credited only after verification.
+13. Creators can inspect their earnings and conversion status.
+14. Campaign owners can inspect campaign performance.
+15. Users cannot access another creator's or campaign owner's private records.
+16. Administrative changes are auditable.
+17. The system passes security, load and mobile usability testing.
+
+No production wallet changes, live payment changes or public campaign activation should occur without explicit approval.
+
+## 20. Long-Term Vision
+
+Ping Affiliates should become a reusable commercial distribution network for the Avantage ecosystem.
+
+A venture should be able to launch a product, create an affiliate campaign, allocate a budget, recruit creators, track customers, measure commercial outcomes and settle rewards through Ping.
+
+Creators should be able to discover opportunities, choose campaigns, distribute products they believe in and build an earnings history based on the value they generate.
+
+The founding 100 African Creator Army is the first group helping build that infrastructure.
+
+The 10 Million Man Drive is the first major distribution ambition.
+
+DOT BUILD V1 is an early external campaign proving that the infrastructure can serve more than Ping itself.
+
+**The ultimate objective is to turn creator distribution into a measurable, accountable and scalable economic channel for African businesses and ventures.**

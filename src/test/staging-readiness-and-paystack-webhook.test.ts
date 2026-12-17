@@ -149,7 +149,7 @@ describe("Staging Migration Runner Safety Guards (Code-Side Verification)", () =
     ).toBe(true);
 
     const meta = loadTargetMigrations(process.cwd());
-    expect(meta.totalJournalEntries).toBe(55);
+    expect(meta.totalJournalEntries).toBe(56);
     expect(meta.baseEntry?.idx).toBe(52);
     expect(meta.targetEntries.map((m) => m.tag)).toEqual([
       "0053_user_push_tokens",
@@ -264,11 +264,17 @@ describe("Paystack Webhook Route Handler — Signature, Replay, Amount/Currency 
       "Paystack-Signature": signPaystackModern(refundRaw, TEST_WEBHOOK_SECRET),
     });
     expect(refundRes.status).toBe(200);
-    expect(rpcCalls).toHaveLength(1);
+    expect(rpcCalls).toHaveLength(2);
     expect(rpcCalls[0]!.fn).toBe("reverse_dot_topup_intent");
     expect(rpcCalls[0]!.args).toMatchObject({
       p_provider_reference: "dot_ref_202",
       p_reason: "Customer refund",
+    });
+    expect(rpcCalls[1]!.fn).toBe("reverse_affiliate_conversion");
+    expect(rpcCalls[1]!.args).toMatchObject({
+      p_payment_reference: "dot_ref_202",
+      p_reason: "Customer refund",
+      p_is_chargeback: false,
     });
 
     // Unknown reference returns 200 ignored without 500 retry storms

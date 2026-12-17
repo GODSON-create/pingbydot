@@ -353,6 +353,11 @@ export function DesktopSidebar() {
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild className="rounded-xl">
+                  <Link to="/affiliates" onClick={closeOverlays} className="flex items-center gap-2">
+                    <Sparkles className="size-4 text-primary" /> Ping Affiliates
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild className="rounded-xl">
                   <Link to="/boosts" onClick={closeOverlays} className="flex items-center gap-2">
                     <Megaphone className="size-4 text-gold" /> Boost Campaigns
                   </Link>

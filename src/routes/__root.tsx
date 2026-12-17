@@ -17,6 +17,7 @@ import { sanitizeErrorMessage } from "../lib/error-diagnostics";
 import { applyDocumentLocale, useLocale } from "@/lib/i18n";
 import { initializeNativeApp, setPushRuntimeContext, syncPushTokenWithUser } from "@/lib/native";
 import { captureInboundReferral, recordShareEvent } from "@/lib/sharing/universal";
+import { claimPendingAffiliateAttribution } from "@/lib/affiliates";
 import { useNavigate } from "@tanstack/react-router";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { shouldHideSiteFooter } from "@/lib/entitlements";
@@ -248,6 +249,7 @@ function RootShellContent() {
     setPushRuntimeContext({}, user?.id ?? null);
     if (user?.id) {
       void syncPushTokenWithUser(user.id);
+      void claimPendingAffiliateAttribution(user.id);
     }
   }, [user?.id]);
 

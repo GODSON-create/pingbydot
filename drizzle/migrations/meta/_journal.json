@@ -386,6 +386,13 @@
       "when": 1798000000006,
       "tag": "0054_release_sprint_critical_defect_remediations",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1798000000007,
+      "tag": "0055_ping_affiliates_and_creator_army",
+      "breakpoints": true
     }
   ]
 }

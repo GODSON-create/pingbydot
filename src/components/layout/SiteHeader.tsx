@@ -399,6 +399,11 @@ export function SiteHeader() {
                         </Link>
                       </DropdownMenuItem>
                       <DropdownMenuItem asChild className="rounded-xl">
+                        <Link to="/affiliates" onClick={closeOverlays}>
+                          <Sparkles className="text-primary" /> Ping Affiliates
+                        </Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem asChild className="rounded-xl">
                         <Link to="/boosts" onClick={closeOverlays}>
                           <Megaphone className="text-gold" /> Boost Campaigns
                         </Link>
