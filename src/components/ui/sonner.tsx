@@ -37,7 +37,7 @@ const Toaster = ({ position, offset, mobileOffset, ...props }: ToasterProps) => 
 
   return (
     <Sonner
-      theme={resolvedTheme}
+      theme={resolvedTheme === "christmas" ? "light" : resolvedTheme}
       position={resolvedPosition}
       offset={offset ?? DESKTOP_TOAST_OFFSET}
       mobileOffset={mobileOffset ?? MOBILE_TOAST_OFFSET}

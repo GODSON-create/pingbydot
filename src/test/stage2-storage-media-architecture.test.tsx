@@ -411,6 +411,56 @@ describe("Ping V1 Stage 2 — Storage Repair, Security, Media Architecture & R2 
       expect(resMoment.status).toBe(403);
     });
 
+    it("clamps POST /api/media/sign-read TTL to <= 60s for dm-attachments and <= 120s for private buckets with no-store headers", async () => {
+      const dmReq = new Request("https://ping.test/api/media/sign-read", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer valid-jwt",
+        },
+        body: JSON.stringify({
+          ref: "r2://dm-attachments/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/private-note.webp",
+          expiresInSec: 900,
+        }),
+      });
+
+      const dmRes = await handleSignReadRequest(dmReq, {
+        env: VALID_R2_ENV,
+        verifyAuthUser: async () => ({ id: "22222222-2222-4222-8222-222222222222" }),
+        authorizeAction: async () => ({ allowed: true }),
+      });
+
+      expect(dmRes.status).toBe(200);
+      expect(dmRes.headers.get("Cache-Control")).toBe("no-store, private");
+      expect(dmRes.headers.get("Pragma")).toBe("no-cache");
+      const dmJson = (await dmRes.json()) as { signedUrl: string; expiresInSec: number };
+      expect(dmJson.expiresInSec).toBeLessThanOrEqual(60);
+      expect(dmJson.signedUrl).toContain("X-Amz-Expires=60");
+
+      const hubReq = new Request("https://ping.test/api/media/sign-read", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer valid-jwt",
+        },
+        body: JSON.stringify({
+          ref: "r2://hub-attachments/33333333-3333-4333-8333-333333333333/22222222-2222-4222-8222-222222222222/deck.pdf",
+          expiresInSec: 900,
+        }),
+      });
+
+      const hubRes = await handleSignReadRequest(hubReq, {
+        env: VALID_R2_ENV,
+        verifyAuthUser: async () => ({ id: "22222222-2222-4222-8222-222222222222" }),
+        authorizeAction: async () => ({ allowed: true }),
+      });
+
+      expect(hubRes.status).toBe(200);
+      const hubJson = (await hubRes.json()) as { signedUrl: string; expiresInSec: number };
+      expect(hubJson.expiresInSec).toBeLessThanOrEqual(120);
+      expect(hubJson.signedUrl).toContain("X-Amz-Expires=120");
+    });
+
     it("returns null and clears cache when signed URL renewal fails after revocation or expiry", async () => {
       const ref =
         "11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/file.jpg";

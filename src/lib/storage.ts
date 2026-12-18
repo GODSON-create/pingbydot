@@ -40,14 +40,25 @@ const PRIVATE_HUB_PREFIX = `storage://${HUB_MEDIA_BUCKET}/`;
 const PRIVATE_MOMENT_PREFIX = `storage://${PRIVATE_MOMENTS_BUCKET}/`;
 const PRIVATE_CLIPS_PREFIX = `storage://${PRIVATE_CLIPS_BUCKET}/`;
 
-/** Short-lived TTL for private attachment signed URLs (15 minutes). */
+/** Fallback TTL for public media bucket signed URLs (15 minutes). */
 export const DEFAULT_DM_SIGNED_URL_TTL_SEC = 900;
-const SIGNED_URL_REFRESH_BUFFER_MS = 60_000;
+/** Tight 60-second TTL for private DM attachments so removed conversation members lose access rapidly. */
+export const PRIVATE_DM_SIGNED_URL_TTL_SEC = 60;
+/** Tight 2-minute TTL for other private buckets (hubs, private moments, private clips). */
+export const PRIVATE_BUCKET_SIGNED_URL_TTL_SEC = 120;
+const SIGNED_URL_REFRESH_BUFFER_MS = 15_000;
 const IMMUTABLE_PUBLIC_CACHE_CONTROL = "31536000";
+
+export function getPrivateSignedUrlTtlSec(bucket: string | null | undefined): number {
+  if (bucket === DM_MEDIA_BUCKET) return PRIVATE_DM_SIGNED_URL_TTL_SEC;
+  if (bucket === MEDIA_BUCKET || bucket === CLIPS_MEDIA_BUCKET) return DEFAULT_DM_SIGNED_URL_TTL_SEC;
+  return PRIVATE_BUCKET_SIGNED_URL_TTL_SEC;
+}
 
 interface CachedSignedUrl {
   signedUrl: string;
   expiresAtMs: number;
+  refreshBufferMs?: number;
 }
 
 const signedUrlCache = new Map<string, CachedSignedUrl>();
@@ -484,7 +495,7 @@ export class LovableCloudMediaProvider implements MediaStorageProvider {
       };
     }
 
-    const ttlSec = DEFAULT_DM_SIGNED_URL_TTL_SEC;
+    const ttlSec = getPrivateSignedUrlTtlSec(request.bucket);
     const { data: signed, error: signErr } = await supabase.storage
       .from(request.bucket)
       .createSignedUrl(uploadedPath, ttlSec);
@@ -497,7 +508,11 @@ export class LovableCloudMediaProvider implements MediaStorageProvider {
 
     const expiresAtMs = Date.now() + ttlSec * 1000;
     const cacheKey = `${request.bucket}:${uploadedPath}`;
-    signedUrlCache.set(cacheKey, { signedUrl: signed.signedUrl, expiresAtMs });
+    signedUrlCache.set(cacheKey, {
+      signedUrl: signed.signedUrl,
+      expiresAtMs,
+      refreshBufferMs: Math.min(SIGNED_URL_REFRESH_BUFFER_MS, Math.floor(ttlSec * 1000 * 0.25)),
+    });
 
     const storedRef =
       request.bucket === DM_MEDIA_BUCKET
@@ -527,11 +542,8 @@ export class LovableCloudMediaProvider implements MediaStorageProvider {
     const cacheKey = `${parsed.bucket}:${parsed.objectKey}`;
     const now = Date.now();
     const cached = signedUrlCache.get(cacheKey);
-    if (
-      !options.forceRefresh &&
-      cached &&
-      cached.expiresAtMs - SIGNED_URL_REFRESH_BUFFER_MS > now
-    ) {
+    const bufferMs = cached?.refreshBufferMs ?? SIGNED_URL_REFRESH_BUFFER_MS;
+    if (!options.forceRefresh && cached && cached.expiresAtMs - bufferMs > now) {
       return cached.signedUrl;
     }
 
@@ -540,7 +552,8 @@ export class LovableCloudMediaProvider implements MediaStorageProvider {
       if (inFlight) return inFlight;
     }
 
-    const ttlSec = Math.max(60, options.expiresInSec ?? DEFAULT_DM_SIGNED_URL_TTL_SEC);
+    const maxBucketTtlSec = getPrivateSignedUrlTtlSec(parsed.bucket);
+    const ttlSec = Math.max(30, Math.min(maxBucketTtlSec, options.expiresInSec ?? maxBucketTtlSec));
     const pending = (async () => {
       const { data, error } = await supabase.storage
         .from(parsed.bucket!)
@@ -554,6 +567,7 @@ export class LovableCloudMediaProvider implements MediaStorageProvider {
       signedUrlCache.set(cacheKey, {
         signedUrl: data.signedUrl,
         expiresAtMs: Date.now() + ttlSec * 1000,
+        refreshBufferMs: Math.min(SIGNED_URL_REFRESH_BUFFER_MS, Math.floor(ttlSec * 1000 * 0.25)),
       });
       return data.signedUrl;
     })().finally(() => {

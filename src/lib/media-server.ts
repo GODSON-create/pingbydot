@@ -33,6 +33,16 @@ import {
 
 const MAX_JSON_BODY_BYTES = 16 * 1024;
 const MAX_SIGNED_READ_TTL_SEC = 900;
+/** Strict 60-second ceiling for private DM attachments so removed members lose access rapidly. */
+export const MAX_PRIVATE_DM_SIGNED_READ_TTL_SEC = 60;
+/** Tight 2-minute ceiling for other private buckets (hubs, private moments, private clips). */
+export const MAX_PRIVATE_BUCKET_SIGNED_READ_TTL_SEC = 120;
+
+export function resolveMaxSignedReadTtlSec(bucket: string): number {
+  if (bucket === "dm-attachments") return MAX_PRIVATE_DM_SIGNED_READ_TTL_SEC;
+  if (bucket === "media" || bucket === "clips") return MAX_SIGNED_READ_TTL_SEC;
+  return MAX_PRIVATE_BUCKET_SIGNED_READ_TTL_SEC;
+}
 
 const presignUploadSchema = z
   .object({
@@ -58,7 +68,7 @@ const presignUploadSchema = z
 const signReadSchema = z
   .object({
     ref: z.string().min(5).max(400),
-    expiresInSec: z.number().int().min(60).max(MAX_SIGNED_READ_TTL_SEC).optional(),
+    expiresInSec: z.number().int().min(30).max(MAX_SIGNED_READ_TTL_SEC).optional(),
   })
   .strict();
 
@@ -97,7 +107,8 @@ function jsonResponse(body: unknown, status = 200): Response {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
+      "Cache-Control": "no-store, private",
+      Pragma: "no-cache",
     },
   });
 }
@@ -561,6 +572,7 @@ export async function handlePresignUploadRequest(
       queryParams: { uploadId },
     });
 
+    const privateReadTtlSec = resolveMaxSignedReadTtlSec(input.bucket);
     const readUrl =
       input.visibility === "public"
         ? `${r2Cfg.publicCdnUrl}/${scopedKey}`
@@ -572,7 +584,7 @@ export async function handlePresignUploadRequest(
             accessKeyId: r2Cfg.accessKeyId,
             secretAccessKey: r2Cfg.secretAccessKey,
             region: r2Cfg.region,
-            expiresInSec: MAX_SIGNED_READ_TTL_SEC,
+            expiresInSec: privateReadTtlSec,
           });
 
     return jsonResponse({
@@ -586,7 +598,7 @@ export async function handlePresignUploadRequest(
       objectKey: input.objectKey,
       storedRef,
       readUrl,
-      expiresAtMs: Date.now() + MAX_SIGNED_READ_TTL_SEC * 1000,
+      expiresAtMs: Date.now() + privateReadTtlSec * 1000,
     });
   }
 
@@ -606,6 +618,7 @@ export async function handlePresignUploadRequest(
     },
   });
 
+  const singleReadTtlSec = resolveMaxSignedReadTtlSec(input.bucket);
   const readUrl =
     input.visibility === "public"
       ? `${r2Cfg.publicCdnUrl}/${scopedKey}`
@@ -617,7 +630,7 @@ export async function handlePresignUploadRequest(
           accessKeyId: r2Cfg.accessKeyId,
           secretAccessKey: r2Cfg.secretAccessKey,
           region: r2Cfg.region,
-          expiresInSec: MAX_SIGNED_READ_TTL_SEC,
+          expiresInSec: singleReadTtlSec,
         });
 
   return jsonResponse({
@@ -631,7 +644,7 @@ export async function handlePresignUploadRequest(
     objectKey: input.objectKey,
     storedRef,
     readUrl,
-    expiresAtMs: Date.now() + MAX_SIGNED_READ_TTL_SEC * 1000,
+    expiresAtMs: Date.now() + singleReadTtlSec * 1000,
   });
 }
 
@@ -709,10 +722,8 @@ export async function handleSignReadRequest(
     parsedRef.bucket === "media"
       ? parsedRef.objectKey
       : `${parsedRef.bucket}/${parsedRef.objectKey}`;
-  const ttlSec = Math.min(
-    MAX_SIGNED_READ_TTL_SEC,
-    validated.data.expiresInSec ?? MAX_SIGNED_READ_TTL_SEC,
-  );
+  const maxBucketTtlSec = resolveMaxSignedReadTtlSec(parsedRef.bucket);
+  const ttlSec = Math.min(maxBucketTtlSec, validated.data.expiresInSec ?? maxBucketTtlSec);
 
   const signedUrl = await presignS3Request({
     method: "GET",
@@ -728,6 +739,7 @@ export async function handleSignReadRequest(
   return jsonResponse({
     signedUrl,
     expiresAtMs: Date.now() + ttlSec * 1000,
+    expiresInSec: ttlSec,
   });
 }
 

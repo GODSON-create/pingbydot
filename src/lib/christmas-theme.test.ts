@@ -130,3 +130,23 @@ test("buildSnowflakes generates deterministic lightweight particles within safe 
     assert.ok(flake.opacity > 0 && flake.opacity <= 0.75);
   }
 });
+
+test("disabling CHRISTMAS_THEME_ENABLED falls back safely without losing Light/Dark or saved preferences", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const rootSrc = fs.readFileSync(path.resolve("src/routes/__root.tsx"), "utf8");
+  const themeSrc = fs.readFileSync(path.resolve("src/lib/theme.tsx"), "utf8");
+
+  // Pre-hydration script must gate .christmas behind CHRISTMAS_THEME_ENABLED
+  assert.match(rootSrc, /CHRISTMAS_THEME_ENABLED/);
+  assert.match(rootSrc, /var ce=\$\{CHRISTMAS_THEME_ENABLED \? "true" : "false"\}/);
+
+  // Saved Light/Dark choices remain untouched when seasonal switch is disabled
+  assert.equal(sanitizeSeasonalTheme("christmas", false), "system");
+  assert.equal(sanitizeSeasonalTheme("light", false), "light");
+  assert.equal(sanitizeSeasonalTheme("dark", false), "dark");
+
+  // Appearance sanitizer keeps non-theme preferences intact while neutralizing christmas theme/preset
+  assert.match(themeSrc, /sanitizeSeasonalTheme\(obj\["theme"\],\s*christmasEnabled\)/);
+  assert.match(themeSrc, /rawPreset === "christmas" && christmasEnabled/);
+});

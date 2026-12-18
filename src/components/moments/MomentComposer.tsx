@@ -436,8 +436,8 @@ export function MomentComposer({ open, onOpenChange, onPublished }: MomentCompos
           {drafts.length === 0 ? (
             <div className="mt-4 space-y-4">
               {/* Media-first Studio Capture Canvas */}
-              <div className="relative overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-neutral-950 via-emerald-950/90 to-neutral-900 p-7 sm:p-9 text-center text-white border border-emerald-500/20">
-                <div className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-300 border border-emerald-400/25">
+              <div className="relative overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-neutral-950 via-emerald-950/90 to-neutral-900 christmas:from-[#3d0a0f] christmas:via-[#7a161c] christmas:to-[#530d14] p-7 sm:p-9 text-center text-white border border-emerald-500/20 christmas:border-[#e7b56b]/35">
+                <div className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-300 border border-emerald-400/25 christmas:bg-[#f7d89c]/15 christmas:text-[#f7d89c] christmas:border-[#e7b56b]/35">
                   <Camera className="size-8" />
                 </div>
                 <h3 className="mt-4 font-display text-xl font-extrabold">
@@ -452,7 +452,7 @@ export function MomentComposer({ open, onOpenChange, onPublished }: MomentCompos
                   <button
                     type="button"
                     onClick={() => void handleTakePhoto()}
-                    className="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl bg-emerald-500 text-neutral-950 font-bold text-xs px-4 py-3 transition-transform active:scale-95 hover:bg-emerald-400"
+                    className="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl bg-emerald-500 text-neutral-950 font-bold text-xs px-4 py-3 transition-transform active:scale-95 hover:bg-emerald-400 christmas:bg-[#f7d89c] christmas:text-[#4a0e13] christmas:hover:bg-[#fbe5b8]"
                   >
                     <Camera className="size-5" />
                     <span>Take Photo</span>

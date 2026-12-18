@@ -768,8 +768,8 @@ function HubLivePreviewCard({
       className="surface-card overflow-hidden rounded-[1.75rem] border border-border/75 shadow-sm"
     >
       {/* Atmospheric Emerald-Obsidian Banner */}
-      <div className="relative h-24 bg-gradient-to-br from-emerald-950 via-emerald-900/90 to-neutral-950 p-4">
-        <div className="flex items-center justify-between text-[11px] font-semibold text-emerald-100/85">
+      <div className="relative h-24 bg-gradient-to-br from-emerald-950 via-emerald-900/90 to-neutral-950 christmas:from-[#530d14] christmas:via-[#7a161c] christmas:to-[#3a090e] p-4">
+        <div className="flex items-center justify-between text-[11px] font-semibold text-emerald-100/85 christmas:text-[#fff1dd]/90">
           <span>
             {categoryEmoji} {categoryLabel}
           </span>
@@ -783,7 +783,7 @@ function HubLivePreviewCard({
       {/* Overlapping Emblem + Identity */}
       <div className="px-5 pb-5">
         <div className="-mt-9 flex items-end justify-between gap-3">
-          <div className="flex size-16 items-center justify-center overflow-hidden rounded-2xl border-2 border-card bg-emerald-950 font-display text-lg font-extrabold text-emerald-200 shadow-md">
+          <div className="flex size-16 items-center justify-center overflow-hidden rounded-2xl border-2 border-card bg-emerald-950 font-display text-lg font-extrabold text-emerald-200 christmas:bg-[#5e1016] christmas:text-[#f7d89c] shadow-md">
             {avatarUrl ? (
               <img src={avatarUrl} alt={name} className="h-full w-full object-cover" />
             ) : (

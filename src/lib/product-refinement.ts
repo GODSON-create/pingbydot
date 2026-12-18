@@ -245,3 +245,56 @@ export function buildExploreMosaic(input: {
 
   return items;
 }
+
+export type ExploreDiscoverySlot<
+  TPing extends { id: string; image_url?: string | null },
+  TClip extends { id: string },
+> =
+  | { kind: "ping"; item: TPing; featured: boolean }
+  | { kind: "clip"; item: TClip; featured: boolean };
+
+/**
+ * Interleaves real Pings (prioritizing visual media Pings first) and Clips into
+ * Explore's responsive discovery mosaic without crashing on empty or undefined inputs.
+ */
+export function buildExploreDiscoverySlots<
+  TPing extends { id: string; image_url?: string | null },
+  TClip extends { id: string },
+>(
+  pings: readonly TPing[] | null | undefined,
+  clips: readonly TClip[] | null | undefined,
+  maxSlots = 24,
+): Array<ExploreDiscoverySlot<TPing, TClip>> {
+  const safePings = Array.isArray(pings) ? pings : [];
+  const safeClips = Array.isArray(clips) ? clips : [];
+  const mediaPings = safePings.filter((p) => Boolean(p?.image_url));
+  const textPings = safePings.filter((p) => !p?.image_url);
+  const orderedPings = [...mediaPings, ...textPings];
+
+  const total = Math.min(maxSlots, orderedPings.length + safeClips.length);
+  const slots: Array<ExploreDiscoverySlot<TPing, TClip>> = [];
+  let pIdx = 0;
+  let cIdx = 0;
+
+  for (let idx = 0; idx < total; idx++) {
+    const isClipSlot = idx === 2 || idx === 7 || idx === 12 || idx === 17 || idx === 22;
+    if (isClipSlot && cIdx < safeClips.length) {
+      slots.push({ kind: "clip", item: safeClips[cIdx++]!, featured: true });
+      continue;
+    }
+
+    if (pIdx < orderedPings.length) {
+      const ping = orderedPings[pIdx++]!;
+      const featured = idx === 0 && Boolean(ping.image_url);
+      slots.push({ kind: "ping", item: ping, featured });
+      continue;
+    }
+
+    if (cIdx < safeClips.length) {
+      slots.push({ kind: "clip", item: safeClips[cIdx++]!, featured: true });
+    }
+  }
+
+  return slots;
+}
+

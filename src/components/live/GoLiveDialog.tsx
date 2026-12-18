@@ -243,7 +243,7 @@ export function GoLiveDialog({ open, onOpenChange }: GoLiveDialogProps) {
         </DialogHeader>
 
         {/* Camera-first Live Stage Preview */}
-        <div className="relative mt-2 aspect-video w-full overflow-hidden rounded-[1.5rem] bg-gradient-to-br from-neutral-950 via-emerald-950/90 to-neutral-900 border border-emerald-500/20">
+        <div className="relative mt-2 aspect-video w-full overflow-hidden rounded-[1.5rem] bg-gradient-to-br from-neutral-950 via-emerald-950/90 to-neutral-900 border border-emerald-500/20 christmas:from-[#3d0a0f] christmas:via-[#7a161c] christmas:to-[#530d14] christmas:border-[#e7b56b]/35">
           <video
             ref={videoRef}
             autoPlay

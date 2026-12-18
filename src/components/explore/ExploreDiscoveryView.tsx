@@ -69,10 +69,10 @@ export interface ExploreDiscoveryViewProps {
 }
 
 const EDITORIAL_TILE_THEMES = [
-  "from-[#173C32] via-[#1C4D3F] to-[#112A24] text-white",
-  "from-[#1B2B3A] via-[#223A52] to-[#121E2A] text-white",
-  "from-[#2C241E] via-[#3F3126] to-[#1D1712] text-white",
-  "from-[#1C382F] via-[#214C3D] to-[#10221C] text-white",
+  "from-[#173C32] via-[#1C4D3F] to-[#112A24] christmas:from-[#5C0B15] christmas:via-[#7C1320] christmas:to-[#45060E] text-white",
+  "from-[#1B2B3A] via-[#223A52] to-[#121E2A] christmas:from-[#4A0B14] christmas:via-[#6B101D] christmas:to-[#35060D] text-white",
+  "from-[#2C241E] via-[#3F3126] to-[#1D1712] christmas:from-[#64121E] christmas:via-[#841826] christmas:to-[#4A0A13] text-white",
+  "from-[#1C382F] via-[#214C3D] to-[#10221C] christmas:from-[#520A14] christmas:via-[#741220] christmas:to-[#3B060D] text-white",
 ] as const;
 
 function MosaicPingTile({
@@ -100,7 +100,7 @@ function MosaicPingTile({
         "group relative block overflow-hidden rounded-2xl border border-border/40 bg-secondary/40 transition-transform duration-200 hover:brightness-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
         featured
           ? "aspect-[4/5] md:aspect-auto md:row-span-2 md:h-full md:min-h-[340px]"
-          : "aspect-square",
+          : "aspect-square md:aspect-auto md:h-full",
       )}
     >
       {imageSrc ? (
@@ -137,7 +137,7 @@ function MosaicPingTile({
           )}
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="rounded-full bg-white/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-lime backdrop-blur-sm">
+            <span className="rounded-full bg-white/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-lime christmas:text-[#F2D694] backdrop-blur-sm">
               {ping.category || "Ping"}
             </span>
             <span className="text-[10px] font-medium text-white/75 truncate">@{authorHandle}</span>
@@ -178,7 +178,7 @@ function MosaicClipTile({ clip, featured }: { clip: PingClip; featured: boolean 
         "group relative block overflow-hidden rounded-2xl border border-border/40 bg-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
         featured
           ? "aspect-[4/5] md:aspect-auto md:row-span-2 md:h-full md:min-h-[340px]"
-          : "aspect-square",
+          : "aspect-square md:aspect-auto md:h-full",
       )}
     >
       {clip.poster_url ? (
@@ -189,13 +189,13 @@ function MosaicClipTile({ clip, featured }: { clip: PingClip; featured: boolean 
           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
         />
       ) : (
-        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#173C32] via-zinc-900 to-black">
-          <Play className="size-9 text-lime/80 fill-lime/30" />
+        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#173C32] via-zinc-900 to-black christmas:from-[#6B0E1A] christmas:via-[#3E0810] christmas:to-[#1E0408]">
+          <Play className="size-9 text-lime/80 fill-lime/30 christmas:text-[#F2D694] christmas:fill-[#F2D694]/30" />
         </div>
       )}
       <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-black/25" />
       <div className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
-        <Clapperboard className="size-3 text-lime" />
+        <Clapperboard className="size-3 text-lime christmas:text-[#F2D694]" />
         <span>Clip</span>
       </div>
       <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 text-white">

@@ -30,9 +30,10 @@ import {
   captureVideoWithCamera,
   pickMediaFromGallery,
 } from "@/lib/media-picker";
+import { parseMediaReference } from "@/lib/media-provider";
 import {
   createAuthorizedMediaReadUrl,
-  DEFAULT_DM_SIGNED_URL_TTL_SEC,
+  getPrivateSignedUrlTtlSec,
   isPrivateMediaRef,
 } from "@/lib/storage";
 import {
@@ -807,7 +808,8 @@ export function ResolvedChatMedia({
       setResolvedUrl(url);
 
       // Proactively renew short-lived signed URLs before expiry while chat stays open
-      const renewDelayMs = Math.max(60_000, (DEFAULT_DM_SIGNED_URL_TTL_SEC - 90) * 1000);
+      const ttlSec = getPrivateSignedUrlTtlSec(parseMediaReference(mediaUrl).bucket);
+      const renewDelayMs = Math.max(30_000, Math.floor(ttlSec * 0.75) * 1000);
       refreshTimer = setTimeout(() => {
         if (active) void fetchSigned(true);
       }, renewDelayMs);

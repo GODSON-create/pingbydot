@@ -85,7 +85,12 @@ const KNOWN_PRIVATE_BUCKETS = new Set<string>([
 const KNOWN_PUBLIC_BUCKETS = ["clips", "media"] as const;
 export type PublicStorageBucketId = (typeof KNOWN_PUBLIC_BUCKETS)[number];
 
-const R2_SIGNED_URL_REFRESH_BUFFER_MS = 60_000;
+const R2_MAX_REFRESH_BUFFER_MS = 15_000;
+
+function resolveClientSignedReadTtlSec(bucket: string | null, requested?: number): number {
+  const maxSec = bucket === "dm-attachments" ? 60 : bucket === "media" || bucket === "clips" ? 900 : 120;
+  return Math.max(30, Math.min(maxSec, requested ?? maxSec));
+}
 
 /**
  * Extracts `{ bucket, objectKey }` from a Supabase public bucket URL
@@ -219,7 +224,10 @@ export class CloudflareR2MediaProvider implements MediaStorageProvider {
   private readonly getAccessToken: () => Promise<string | null>;
   private readonly fallbackProvider: MediaStorageProvider;
   private readonly fetchImpl: typeof fetch;
-  private readonly signedUrlCache = new Map<string, { signedUrl: string; expiresAtMs: number }>();
+  private readonly signedUrlCache = new Map<
+    string,
+    { signedUrl: string; expiresAtMs: number; refreshBufferMs: number }
+  >();
   private readonly inFlightSigns = new Map<string, Promise<string | null>>();
 
   constructor(options: R2PresignClientOptions) {
@@ -374,7 +382,7 @@ export class CloudflareR2MediaProvider implements MediaStorageProvider {
     if (
       !options.forceRefresh &&
       cached &&
-      cached.expiresAtMs - R2_SIGNED_URL_REFRESH_BUFFER_MS > now
+      cached.expiresAtMs - cached.refreshBufferMs > now
     ) {
       return cached.signedUrl;
     }
@@ -384,7 +392,7 @@ export class CloudflareR2MediaProvider implements MediaStorageProvider {
       if (inFlight) return inFlight;
     }
 
-    const ttlSec = Math.max(60, options.expiresInSec ?? 900);
+    const ttlSec = resolveClientSignedReadTtlSec(parsed.bucket, options.expiresInSec);
     const pending = (async () => {
       const token = options.accessToken ?? (await this.getAccessToken());
       if (!token) return null;
@@ -408,16 +416,26 @@ export class CloudflareR2MediaProvider implements MediaStorageProvider {
       const data = (await res.json().catch(() => null)) as {
         signedUrl?: string;
         expiresAtMs?: number;
+        expiresInSec?: number;
       } | null;
       const signedUrl = data?.signedUrl ?? null;
       if (!signedUrl) {
         this.signedUrlCache.delete(cacheKey);
         return null;
       }
+      const effectiveTtlSec =
+        typeof data?.expiresInSec === "number" && data.expiresInSec > 0 ? data.expiresInSec : ttlSec;
+      const refreshBufferMs = Math.min(
+        R2_MAX_REFRESH_BUFFER_MS,
+        Math.floor(effectiveTtlSec * 1000 * 0.25),
+      );
       this.signedUrlCache.set(cacheKey, {
         signedUrl,
         expiresAtMs:
-          typeof data?.expiresAtMs === "number" ? data.expiresAtMs : Date.now() + ttlSec * 1000,
+          typeof data?.expiresAtMs === "number"
+            ? data.expiresAtMs
+            : Date.now() + effectiveTtlSec * 1000,
+        refreshBufferMs,
       });
       return signedUrl;
     })().finally(() => {

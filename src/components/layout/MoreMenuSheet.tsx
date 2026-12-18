@@ -60,7 +60,7 @@ interface MenuLinkItem {
   search?: Record<string, string>;
   icon: typeof Home;
   iconClass?: string;
-  badge?: string;
+  badge?: string | undefined;
 }
 
 export function MoreMenuSheet({ open, onOpenChange }: MoreMenuSheetProps) {

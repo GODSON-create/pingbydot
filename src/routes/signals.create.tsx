@@ -547,7 +547,7 @@ function SignalLivePreviewCard({
       data-testid="signal-live-preview"
       className="surface-card overflow-hidden rounded-[1.75rem] border border-border/75"
     >
-      <div className="bg-gradient-to-br from-neutral-950 via-emerald-950/90 to-emerald-900/75 p-5 text-white">
+      <div className="bg-gradient-to-br from-neutral-950 via-emerald-950/90 to-emerald-900/75 christmas:from-[#3d0a0f] christmas:via-[#7a161c] christmas:to-[#9c1d24] p-5 text-white">
         <div className="flex items-start gap-3.5">
           <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-white/10 font-display text-base font-extrabold text-amber-300">
             {avatarUrl ? (
@@ -557,7 +557,7 @@ function SignalLivePreviewCard({
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300 christmas:text-[#f7d89c]">
               {categoryLabel} · Signal
             </p>
             <h2 className="mt-0.5 font-display text-lg font-extrabold truncate">{name}</h2>

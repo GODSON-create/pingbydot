@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Lock } from "lucide-react";
-import { extractSupabasePublicMediaPath } from "@/lib/media-provider";
+import { extractSupabasePublicMediaPath, parseMediaReference } from "@/lib/media-provider";
 import {
   createAuthorizedMediaReadUrl,
   createSupabaseMediaBucketFallbackSignedUrl,
-  DEFAULT_DM_SIGNED_URL_TTL_SEC,
+  getPrivateSignedUrlTtlSec,
   isPrivateMediaRef,
 } from "@/lib/storage";
 
@@ -69,7 +69,8 @@ export function useResolvedMediaUrl(mediaUrl: string | null | undefined) {
       setFailed(false);
       setResolvedUrl(next);
 
-      const renewDelayMs = Math.max(60_000, (DEFAULT_DM_SIGNED_URL_TTL_SEC - 90) * 1000);
+      const ttlSec = getPrivateSignedUrlTtlSec(parseMediaReference(mediaUrl).bucket);
+      const renewDelayMs = Math.max(30_000, Math.floor(ttlSec * 0.75) * 1000);
       renewTimer = setTimeout(() => {
         if (active) void load(true);
       }, renewDelayMs);

@@ -906,11 +906,11 @@ function Settings() {
               {/* Live Visual Profile Preview Banner */}
               <div
                 data-testid="profile-live-preview"
-                className="relative bg-gradient-to-br from-neutral-950 via-emerald-950 to-neutral-900 px-5 pt-5 pb-4 text-white sm:px-6"
+                className="relative bg-gradient-to-br from-neutral-950 via-emerald-950 to-neutral-900 christmas:from-[#4E0810] christmas:via-[#7C1320] christmas:to-[#520811] px-5 pt-5 pb-4 text-white sm:px-6"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-white/20 bg-emerald-900/80 font-display text-lg font-extrabold text-emerald-200 shadow-lg">
+                    <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-white/20 bg-emerald-900/80 christmas:bg-[#6B0E1A]/90 font-display text-lg font-extrabold text-emerald-200 christmas:text-[#F2D694] shadow-lg">
                       {f.avatar_url ? (
                         <img
                           src={f.avatar_url}
@@ -925,7 +925,7 @@ function Settings() {
                       <p className="font-display text-lg font-extrabold tracking-tight truncate">
                         {f.display_name.trim() || profile.display_name || "Your Name"}
                       </p>
-                      <p className="text-xs text-emerald-200/85 truncate">
+                      <p className="text-xs text-emerald-200/85 christmas:text-[#F2D694]/90 truncate">
                         @{f.username.trim() || profile.username}
                         {f.location.trim() ? ` · ${f.location.trim()}` : ""}
                         {f.country ? `, ${f.country}` : ""}

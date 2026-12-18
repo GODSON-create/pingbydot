@@ -137,17 +137,20 @@ export function getSystemTheme(): "light" | "dark" {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-export function sanitizeAppearancePreferences(raw: unknown): AppearancePreferences {
+export function sanitizeAppearancePreferences(
+  raw: unknown,
+  christmasEnabled: boolean = CHRISTMAS_THEME_ENABLED,
+): AppearancePreferences {
   if (!raw || typeof raw !== "object") return DEFAULT_APPEARANCE;
   const obj = raw as Record<string, unknown>;
-  const theme: Theme = sanitizeSeasonalTheme(obj["theme"], CHRISTMAS_THEME_ENABLED);
+  const theme: Theme = sanitizeSeasonalTheme(obj["theme"], christmasEnabled);
   const rawPreset = obj["preset"];
   const preset: ThemePreset =
     rawPreset === "obsidian" || rawPreset === "midnight" || rawPreset === "emerald"
       ? rawPreset
       : rawPreset === "light"
         ? "light"
-        : rawPreset === "christmas" && CHRISTMAS_THEME_ENABLED
+        : rawPreset === "christmas" && christmasEnabled
           ? "christmas"
           : theme === "light"
             ? "light"

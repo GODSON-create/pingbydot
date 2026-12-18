@@ -26,6 +26,7 @@ import { hasSeenWelcome } from "@/lib/pathways";
 import { useFocusedWorkspace } from "@/lib/draft-store";
 import { NavOverlayProvider, useNavOverlay } from "@/lib/nav-overlay";
 import { ThemeProvider } from "@/lib/theme";
+import { CHRISTMAS_THEME_ENABLED } from "@/lib/christmas-theme";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { DesktopSidebar } from "@/components/layout/DesktopSidebar";
 import { SiteFooter } from "@/components/layout/SiteFooter";
@@ -170,8 +171,7 @@ function RootShell({ children }: { children: ReactNode }) {
         <HeadContent />
         <script
           dangerouslySetInnerHTML={{
-            __html:
-              "(function(){try{var t=localStorage.getItem('ping-theme');var a=null;try{var raw=localStorage.getItem('ping-appearance-v2');if(raw)a=JSON.parse(raw);}catch(e){}if(!t&&a&&a.theme)t=a.theme;var m=document.querySelector('meta[name=\"theme-color\"]');if(t==='christmas'){document.documentElement.classList.remove('dark');document.documentElement.classList.add('christmas');document.documentElement.style.colorScheme='light';document.documentElement.dataset.themePreset='christmas';document.documentElement.dataset.snowfall=a&&a.snowfall===false?'false':'true';if(m)m.setAttribute('content','#6B0E1A');return;}var d=t==='dark'||(!t||t==='system')&&window.matchMedia('(prefers-color-scheme: dark)').matches;if(d){document.documentElement.classList.remove('christmas');document.documentElement.classList.add('dark');document.documentElement.style.colorScheme='dark';if(m)m.setAttribute('content','#090b0a');}}catch(e){}})();",
+            __html: `(function(){try{var ce=${CHRISTMAS_THEME_ENABLED ? "true" : "false"};var t=localStorage.getItem('ping-theme');var a=null;try{var raw=localStorage.getItem('ping-appearance-v2');if(raw)a=JSON.parse(raw);}catch(e){}if(!t&&a&&a.theme)t=a.theme;var m=document.querySelector('meta[name="theme-color"]');if(ce&&t==='christmas'){document.documentElement.classList.remove('dark');document.documentElement.classList.add('christmas');document.documentElement.style.colorScheme='light';document.documentElement.dataset.themePreset='christmas';document.documentElement.dataset.snowfall=a&&a.snowfall===false?'false':'true';if(m)m.setAttribute('content','#6B0E1A');return;}if(!ce&&t==='christmas'){t='system';}var d=t==='dark'||(!t||t==='system')&&window.matchMedia('(prefers-color-scheme: dark)').matches;if(d){document.documentElement.classList.remove('christmas');document.documentElement.classList.add('dark');document.documentElement.style.colorScheme='dark';if(m)m.setAttribute('content','#090b0a');}}catch(e){}})();`,
           }}
         />
       </head>
