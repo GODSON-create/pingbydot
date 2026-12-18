@@ -1,16 +1,16 @@
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { QueryErrorCard } from "@/components/QueryErrorCard";
 import {
   ArrowRight,
   Building2,
   Clapperboard,
   Compass,
   Eye,
-  Flame,
+  Heart,
+  MessageCircle,
   MessageSquare,
-  Plus,
+  Play,
   Radio,
   Search,
   ShieldCheck,
@@ -30,28 +30,28 @@ import { CascadingProfilePanel } from "@/components/profile/CascadingProfilePane
 import { MomentsTray } from "@/components/moments/MomentsTray";
 import { DiscoverableMomentsFeed } from "@/components/moments/DiscoverableMomentsFeed";
 import { ResolvedMomentThumb } from "@/components/media/ResolvedPrivateMedia";
-import { SpotlightFeedStrip } from "@/components/spotlight/SpotlightFeedStrip";
-import { AriseCallout } from "@/components/AriseCallout";
+import { QueryErrorCard } from "@/components/QueryErrorCard";
 import { feedQuery, likeCount, replyCount, type Ping, type Profile } from "@/lib/pings";
+import { clipsFeedQuery, type PingClip } from "@/lib/clips";
 import { hubsQuery } from "@/lib/hub-queries";
 import { signalsQuery } from "@/lib/signals";
 import { parseStructuredPing, type Category } from "@/lib/validation";
-import { formatInterestLabel } from "@/lib/pathways";
 import { useAuth } from "@/lib/auth";
 import { blockedUsersQuery, useGetOrCreateDirectConversation } from "@/lib/messages";
 import { mutedUsersQuery } from "@/lib/mutes";
 import { extractTrendingTopics } from "@/lib/feed-engine";
 import { CURATED_DOT_TAGS } from "@/lib/dot-tags";
-import { followedTopicsQuery, useToggleFollowTopic } from "@/lib/social";
+import { buildExploreDiscoverySlots } from "@/lib/product-refinement";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 
 export const DISCOVERY_FILTERS = [
-  { id: "all", label: "All" },
-  { id: "pings", label: "PINGs" },
+  { id: "all", label: "For You" },
+  { id: "pings", label: "Pings" },
+  { id: "clips", label: "Clips" },
   { id: "people", label: "People" },
+  { id: "communities", label: "Hubs" },
   { id: "moments", label: "Moments" },
-  { id: "communities", label: "Communities" },
   { id: "signals", label: "Signals" },
   { id: "opportunities", label: "Opportunities" },
 ] as const;
@@ -68,18 +68,167 @@ export interface ExploreDiscoveryViewProps {
   onOpenIntroSlides?: (() => void) | undefined;
 }
 
+const EDITORIAL_TILE_THEMES = [
+  "from-[#173C32] via-[#1C4D3F] to-[#112A24] text-white",
+  "from-[#1B2B3A] via-[#223A52] to-[#121E2A] text-white",
+  "from-[#2C241E] via-[#3F3126] to-[#1D1712] text-white",
+  "from-[#1C382F] via-[#214C3D] to-[#10221C] text-white",
+] as const;
+
+function MosaicPingTile({
+  ping,
+  featured,
+  themeIndex,
+}: {
+  ping: Ping;
+  featured: boolean;
+  themeIndex: number;
+}) {
+  const imageSrc = ping.image_url || ping.media_urls?.[0] || null;
+  const meta = parseStructuredPing(ping);
+  const authorHandle = ping.author?.username || "builder";
+  const likes = likeCount(ping);
+  const replies = replyCount(ping);
+  const theme = EDITORIAL_TILE_THEMES[themeIndex % EDITORIAL_TILE_THEMES.length];
+
+  return (
+    <Link
+      to="/p/$id"
+      params={{ id: ping.id }}
+      data-explore-tile="ping"
+      className={cn(
+        "group relative block overflow-hidden rounded-2xl border border-border/40 bg-secondary/40 transition-transform duration-200 hover:brightness-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+        featured
+          ? "aspect-[4/5] md:aspect-auto md:row-span-2 md:h-full md:min-h-[340px]"
+          : "aspect-square",
+      )}
+    >
+      {imageSrc ? (
+        <>
+          <img
+            src={imageSrc}
+            alt={meta.headline || ping.content.slice(0, 80)}
+            loading="lazy"
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent opacity-90 sm:opacity-75 sm:group-hover:opacity-95 transition-opacity" />
+          <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 text-white">
+            <p className="line-clamp-2 text-[11px] sm:text-xs font-semibold leading-snug drop-shadow">
+              {meta.headline || ping.content}
+            </p>
+            <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-white/80">
+              <span className="truncate font-medium">@{authorHandle}</span>
+              <span className="inline-flex shrink-0 items-center gap-2 tabular-nums">
+                <span className="inline-flex items-center gap-0.5">
+                  <Heart className="size-2.5" /> {likes}
+                </span>
+                <span className="inline-flex items-center gap-0.5">
+                  <MessageCircle className="size-2.5" /> {replies}
+                </span>
+              </span>
+            </div>
+          </div>
+        </>
+      ) : (
+        <div
+          className={cn(
+            "flex h-full w-full flex-col justify-between bg-gradient-to-br p-3 sm:p-4",
+            theme,
+          )}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="rounded-full bg-white/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-lime backdrop-blur-sm">
+              {ping.category || "Ping"}
+            </span>
+            <span className="text-[10px] font-medium text-white/75 truncate">@{authorHandle}</span>
+          </div>
+          <p
+            className={cn(
+              "font-display font-bold leading-snug text-white",
+              featured ? "text-sm sm:text-lg line-clamp-6" : "text-xs sm:text-sm line-clamp-4",
+            )}
+          >
+            {meta.headline || ping.content}
+          </p>
+          <div className="flex items-center justify-between text-[10px] text-white/80">
+            <span className="inline-flex items-center gap-2.5 tabular-nums">
+              <span className="inline-flex items-center gap-1">
+                <Heart className="size-3" /> {likes}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <MessageCircle className="size-3" /> {replies}
+              </span>
+            </span>
+            <ArrowRight className="size-3.5 opacity-60 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100" />
+          </div>
+        </div>
+      )}
+    </Link>
+  );
+}
+
+function MosaicClipTile({ clip, featured }: { clip: PingClip; featured: boolean }) {
+  const creatorHandle = clip.creator?.username || "creator";
+  return (
+    <Link
+      to="/clips"
+      search={{ clip: clip.id } as any}
+      data-explore-tile="clip"
+      className={cn(
+        "group relative block overflow-hidden rounded-2xl border border-border/40 bg-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+        featured
+          ? "aspect-[4/5] md:aspect-auto md:row-span-2 md:h-full md:min-h-[340px]"
+          : "aspect-square",
+      )}
+    >
+      {clip.poster_url ? (
+        <ResolvedMomentThumb
+          mediaUrl={clip.poster_url}
+          mediaType="image"
+          alt={clip.caption || `Clip by @${creatorHandle}`}
+          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+        />
+      ) : (
+        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#173C32] via-zinc-900 to-black">
+          <Play className="size-9 text-lime/80 fill-lime/30" />
+        </div>
+      )}
+      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-black/25" />
+      <div className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
+        <Clapperboard className="size-3 text-lime" />
+        <span>Clip</span>
+      </div>
+      <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 text-white">
+        {clip.caption && (
+          <p className="line-clamp-2 text-[11px] sm:text-xs font-semibold leading-snug drop-shadow">
+            {clip.caption}
+          </p>
+        )}
+        <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-white/80">
+          <span className="truncate font-medium">@{creatorHandle}</span>
+          <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
+            <Play className="size-2.5 fill-current" /> {clip.views_count}
+          </span>
+        </div>
+      </div>
+    </Link>
+  );
+}
+
 function PeopleDiscoveryCard({
   person,
   currentUserId,
   followed,
   onFollowChanged,
   onInspect,
+  compact = false,
 }: {
   person: Profile;
   currentUserId?: string | undefined;
   followed: boolean;
   onFollowChanged: () => void;
   onInspect?: (person: Profile) => void;
+  compact?: boolean;
 }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -112,7 +261,7 @@ function PeopleDiscoveryCard({
       onFollowChanged();
       qc.invalidateQueries({ queryKey: ["follow", person.id] });
       qc.invalidateQueries({ queryKey: ["following-feed"] });
-      qc.invalidateQueries({ queryKey: ["header-notifications"] });
+      qc.invalidateQueries({ queryKey: ["home-followed-ids"] });
     } catch {
       toast.error("Could not update follow status.");
     } finally {
@@ -120,8 +269,36 @@ function PeopleDiscoveryCard({
     }
   };
 
+  if (compact) {
+    return (
+      <article className="surface-card flex w-40 shrink-0 flex-col items-center rounded-2xl border border-border/70 p-3.5 text-center">
+        <Link to="/@{$username}" params={{ username: person.username }}>
+          <FounderAvatar name={name} src={person.avatar_url} size="md" />
+        </Link>
+        <Link
+          to="/@{$username}"
+          params={{ username: person.username }}
+          className="mt-2.5 w-full truncate font-display text-xs font-bold text-foreground hover:underline"
+        >
+          {name}
+        </Link>
+        <p className="w-full truncate text-[11px] text-muted-foreground">@{person.username}</p>
+        <Button
+          type="button"
+          size="sm"
+          variant={followed ? "outline" : "hero"}
+          disabled={followPending}
+          onClick={handleFollow}
+          className="mt-3 h-8 w-full rounded-full text-[11px] font-semibold"
+        >
+          {followed ? "Following" : "Follow"}
+        </Button>
+      </article>
+    );
+  }
+
   return (
-    <article className="surface-card flex flex-col justify-between rounded-3xl p-5 transition-all hover:border-primary/50">
+    <article className="surface-card flex flex-col justify-between rounded-3xl p-4 sm:p-5 transition-all hover:border-primary/50">
       <div>
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 items-center gap-3">
@@ -160,9 +337,7 @@ function PeopleDiscoveryCard({
             {person.bio}
           </p>
         ) : (
-          <p className="mt-3 text-xs text-muted-foreground">
-            Coordinating projects and intentions on PING.
-          </p>
+          <p className="mt-3 text-xs text-muted-foreground">Building and connecting on Ping.</p>
         )}
       </div>
 
@@ -204,15 +379,13 @@ function PeopleDiscoveryCard({
 }
 
 export function ExploreDiscoveryView({
-  basePath,
   initialPings,
   category = null,
   initialFilter,
   initialQuery = "",
   pageNum = 0,
-  onOpenIntroSlides,
 }: ExploreDiscoveryViewProps) {
-  const { user, profile } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const startChat = useGetOrCreateDirectConversation();
 
@@ -227,24 +400,26 @@ export function ExploreDiscoveryView({
     ...(initialPings ? { initialData: initialPings, initialDataUpdatedAt: 0 } : {}),
   });
 
+  const { data: clipsState, isLoading: isClipsLoading } = useQuery(clipsFeedQuery("all", "popular"));
+
   const [activeFilter, setActiveFilter] = useState<DiscoveryFilter>(
     initialFilter ?? (category === "opportunity" ? "opportunities" : "all"),
   );
-  const [sortBy, setSortBy] = useState<"relevant" | "recent" | "popular">("relevant");
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [inspectedPerson, setInspectedPerson] = useState<Profile | null>(null);
   const deferredQuery = useDeferredValue(searchQuery.trim().toLowerCase());
 
   const { data: mutedUsers = [] } = useQuery(mutedUsersQuery(user?.id));
   const { data: blockedUsers = [] } = useQuery(blockedUsersQuery(user?.id));
-  const { data: followedTopics = [] } = useQuery(followedTopicsQuery(user?.id));
-  const toggleFollowTopic = useToggleFollowTopic(user?.id);
-  const hiddenAuthorIds = new Set([
-    ...mutedUsers.map((m) => m.muted_id),
-    ...blockedUsers.map((b) => b.blocked_id),
-  ]);
+  const hiddenAuthorIds = useMemo(
+    () =>
+      new Set([
+        ...mutedUsers.map((m) => m.muted_id),
+        ...blockedUsers.map((b) => b.blocked_id),
+      ]),
+    [mutedUsers, blockedUsers],
+  );
 
-  // Fetch real People, Hubs & Institutional Signals for network discovery
   const {
     data: people = [],
     isLoading: isPeopleLoading,
@@ -305,206 +480,141 @@ export function ExploreDiscoveryView({
     refetch: refetchSignals,
   } = useQuery(signalsQuery(deferredQuery ? { search: deferredQuery } : undefined));
 
-  const allPings: Ping[] = (data ?? []).filter((p) => !hiddenAuthorIds.has(p.user_id));
-  const matchedPings = deferredQuery
-    ? allPings.filter((p) => {
-        const text = p.content.toLowerCase();
-        const username = p.author?.username?.toLowerCase() ?? "";
-        const displayName = p.author?.display_name?.toLowerCase() ?? "";
-        const meta = parseStructuredPing(p);
-        const headline = (meta.headline ?? "").toLowerCase();
-        const needs = meta.needs.join(" ").toLowerCase();
-        const offers = meta.offers.join(" ").toLowerCase();
-        const cleanQuery = deferredQuery.replace(/^[#.]/, "");
-        return (
-          text.includes(deferredQuery) ||
-          text.includes(cleanQuery) ||
-          username.includes(cleanQuery) ||
-          displayName.includes(cleanQuery) ||
-          headline.includes(cleanQuery) ||
-          needs.includes(cleanQuery) ||
-          offers.includes(cleanQuery)
-        );
-      })
-    : allPings;
+  const allPings: Ping[] = useMemo(
+    () => (data ?? []).filter((p) => !hiddenAuthorIds.has(p.user_id)),
+    [data, hiddenAuthorIds],
+  );
 
-  const filteredPings = [...matchedPings].sort((a, b) => {
-    if (sortBy === "popular") {
-      return likeCount(b) + replyCount(b) * 2 - (likeCount(a) + replyCount(a) * 2);
-    }
-    if (sortBy === "recent") {
-      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-    }
-    const aScore = followedTopics.some((t) => a.content.toLowerCase().includes(t)) ? 1 : 0;
-    const bScore = followedTopics.some((t) => b.content.toLowerCase().includes(t)) ? 1 : 0;
-    if (bScore !== aScore) return bScore - aScore;
-    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-  });
+  const matchedPings = useMemo(() => {
+    if (!deferredQuery) return allPings;
+    const cleanQuery = deferredQuery.replace(/^[#.]/, "");
+    return allPings.filter((p) => {
+      const text = p.content.toLowerCase();
+      const username = p.author?.username?.toLowerCase() ?? "";
+      const displayName = p.author?.display_name?.toLowerCase() ?? "";
+      const meta = parseStructuredPing(p);
+      const headline = (meta.headline ?? "").toLowerCase();
+      return (
+        text.includes(deferredQuery) ||
+        text.includes(cleanQuery) ||
+        username.includes(cleanQuery) ||
+        displayName.includes(cleanQuery) ||
+        headline.includes(cleanQuery)
+      );
+    });
+  }, [allPings, deferredQuery]);
+
+  const matchedClips = useMemo(() => {
+    const rawClips = (clipsState?.clips ?? []).filter((c) => !hiddenAuthorIds.has(c.creator_id));
+    if (!deferredQuery) return rawClips;
+    const clean = deferredQuery.replace(/^[#.]/, "");
+    return rawClips.filter(
+      (c) =>
+        (c.caption ?? "").toLowerCase().includes(clean) ||
+        (c.creator?.username ?? "").toLowerCase().includes(clean) ||
+        (c.dot_tags ?? []).some((t) => t.toLowerCase().includes(clean)),
+    );
+  }, [clipsState?.clips, hiddenAuthorIds, deferredQuery]);
+
+  const mosaicItems = useMemo(
+    () => buildExploreDiscoverySlots(matchedPings, matchedClips, 24),
+    [matchedPings, matchedClips],
+  );
+
+  const opportunityPings = useMemo(
+    () =>
+      matchedPings.filter((p) => {
+        const fmt = parseStructuredPing(p).intentFormat;
+        return (
+          fmt === "opportunity" ||
+          fmt === "need" ||
+          fmt === "offer" ||
+          fmt === "collaboration" ||
+          p.category === "opportunity"
+        );
+      }),
+    [matchedPings],
+  );
 
   const trendingTopics = extractTrendingTopics(allPings, 8);
-  const mergedTagSlugs = Array.from(
+  const quickTopics = Array.from(
     new Set([
       ...trendingTopics.map((t) => t.slug),
-      ...CURATED_DOT_TAGS.slice(0, 10).map((t) => t.slug),
+      ...CURATED_DOT_TAGS.slice(0, 8).map((t) => t.slug),
     ]),
-  ).slice(0, 10);
-
-  const opportunityPings = filteredPings.filter((p) => {
-    const fmt = parseStructuredPing(p).intentFormat;
-    return (
-      fmt === "opportunity" ||
-      fmt === "need" ||
-      fmt === "offer" ||
-      fmt === "collaboration" ||
-      p.category === "opportunity"
-    );
-  });
-
-  const matchingIntentPings = filteredPings.filter((p) => {
-    const meta = parseStructuredPing(p);
-    return (
-      meta.needs.length > 0 ||
-      meta.offers.length > 0 ||
-      meta.intentFormat === "collaboration" ||
-      meta.intentFormat === "idea" ||
-      meta.intentFormat === "question"
-    );
-  });
-
-  const projectPings = filteredPings.filter((p) => {
-    const fmt = parseStructuredPing(p).intentFormat;
-    return fmt === "progress" || fmt === "building" || fmt === "launch" || fmt === "milestone";
-  });
-
-  const popularPings = [...filteredPings]
-    .sort((a, b) => likeCount(b) + replyCount(b) - (likeCount(a) + replyCount(a)))
-    .slice(0, 6);
-
-  const newPings = filteredPings.slice(0, 6);
-  const userInterests = profile?.interests ?? [];
+  ).slice(0, 8);
 
   return (
     <div
       data-explore-discovery-home="true"
-      className="mx-auto max-w-[1360px] w-full min-w-0 px-3 sm:px-6 py-4 sm:py-8 pb-24 overflow-x-clip"
+      className="mx-auto w-full max-w-[1180px] min-w-0 px-3 sm:px-6 pt-3 sm:pt-6 pb-12 overflow-x-clip"
     >
-      {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
-            Explore
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Discover people, Moments, Hubs, institutional Signals, open opportunities, and Pings
-            across PING.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {user ? (
-            <Button asChild variant="hero" size="sm" className="rounded-full shadow-lift h-9 px-4">
-              <Link to="/create">
-                <Plus className="size-4" /> Create Ping
-              </Link>
-            </Button>
-          ) : (
-            <>
-              <Button asChild variant="outline" size="sm" className="rounded-full h-9 px-4">
-                <Link to="/login">Sign in</Link>
-              </Button>
-              <Button
-                asChild
-                variant="hero"
-                size="sm"
-                className="rounded-full shadow-lift h-9 px-5"
-              >
-                <Link to="/signup">Create account</Link>
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Signed-out prompt for returning guests */}
-      {!user && onOpenIntroSlides && (
-        <section
-          aria-label="Sign in or join Ping"
-          className="surface-card mt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-3xl border border-primary/25 bg-hero p-5"
-        >
+      {/* Top Search & Clean Heading (Deliberately sleek on mobile, spacious on desktop) */}
+      <div className="space-y-3">
+        <div className="hidden sm:flex items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-primary">Ping by DOT</p>
-            <h2 className="mt-0.5 font-display text-lg font-extrabold text-foreground">
-              Connect, communicate, and make something happen
-            </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Sign in with Google or email to post Pings, publish Clips, join Hubs, and message
-              people 1-on-1.
+            <h1 className="font-display text-3xl font-extrabold tracking-tight text-foreground">
+              Explore
+            </h1>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Visual discovery across Pings, Clips, builders, Hubs, and Signals.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <Button asChild variant="hero" size="sm" className="rounded-full gap-1.5">
-              <Link to="/login">Sign in</Link>
-            </Button>
-            <Button asChild variant="outline" size="sm" className="rounded-full">
-              <Link to="/signup">Create account</Link>
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={onOpenIntroSlides}
-              className="rounded-full text-xs text-muted-foreground"
-            >
-              Intro slides
-            </Button>
+          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+            {quickTopics.slice(0, 5).map((slug) => (
+              <Link
+                key={slug}
+                to="/tag/$slug"
+                params={{ slug }}
+                className="shrink-0 rounded-full border border-border/70 bg-card px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-secondary transition-colors"
+              >
+                .{slug}
+              </Link>
+            ))}
           </div>
-        </section>
-      )}
+        </div>
+        <h1 className="sr-only sm:hidden">Explore Ping</h1>
 
-      {/* Search Bar */}
-      <div className="relative mt-5">
-        <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-        <Input
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Find people, intentions, opportunities and more..."
-          aria-label="Search people, intentions, opportunities, Hubs, Signals, projects, and Moments"
-          className="h-12 rounded-2xl pl-11 pr-10 bg-card border-border text-sm shadow-soft"
-        />
-        {searchQuery && (
-          <button
-            type="button"
-            onClick={() => setSearchQuery("")}
-            aria-label="Clear search"
-            className="absolute right-2 top-1/2 -translate-y-1/2 flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
-          >
-            <X className="size-4" />
-          </button>
-        )}
-      </div>
+        {/* Prominent Instant Search Bar */}
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+          <Input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search people, Pings, Clips, Hubs, .tags…"
+            aria-label="Search Ping Explore"
+            className="h-11 rounded-2xl border-border/80 bg-secondary/50 pl-10 pr-10 text-sm focus-visible:bg-card"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              aria-label="Clear search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+            >
+              <X className="size-4" />
+            </button>
+          )}
+        </div>
 
-      {/* Horizontal Discovery Filters + Sort Controls + Category Links */}
-      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        {/* Single-Row Clean Category Tabs */}
         <nav
-          className="flex max-w-full min-w-0 gap-2 overflow-x-auto pb-1 scrollbar-none"
+          className="flex max-w-full min-w-0 items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none"
           aria-label="Discovery filters"
         >
           {DISCOVERY_FILTERS.map((f) => {
             const isSelected = activeFilter === f.id;
-            // On mobile, Hubs & Signals are accessed via leftward swipe rather than visible top-navigation options
-            const hideOnMobileTopNav = f.id === "communities" || f.id === "signals";
             return (
               <button
                 key={f.id}
                 type="button"
                 onClick={() => setActiveFilter(f.id)}
                 aria-pressed={isSelected}
-                data-mobile-hidden-hubs-signals={hideOnMobileTopNav ? "true" : undefined}
                 className={cn(
-                  "shrink-0 min-h-10 sm:min-h-9 rounded-full border px-4 py-2 text-xs font-semibold transition-colors",
-                  hideOnMobileTopNav && "hidden md:inline-flex",
+                  "shrink-0 min-h-9 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all",
                   isSelected
-                    ? "border-foreground bg-foreground text-background shadow-sm"
-                    : "border-border bg-card text-foreground hover:bg-secondary",
+                    ? "bg-foreground text-background shadow-sm font-bold"
+                    : "border border-border/70 bg-card text-muted-foreground hover:bg-secondary hover:text-foreground",
                 )}
               >
                 {f.label}
@@ -512,739 +622,516 @@ export function ExploreDiscoveryView({
             );
           })}
         </nav>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div
-            className="inline-flex items-center rounded-full border border-border bg-card p-0.5 text-[11px]"
-            role="group"
-            aria-label="Sort results"
-          >
-            {(["relevant", "recent", "popular"] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setSortBy(mode)}
-                className={cn(
-                  "min-h-9 sm:min-h-8 rounded-full px-3 py-1 font-semibold capitalize transition-colors",
-                  sortBy === mode
-                    ? "bg-foreground text-background"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {mode}
-              </button>
-            ))}
-          </div>
-          <Button asChild size="sm" variant="outline" className="rounded-full text-xs h-8">
-            <Link to="/spotlight">Spotlight</Link>
-          </Button>
-          <Button asChild size="sm" variant="outline" className="rounded-full text-xs h-8">
-            <Link to="/learn">Learn</Link>
-          </Button>
-          <Button asChild size="sm" variant="outline" className="rounded-full text-xs h-8">
-            <Link to="/businesses">Businesses</Link>
-          </Button>
-          <Button asChild size="sm" variant="outline" className="rounded-full text-xs h-8">
-            <Link to="/signals/opportunities">Opportunities Hub</Link>
-          </Button>
-        </div>
       </div>
 
-      {/* Personalized Recommended Interests Strip (for signed-in users with interests) */}
-      {userInterests.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="font-semibold text-muted-foreground">Recommended:</span>
-          {userInterests.slice(0, 6).map((interest) => (
-            <button
-              key={interest}
-              type="button"
-              onClick={() => setSearchQuery(interest)}
-              className="rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary hover:bg-primary/15 transition-colors"
-            >
-              {formatInterestLabel(interest)}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Main Responsive Discovery Grid (Centre Discovery + Desktop Right Rail) */}
-      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_320px] xl:grid-cols-[1fr_360px] items-start">
-        <div className="min-w-0 space-y-8">
-          {/* Live Ping Spotlight Explore Strip */}
-          <SpotlightFeedStrip channel="explore" maxItems={2} />
-
-          {/* Trending DOT Tags */}
-          <div className="flex flex-wrap items-center gap-1.5" aria-label="Trending DOT Tags">
-            <span className="text-[11px] font-semibold text-muted-foreground mr-1">
-              Trending DOT Tags:
-            </span>
-            {mergedTagSlugs.map((slug) => {
-              const followed = followedTopics.includes(slug);
-              return (
-                <div
-                  key={slug}
-                  className="inline-flex items-center rounded-full border border-border/70 bg-card text-[11px] overflow-hidden"
-                >
-                  <Link
-                    to="/tag/$slug"
-                    params={{ slug }}
-                    className="px-2.5 py-1 font-semibold text-primary hover:bg-secondary"
-                  >
-                    .{slug}
-                  </Link>
-                  {user && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        toggleFollowTopic.mutate(
-                          { topicSlug: slug, currentlyFollowing: followed },
-                          {
-                            onSuccess: (now) =>
-                              toast.success(now ? `Following .${slug}` : `Unfollowed .${slug}`),
-                          },
-                        )
-                      }
-                      className={cn(
-                        "px-2 py-1 border-l border-border/60 font-semibold transition-colors",
-                        followed
-                          ? "bg-primary/15 text-primary"
-                          : "text-muted-foreground hover:text-foreground",
-                      )}
-                      aria-label={
-                        followed ? `Remove .${slug} from your feed` : `Add .${slug} to your feed`
-                      }
-                    >
-                      {followed ? "✓" : "+"}
-                    </button>
-                  )}
+      {/* Main Discovery Canvas */}
+      <div className="mt-5 space-y-8">
+        {/* ALL / FOR YOU: Visual Discovery Mosaic (Instagram-inspired, Ping-branded) */}
+        {activeFilter === "all" && (
+          <>
+            <section aria-label="Visual discovery grid">
+              {isFeedLoading && mosaicItems.length === 0 ? (
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-2 sm:gap-3">
+                  {[0, 1, 2, 3, 4, 5].map((i) => (
+                    <div
+                      key={i}
+                      className="aspect-square rounded-2xl bg-secondary/60 animate-pulse"
+                    />
+                  ))}
                 </div>
-              );
-            })}
-          </div>
-
-          {/* C. Moments Discovery Rail (Temporary updates — distinct from persistent Clips) */}
-          {(activeFilter === "all" || activeFilter === "moments") && (
-            <section
-              aria-labelledby="explore-moments-heading"
-              className="surface-card rounded-3xl p-4 sm:p-5 border border-border/80"
-            >
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h2
-                  id="explore-moments-heading"
-                  className="font-display text-sm font-bold text-foreground flex items-center gap-2"
-                >
-                  <Sparkles className="size-4 text-primary" />
-                  Moments Discovery
-                  <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                    Temporary updates
-                  </span>
-                </h2>
-                <span className="text-xs text-muted-foreground">
-                  Tap any circle for full-screen view
-                </span>
-              </div>
-              <MomentsTray />
-              <DiscoverableMomentsFeed />
-            </section>
-          )}
-
-          {/* D1. People You Should Know */}
-          {(activeFilter === "all" || activeFilter === "people") &&
-            (activeFilter === "people" || isPeopleError || people.length > 0) && (
-              <section aria-labelledby="explore-people-heading">
-                <div className="flex items-center justify-between mb-4">
-                  <div>
-                    <h2
-                      id="explore-people-heading"
-                      className="font-display text-xl font-bold tracking-tight flex items-center gap-2"
-                    >
-                      <Users className="size-5 text-primary" />
-                      People you should know
-                    </h2>
-                    <p className="text-xs text-muted-foreground">
-                      Creators, businesses, builders, investors, and community members across PING.
-                    </p>
-                  </div>
-                  {activeFilter === "all" && people.length > 4 && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveFilter("people")}
-                      className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
-                    >
-                      See all <ArrowRight className="size-3.5" />
-                    </button>
-                  )}
-                </div>
-                {isPeopleLoading ? (
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    {[1, 2, 3, 4].map((i) => (
-                      <div key={i} className="surface-card h-44 animate-pulse rounded-3xl p-5" />
-                    ))}
-                  </div>
-                ) : isPeopleError ? (
-                  <QueryErrorCard
-                    compact
-                    title="Couldn't load people directory"
-                    error={peopleError}
-                    onRetry={() => void refetchPeople()}
-                  />
-                ) : people.length === 0 ? (
-                  <div className="surface-card rounded-3xl p-8 text-center">
-                    <p className="font-display text-base font-bold">
-                      {deferredQuery
-                        ? `No people matching "${searchQuery.trim()}"`
-                        : "No other people to show yet"}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {deferredQuery
-                        ? "Try a different name, @handle, or clear your search filter."
-                        : "Explore public Pings or join a Hub to meet members across the network."}
-                    </p>
+              ) : isFeedError ? (
+                <QueryErrorCard
+                  title="Couldn't load Explore"
+                  description="Check your connection and retry loading Explore."
+                  error={feedError}
+                  onRetry={() => void refetchFeed()}
+                />
+              ) : mosaicItems.length === 0 ? (
+                <div className="surface-card rounded-3xl border border-border/70 p-8 text-center">
+                  <Compass className="mx-auto size-9 text-primary/70" />
+                  <h2 className="mt-3 font-display text-lg font-bold">
+                    {deferredQuery
+                      ? `No results matching "${searchQuery.trim()}"`
+                      : "Nothing to explore yet"}
+                  </h2>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {deferredQuery
+                      ? "Try another keyword, @handle, or clear your search."
+                      : "Be the first to share a Ping or Clip to start the discovery grid."}
+                  </p>
+                  <div className="mt-4 flex justify-center gap-2">
                     {deferredQuery && (
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         onClick={() => setSearchQuery("")}
-                        className="mt-4 rounded-full"
+                        className="rounded-full"
                       >
                         Clear search
                       </Button>
                     )}
+                    <Button asChild variant="hero" size="sm" className="rounded-full">
+                      <Link to="/create">Create a Ping</Link>
+                    </Button>
                   </div>
-                ) : (
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    {(activeFilter === "people" ? people : people.slice(0, 4)).map((person) => (
-                      <PeopleDiscoveryCard
-                        key={person.id}
-                        person={person}
-                        currentUserId={user?.id}
-                        followed={followedIds.has(person.id)}
-                        onFollowChanged={() => void refetchFollowed()}
-                        onInspect={setInspectedPerson}
+                </div>
+              ) : (
+                <div
+                  data-testid="explore-visual-mosaic"
+                  className="grid grid-cols-2 md:grid-cols-3 gap-1.5 sm:gap-2.5 md:auto-rows-[210px]"
+                >
+                  {mosaicItems.map((slot, idx) =>
+                    slot.kind === "clip" ? (
+                      <MosaicClipTile
+                        key={`clip-${slot.item.id}`}
+                        clip={slot.item}
+                        featured={slot.featured}
                       />
-                    ))}
-                  </div>
-                )}
-              </section>
-            )}
-
-          {/* D2. Institutional Signals Discovery */}
-          {(activeFilter === "all" || activeFilter === "signals") && (
-            <section aria-labelledby="explore-signals-heading">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h2
-                    id="explore-signals-heading"
-                    className="font-display text-xl font-bold tracking-tight flex items-center gap-2"
-                  >
-                    <Radio className="size-5 text-gold" />
-                    Institutional Signals
-                  </h2>
-                  <p className="text-xs text-muted-foreground">
-                    Official broadcast channels from verified universities, companies, and
-                    organizations.
-                  </p>
-                </div>
-                <Link
-                  to="/inbox"
-                  search={{ section: "signals" }}
-                  className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
-                >
-                  Open Signals in Inbox <ArrowRight className="size-3.5" />
-                </Link>
-              </div>
-
-              {isSignalsLoading ? (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  {[1, 2].map((i) => (
-                    <div key={i} className="surface-card h-36 animate-pulse rounded-3xl p-5" />
-                  ))}
-                </div>
-              ) : isSignalsError ? (
-                <QueryErrorCard
-                  compact
-                  title="Couldn't load institutional Signals"
-                  error={signalsError}
-                  onRetry={() => void refetchSignals()}
-                />
-              ) : institutionalSignals.length === 0 ? (
-                <div className="surface-card flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-3xl p-6">
-                  <div>
-                    <p className="font-display text-base font-bold">
-                      {deferredQuery
-                        ? `No Signals matching "${searchQuery.trim()}"`
-                        : "Discover official institutional Signals"}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Authorized organizations can publish verified announcements and broadcasts via
-                      Signals.
-                    </p>
-                  </div>
-                  <Button asChild variant="outline" size="sm" className="rounded-full shrink-0">
-                    <Link to="/signals">Browse Signals</Link>
-                  </Button>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  {(activeFilter === "signals"
-                    ? institutionalSignals
-                    : institutionalSignals.slice(0, 4)
-                  ).map((signal) => (
-                    <Link
-                      key={signal.id}
-                      to="/signals/$slug"
-                      params={{ slug: signal.slug }}
-                      className="surface-card lift flex flex-col justify-between rounded-3xl p-5 transition-all"
-                    >
-                      <div className="flex items-start gap-3">
-                        <div className="size-11 shrink-0 overflow-hidden rounded-2xl bg-secondary flex items-center justify-center">
-                          {signal.avatar_url ? (
-                            <ResolvedMomentThumb
-                              mediaUrl={signal.avatar_url}
-                              mediaType="image"
-                              alt={signal.name}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <Radio className="size-5 text-gold" />
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-display text-base font-bold text-foreground truncate">
-                              {signal.name}
-                            </span>
-                            {signal.verified && (
-                              <span className="inline-flex items-center gap-0.5 rounded-full bg-gold/15 text-gold border border-gold/30 px-2 py-0.5 text-[10px] font-bold">
-                                <ShieldCheck className="size-3" /> Verified
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-                            {signal.tagline ||
-                              signal.description ||
-                              "Official institutional broadcast channel."}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3 text-xs">
-                        <span className="text-muted-foreground tabular-nums">
-                          {(signal.follower_count ?? 0).toLocaleString()} followers
-                        </span>
-                        <span className="font-semibold text-primary">View Broadcasts →</span>
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* D3. Recommended Communities (Hubs) */}
-          {(activeFilter === "all" || activeFilter === "communities") && (
-            <section aria-labelledby="explore-communities-heading">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h2
-                    id="explore-communities-heading"
-                    className="font-display text-xl font-bold tracking-tight flex items-center gap-2"
-                  >
-                    <Building2 className="size-5 text-primary" />
-                    Recommended communities
-                  </h2>
-                  <p className="text-xs text-muted-foreground">
-                    Collaborative group Hubs for teams, campuses, organizations, and communities.
-                  </p>
-                </div>
-                <Link
-                  to="/inbox"
-                  search={{ section: "hubs" }}
-                  className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
-                >
-                  Open Hubs in Inbox <ArrowRight className="size-3.5" />
-                </Link>
-              </div>
-
-              {isCommunitiesError ? (
-                <QueryErrorCard
-                  compact
-                  title="Couldn't load Hubs"
-                  error={communitiesError}
-                  onRetry={() => void refetchCommunities()}
-                />
-              ) : communities.length === 0 ? (
-                <div className="surface-card flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-3xl p-6">
-                  <div>
-                    <p className="font-display text-base font-bold">Launch the first Hub</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Start a dedicated group Hub for real-time team and community conversations.
-                    </p>
-                  </div>
-                  <Button asChild variant="hero" size="sm" className="rounded-full shrink-0">
-                    <Link to="/hubs/create">Create a Hub</Link>
-                  </Button>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  {(activeFilter === "communities" ? communities : communities.slice(0, 4)).map(
-                    (hub) => (
-                      <Link
-                        key={hub.id}
-                        to="/hubs/$slug"
-                        params={{ slug: hub.slug }}
-                        className="surface-card lift flex flex-col justify-between rounded-3xl p-5 transition-all"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="flex items-center gap-1.5 min-w-0">
-                              <span className="font-display text-base font-bold text-foreground truncate">
-                                {hub.name}
-                              </span>
-                              {hub.verified && (
-                                <span className="shrink-0 rounded-full bg-gold/15 text-gold border border-gold/30 px-2 py-0.5 text-[10px] font-bold">
-                                  ✓
-                                </span>
-                              )}
-                            </span>
-                            <span className="shrink-0 rounded-full bg-secondary px-2.5 py-0.5 text-[11px] font-semibold capitalize">
-                              {hub.category}
-                            </span>
-                          </div>
-                          {hub.tagline && (
-                            <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground">
-                              {hub.tagline}
-                            </p>
-                          )}
-                        </div>
-                        <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3 text-xs">
-                          <span className="text-muted-foreground tabular-nums">
-                            {(hub.member_count ?? 0).toLocaleString()} members
-                          </span>
-                          <span className="font-semibold text-primary">Explore Hub →</span>
-                        </div>
-                      </Link>
+                    ) : (
+                      <MosaicPingTile
+                        key={`ping-${slot.item.id}`}
+                        ping={slot.item}
+                        featured={slot.featured}
+                        themeIndex={idx}
+                      />
                     ),
                   )}
                 </div>
               )}
             </section>
-          )}
 
-          {/* D4. Open Opportunities & Intentions Matching Yours */}
-          {(activeFilter === "all" || activeFilter === "opportunities") && (
-            <section aria-labelledby="explore-opportunities-heading">
-              <div className="flex items-center justify-between mb-4">
-                <div>
+            {/* Horizontal People Strip (compact swipeable cards on mobile, clean grid on desktop) */}
+            {people.length > 0 && (
+              <section aria-labelledby="explore-people-strip">
+                <div className="mb-3 flex items-center justify-between">
                   <h2
-                    id="explore-opportunities-heading"
-                    className="font-display text-xl font-bold tracking-tight flex items-center gap-2"
+                    id="explore-people-strip"
+                    className="font-display text-base sm:text-lg font-bold text-foreground flex items-center gap-2"
                   >
-                    <Compass className="size-5 text-gold" />
-                    {activeFilter === "opportunities"
-                      ? "Open Opportunities & Needs"
-                      : "Intentions matching yours & Open opportunities"}
+                    <Users className="size-4 text-primary" /> Builders to discover
                   </h2>
-                  <p className="text-xs text-muted-foreground">
-                    Actionable needs, offers, roles, and collaboration requests you can respond to
-                    now.
-                  </p>
-                </div>
-                {activeFilter === "all" && opportunityPings.length > 2 && (
                   <button
                     type="button"
-                    onClick={() => setActiveFilter("opportunities")}
-                    className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
+                    onClick={() => setActiveFilter("people")}
+                    className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1"
                   >
-                    View all <ArrowRight className="size-3.5" />
+                    See all <ArrowRight className="size-3.5" />
                   </button>
-                )}
-              </div>
-
-              {opportunityPings.length === 0 && matchingIntentPings.length === 0 ? (
-                <div className="surface-card rounded-3xl p-8 text-center">
-                  <p className="font-display text-base font-bold">No open opportunity Pings yet</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Share a Need, Offer, or Opportunity to coordinate with the network.
-                  </p>
-                  <Button asChild variant="hero" size="sm" className="mt-4 rounded-full">
-                    <Link to="/create">Share an Opportunity</Link>
-                  </Button>
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-5 md:grid-cols-2 items-start min-w-0 [&>*]:min-w-0">
-                  {(activeFilter === "opportunities"
-                    ? opportunityPings.length > 0
-                      ? opportunityPings
-                      : matchingIntentPings
-                    : (opportunityPings.length > 0 ? opportunityPings : matchingIntentPings).slice(
-                        0,
-                        4,
-                      )
-                  ).map((p) => (
-                    <PingCard key={p.id} ping={p} />
+
+                {/* Mobile horizontal carousel */}
+                <div className="flex gap-2.5 overflow-x-auto pb-1 scrollbar-none md:hidden">
+                  {people.slice(0, 8).map((person) => (
+                    <PeopleDiscoveryCard
+                      key={person.id}
+                      person={person}
+                      currentUserId={user?.id}
+                      followed={followedIds.has(person.id)}
+                      onFollowChanged={() => void refetchFollowed()}
+                      compact
+                    />
                   ))}
                 </div>
-              )}
-            </section>
-          )}
 
-          {/* D5. Popular PINGs, Relevant Projects & New PINGs */}
-          {(activeFilter === "all" || activeFilter === "pings") && (
-            <>
-              {activeFilter === "all" && popularPings.length > 0 && (
-                <section aria-labelledby="explore-popular-heading">
-                  <div className="mb-4">
-                    <h2
-                      id="explore-popular-heading"
-                      className="font-display text-xl font-bold tracking-tight flex items-center gap-2"
-                    >
-                      <Flame className="size-5 text-primary" />
-                      Popular PINGs &amp; Relevant projects
-                    </h2>
-                    <p className="text-xs text-muted-foreground">
-                      High-signal intentions and active builds gaining traction across the network.
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-1 gap-5 md:grid-cols-2 items-start min-w-0 [&>*]:min-w-0">
-                    {(projectPings.length >= 2 ? projectPings.slice(0, 4) : popularPings.slice(0, 4)).map(
-                      (p) => (
-                        <PingCard key={p.id} ping={p} />
-                      ),
-                    )}
-                  </div>
-                </section>
-              )}
-
-              <section aria-labelledby="explore-new-heading">
-                <div className="mb-4 flex items-center justify-between">
-                  <div>
-                    <h2
-                      id="explore-new-heading"
-                      className="font-display text-xl font-bold tracking-tight"
-                    >
-                      {activeFilter === "pings" ? "All Matching PINGs" : "New PINGs"}
-                    </h2>
-                    <p className="text-xs text-muted-foreground">
-                      Fresh intentions and updates published by the community.
-                    </p>
-                  </div>
+                {/* Desktop structured cards */}
+                <div className="hidden md:grid md:grid-cols-3 gap-4">
+                  {people.slice(0, 6).map((person) => (
+                    <PeopleDiscoveryCard
+                      key={person.id}
+                      person={person}
+                      currentUserId={user?.id}
+                      followed={followedIds.has(person.id)}
+                      onFollowChanged={() => void refetchFollowed()}
+                      onInspect={setInspectedPerson}
+                    />
+                  ))}
                 </div>
+              </section>
+            )}
 
-                {isFeedLoading && allPings.length === 0 ? (
-                  <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                    {[1, 2, 3, 4].map((i) => (
-                      <div key={i} className="surface-card h-48 animate-pulse rounded-3xl p-5" />
-                    ))}
-                  </div>
-                ) : isFeedError ? (
-                  <QueryErrorCard
-                    title="Couldn't load Explore Pings"
-                    description="A connection issue prevented loading public Pings. Try again below."
-                    error={feedError}
-                    onRetry={() => void refetchFeed()}
-                  />
-                ) : filteredPings.length === 0 ? (
-                  <div className="surface-card mx-auto mt-4 max-w-lg rounded-3xl p-10 text-center">
-                    <h3 className="font-display text-xl font-bold">
-                      {deferredQuery
-                        ? `No results match "${searchQuery.trim()}"`
-                        : "No Pings in this view yet"}
-                    </h3>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      {deferredQuery
-                        ? "Try searching for another skill, person, intention, or opportunity."
-                        : "Be the first to share an intention with the network."}
-                    </p>
-                    <div className="mt-5 flex justify-center gap-2">
-                      {deferredQuery && (
-                        <Button variant="outline" size="sm" onClick={() => setSearchQuery("")}>
-                          Clear search
-                        </Button>
-                      )}
-                      <Button asChild variant="hero" size="sm">
-                        <Link to="/create">Create a Ping</Link>
-                      </Button>
+            {/* Compact Hubs & Institutional Signals Preview */}
+            {(communities.length > 0 || institutionalSignals.length > 0) && (
+              <section className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {communities.length > 0 && (
+                  <div className="surface-card rounded-3xl border border-border/70 p-4 sm:p-5">
+                    <div className="mb-3 flex items-center justify-between">
+                      <h2 className="font-display text-base font-bold flex items-center gap-2">
+                        <Building2 className="size-4 text-primary" /> Active Hubs
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => setActiveFilter("communities")}
+                        className="text-xs font-semibold text-primary hover:underline"
+                      >
+                        Browse all
+                      </button>
                     </div>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 gap-5 md:grid-cols-2 items-start min-w-0 [&>*]:min-w-0">
-                    {(activeFilter === "pings" ? filteredPings : newPings).map((p) => (
-                      <PingCard key={p.id} ping={p} />
-                    ))}
+                    <div className="space-y-2">
+                      {communities.slice(0, 3).map((hub) => (
+                        <Link
+                          key={hub.id}
+                          to="/hubs/$slug"
+                          params={{ slug: hub.slug }}
+                          className="flex items-center justify-between gap-3 rounded-2xl border border-border/50 bg-secondary/35 px-3.5 py-2.5 hover:bg-secondary/70 transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-bold text-foreground">{hub.name}</p>
+                            <p className="truncate text-[11px] text-muted-foreground">
+                              {(hub.member_count ?? 0).toLocaleString()} members · {hub.category}
+                            </p>
+                          </div>
+                          <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
+                        </Link>
+                      ))}
+                    </div>
                   </div>
                 )}
-              </section>
-            </>
-          )}
 
-          <nav aria-label="Feed pages" className="pt-2 flex justify-center gap-3">
-            {pageNum > 0 && (
-              <Button asChild variant="outline">
-                <Link
-                  to={basePath}
-                  search={{ ...(category ? { c: category } : {}), page: pageNum - 1 }}
-                >
-                  Newer Pings
-                </Link>
-              </Button>
-            )}
-            {allPings.length === 60 && (
-              <Button asChild variant="outline">
-                <Link
-                  to={basePath}
-                  search={{ ...(category ? { c: category } : {}), page: pageNum + 1 }}
-                >
-                  Older Pings
-                </Link>
-              </Button>
-            )}
-          </nav>
-
-          <div className="pt-4">
-            <AriseCallout />
-          </div>
-        </div>
-
-        {/* Desktop Right Discovery Rail (lightweight shortcuts without embedding Clips player) */}
-        <aside className="hidden lg:flex flex-col gap-5 sticky top-6" aria-label="Discovery shortcuts">
-          {/* Clips Pointer Card (distinct product — opens /clips) */}
-          <div className="surface-card rounded-3xl p-5 border border-primary/25 bg-primary/5 space-y-3">
-            <div className="flex items-center gap-2">
-              <div className="flex size-9 items-center justify-center rounded-2xl bg-primary/15 text-primary">
-                <Clapperboard className="size-4" />
-              </div>
-              <div>
-                <h3 className="font-display text-sm font-bold text-foreground">Ping Clips</h3>
-                <p className="text-[11px] text-muted-foreground">Persistent short-form videos</p>
-              </div>
-            </div>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              Watch full-screen vertical creator videos on the dedicated Clips feed, separate from
-              temporary Moments.
-            </p>
-            <Button asChild size="sm" variant="hero" className="w-full rounded-full text-xs">
-              <Link to="/clips">
-                Open Clips <ArrowRight className="size-3.5" />
-              </Link>
-            </Button>
-          </div>
-
-          {/* Quick Institutional Signals Rail */}
-          <div className="surface-card rounded-3xl p-5 border border-border/70 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-sm font-bold flex items-center gap-1.5">
-                <Radio className="size-4 text-gold" /> Institutional Signals
-              </h3>
-              <Link
-                to="/inbox"
-                search={{ section: "signals" }}
-                className="text-[11px] font-semibold text-primary hover:underline"
-              >
-                All
-              </Link>
-            </div>
-            {institutionalSignals.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                Follow official broadcast channels from institutions in Inbox → Signals.
-              </p>
-            ) : (
-              <div className="space-y-2.5">
-                {institutionalSignals.slice(0, 3).map((sig) => (
-                  <Link
-                    key={sig.id}
-                    to="/signals/$slug"
-                    params={{ slug: sig.slug }}
-                    className="flex items-center justify-between gap-2 rounded-2xl p-2 -mx-2 hover:bg-secondary/60 transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-foreground truncate flex items-center gap-1">
-                        {sig.name}
-                        {sig.verified && (
-                          <span className="rounded-full bg-gold/15 text-gold border border-gold/30 px-1.5 py-0.2 text-[9px] font-bold">
-                            ✓
-                          </span>
-                        )}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground tabular-nums">
-                        {(sig.follower_count ?? 0).toLocaleString()} followers
-                      </p>
+                <div className="surface-card rounded-3xl border border-border/70 p-4 sm:p-5">
+                  <div className="mb-3 flex items-center justify-between">
+                    <h2 className="font-display text-base font-bold flex items-center gap-2">
+                      <Radio className="size-4 text-gold" /> Institutional Signals
+                    </h2>
+                    <Link
+                      to="/signals"
+                      className="text-xs font-semibold text-primary hover:underline"
+                    >
+                      View all
+                    </Link>
+                  </div>
+                  {institutionalSignals.length === 0 ? (
+                    <p className="text-xs text-muted-foreground py-3">
+                      Verified organizations publish official broadcasts through Signals.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {institutionalSignals.slice(0, 3).map((signal) => (
+                        <Link
+                          key={signal.id}
+                          to="/signals/$slug"
+                          params={{ slug: signal.slug }}
+                          className="flex items-center justify-between gap-3 rounded-2xl border border-border/50 bg-secondary/35 px-3.5 py-2.5 hover:bg-secondary/70 transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <p className="flex items-center gap-1.5 truncate text-xs font-bold text-foreground">
+                              <span className="truncate">{signal.name}</span>
+                              {signal.verified && (
+                                <ShieldCheck className="size-3.5 shrink-0 text-gold" />
+                              )}
+                            </p>
+                            <p className="truncate text-[11px] text-muted-foreground">
+                              {(signal.follower_count ?? 0).toLocaleString()} followers
+                            </p>
+                          </div>
+                          <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
+                        </Link>
+                      ))}
                     </div>
-                    <ArrowRight className="size-3.5 text-muted-foreground shrink-0" />
-                  </Link>
+                  )}
+                </div>
+              </section>
+            )}
+          </>
+        )}
+
+        {/* PINGS TAB */}
+        {activeFilter === "pings" && (
+          <section aria-label="Matching Pings">
+            {isFeedLoading && matchedPings.length === 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="surface-card h-44 animate-pulse rounded-3xl" />
+                ))}
+              </div>
+            ) : matchedPings.length === 0 ? (
+              <div className="surface-card rounded-3xl p-8 text-center">
+                <p className="font-display text-base font-bold">No matching Pings</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Try another search or publish a fresh Ping.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                {matchedPings.map((p) => (
+                  <PingCard key={p.id} ping={p} />
                 ))}
               </div>
             )}
-          </div>
+          </section>
+        )}
 
-          {/* Quick Hubs Rail */}
-          <div className="surface-card rounded-3xl p-5 border border-border/70 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-sm font-bold flex items-center gap-1.5">
-                <Building2 className="size-4 text-primary" /> Active Hubs
-              </h3>
+        {/* CLIPS TAB */}
+        {activeFilter === "clips" && (
+          <section aria-label="Discover Clips">
+            {isClipsLoading ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="aspect-[9/14] rounded-2xl bg-secondary/60 animate-pulse" />
+                ))}
+              </div>
+            ) : matchedClips.length === 0 ? (
+              <div className="surface-card rounded-3xl p-8 text-center space-y-3">
+                <Clapperboard className="mx-auto size-9 text-primary/70" />
+                <p className="font-display text-base font-bold">No Clips to show yet</p>
+                <p className="text-xs text-muted-foreground">
+                  Open Clips to watch or publish vertical short-form video on Ping.
+                </p>
+                <Button asChild size="sm" variant="hero" className="rounded-full">
+                  <Link to="/clips">Open Clips</Link>
+                </Button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                {matchedClips.map((clip) => (
+                  <MosaicClipTile key={clip.id} clip={clip} featured={false} />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* PEOPLE TAB */}
+        {activeFilter === "people" && (
+          <section aria-label="People directory">
+            {isPeopleLoading ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <div key={i} className="surface-card h-40 animate-pulse rounded-3xl" />
+                ))}
+              </div>
+            ) : isPeopleError ? (
+              <QueryErrorCard
+                compact
+                title="Couldn't load people directory"
+                error={peopleError}
+                onRetry={() => void refetchPeople()}
+              />
+            ) : people.length === 0 ? (
+              <div className="surface-card rounded-3xl p-8 text-center">
+                <p className="font-display text-base font-bold">No matching people found</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Try another name or @handle.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {people.map((person) => (
+                  <PeopleDiscoveryCard
+                    key={person.id}
+                    person={person}
+                    currentUserId={user?.id}
+                    followed={followedIds.has(person.id)}
+                    onFollowChanged={() => void refetchFollowed()}
+                    onInspect={setInspectedPerson}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* MOMENTS TAB */}
+        {activeFilter === "moments" && (
+          <section
+            aria-label="Moments discovery"
+            className="surface-card rounded-3xl border border-border/75 p-4 sm:p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-base font-bold flex items-center gap-2">
+                <Sparkles className="size-4 text-primary" /> 24-Hour Moments
+              </h2>
               <Link
                 to="/inbox"
-                search={{ section: "hubs" }}
-                className="text-[11px] font-semibold text-primary hover:underline"
+                search={{ section: "moments" } as any}
+                className="text-xs font-semibold text-primary hover:underline"
               >
-                All
+                Open in Inbox
               </Link>
             </div>
-            {communities.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                Discover collaborative group Hubs in Inbox → Hubs.
-              </p>
+            <MomentsTray />
+            <DiscoverableMomentsFeed />
+          </section>
+        )}
+
+        {/* HUBS / COMMUNITIES TAB */}
+        {activeFilter === "communities" && (
+          <section aria-label="Community Hubs">
+            {isCommunitiesError ? (
+              <QueryErrorCard
+                compact
+                title="Couldn't load Hubs"
+                error={communitiesError}
+                onRetry={() => void refetchCommunities()}
+              />
+            ) : communities.length === 0 ? (
+              <div className="surface-card rounded-3xl p-8 text-center space-y-3">
+                <Building2 className="mx-auto size-9 text-primary/70" />
+                <p className="font-display text-base font-bold">No Hubs found</p>
+                <Button asChild size="sm" variant="hero" className="rounded-full">
+                  <Link to="/hubs/create">Create a Hub</Link>
+                </Button>
+              </div>
             ) : (
-              <div className="space-y-2.5">
-                {communities.slice(0, 3).map((hub) => (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {communities.map((hub) => (
                   <Link
                     key={hub.id}
                     to="/hubs/$slug"
                     params={{ slug: hub.slug }}
-                    className="flex items-center justify-between gap-2 rounded-2xl p-2 -mx-2 hover:bg-secondary/60 transition-colors"
+                    className="surface-card lift flex flex-col justify-between rounded-3xl p-5"
                   >
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-foreground truncate">{hub.name}</p>
-                      <p className="text-[11px] text-muted-foreground tabular-nums">
-                        {(hub.member_count ?? 0).toLocaleString()} members
-                      </p>
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-base font-bold truncate">
+                          {hub.name}
+                        </span>
+                        <span className="shrink-0 rounded-full bg-secondary px-2.5 py-0.5 text-[10px] font-semibold capitalize">
+                          {hub.category}
+                        </span>
+                      </div>
+                      {hub.tagline && (
+                        <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground">
+                          {hub.tagline}
+                        </p>
+                      )}
                     </div>
-                    <ArrowRight className="size-3.5 text-muted-foreground shrink-0" />
+                    <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3 text-xs">
+                      <span className="text-muted-foreground tabular-nums">
+                        {(hub.member_count ?? 0).toLocaleString()} members
+                      </span>
+                      <span className="font-semibold text-primary">Open Hub →</span>
+                    </div>
                   </Link>
                 ))}
               </div>
             )}
-          </div>
-        </aside>
+          </section>
+        )}
+
+        {/* SIGNALS TAB */}
+        {activeFilter === "signals" && (
+          <section aria-label="Institutional Signals">
+            {isSignalsLoading ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {[0, 1].map((i) => (
+                  <div key={i} className="surface-card h-36 animate-pulse rounded-3xl" />
+                ))}
+              </div>
+            ) : isSignalsError ? (
+              <QueryErrorCard
+                compact
+                title="Couldn't load Institutional Signals"
+                error={signalsError}
+                onRetry={() => void refetchSignals()}
+              />
+            ) : institutionalSignals.length === 0 ? (
+              <div className="surface-card rounded-3xl p-8 text-center space-y-3">
+                <Radio className="mx-auto size-9 text-gold" />
+                <p className="font-display text-base font-bold">No Signals found</p>
+                <Button asChild size="sm" variant="outline" className="rounded-full">
+                  <Link to="/signals">Browse Signals</Link>
+                </Button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {institutionalSignals.map((signal) => (
+                  <Link
+                    key={signal.id}
+                    to="/signals/$slug"
+                    params={{ slug: signal.slug }}
+                    className="surface-card lift flex flex-col justify-between rounded-3xl p-5"
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="size-11 shrink-0 overflow-hidden rounded-2xl bg-secondary flex items-center justify-center">
+                        {signal.avatar_url ? (
+                          <ResolvedMomentThumb
+                            mediaUrl={signal.avatar_url}
+                            mediaType="image"
+                            alt={signal.name}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <Radio className="size-5 text-gold" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-display text-base font-bold truncate">
+                            {signal.name}
+                          </span>
+                          {signal.verified && (
+                            <ShieldCheck className="size-4 text-gold shrink-0" />
+                          )}
+                        </div>
+                        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                          {signal.tagline ||
+                            signal.description ||
+                            "Official institutional broadcast channel."}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3 text-xs">
+                      <span className="text-muted-foreground tabular-nums">
+                        {(signal.follower_count ?? 0).toLocaleString()} followers
+                      </span>
+                      <span className="font-semibold text-primary">View Broadcasts →</span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* OPPORTUNITIES TAB */}
+        {activeFilter === "opportunities" && (
+          <section aria-label="Open Opportunities">
+            {opportunityPings.length === 0 ? (
+              <div className="surface-card rounded-3xl p-8 text-center space-y-3">
+                <Compass className="mx-auto size-9 text-gold" />
+                <p className="font-display text-base font-bold">No open opportunities yet</p>
+                <p className="text-xs text-muted-foreground">
+                  Share a Need, Offer, or Opportunity to connect with builders.
+                </p>
+                <Button asChild size="sm" variant="hero" className="rounded-full">
+                  <Link to="/create">Post an Opportunity</Link>
+                </Button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                {opportunityPings.map((p) => (
+                  <PingCard key={p.id} ping={p} />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
       </div>
 
-      {/* Reusable Cascading Profile Inspection Drawer */}
+      {/* Quick Profile Inspection Drawer */}
       {inspectedPerson && (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex justify-end bg-background/40 backdrop-blur-xs"
           onClick={() => setInspectedPerson(null)}
         >
           <div
-            className="h-full w-full max-w-sm bg-card shadow-lift border-l border-border"
+            className="h-full w-full max-w-md bg-card shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <CascadingProfilePanel
               profile={inspectedPerson}
               onClose={() => setInspectedPerson(null)}
-              onStartChat={async (targetUserId) => {
-                if (!user) {
-                  navigate({ to: "/login", search: { next: basePath } });
-                  return;
-                }
-                try {
-                  const convId = await startChat.mutateAsync(targetUserId);
-                  setInspectedPerson(null);
-                  navigate({ to: "/messages", search: { conversationId: convId } });
-                } catch {
-                  toast.error("Couldn't start conversation.");
-                }
-              }}
+              onStartChat={
+                user && user.id !== inspectedPerson.id
+                  ? (targetUserId) => {
+                      void startChat.mutateAsync(targetUserId).then((convId) => {
+                        setInspectedPerson(null);
+                        navigate({ to: "/messages", search: { conversationId: convId } });
+                      });
+                    }
+                  : undefined
+              }
             />
           </div>
         </div>

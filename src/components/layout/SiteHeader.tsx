@@ -2,43 +2,24 @@ import { useCallback, useEffect, useMemo } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   Bell,
-  Plus,
-  LogOut,
-  Settings,
-  User,
-  Users,
-  Building2,
-  Inbox,
-  Radio,
-  MessageSquare,
-  BarChart3,
-  Coins,
-  Crown,
-  Flame,
-  GraduationCap,
-  Megaphone,
   Heart,
+  Menu,
   MessageCircle,
+  Plus,
   UserPlus,
-  Sparkles,
-  Code2,
 } from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
-import { checkAdminAccess } from "@/lib/admin.functions";
 import { Button } from "@/components/ui/button";
 import { QueryErrorCard } from "@/components/QueryErrorCard";
 import { markIntentionalSignOut, useAuth } from "@/lib/auth";
 import { useFocusedWorkspace } from "@/lib/draft-store";
-import { isNative } from "@/lib/native";
 import { buildInternalNavigateOptions } from "@/lib/site";
 import { markWelcomeSeen } from "@/lib/pathways";
 import { useNavOverlay } from "@/lib/nav-overlay";
 import { signOutFirebase } from "@/lib/firebase";
 import { clearSessionRestoredFlag } from "@/lib/telemetry";
 import { useInboxRealtime, userConversationsQuery } from "@/lib/messages";
-import { dotSummaryQuery } from "@/lib/economy";
 import {
   fetchUnifiedNotifications,
   groupNotifications,
@@ -52,17 +33,9 @@ import {
 } from "@/lib/push-notifications";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
-import { FounderAvatar } from "@/components/ping/Avatar";
 import { BrandLogo } from "@/components/BrandLogo";
 import { Notifications } from "@/components/notifications/Notifications";
-import { isClipsPath, isExplorePath, isInboxPath } from "./BottomNav";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { isClipsPath, isExplorePath, isHomePath, isInboxPath } from "./BottomNav";
 import {
   Sheet,
   SheetContent,
@@ -185,14 +158,15 @@ export function useNotificationsState(userId?: string) {
 }
 
 const navLink =
-  "rounded-full px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground";
+  "rounded-full px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground";
 
 export function SiteHeader() {
   const { user, profile, ready } = useAuth();
   const { pathname } = useLocation();
   const { openOverlay, closeOverlays, isOpen, onOpenChangeFor } = useNavOverlay();
   const focusedWorkspace = useFocusedWorkspace();
-  const signOut = useSignOut();
+
+  const inHome = isHomePath(pathname);
   const inExplore = isExplorePath(pathname);
   const inClips = isClipsPath(pathname);
   const inInbox = isInboxPath(pathname);
@@ -203,18 +177,8 @@ export function SiteHeader() {
 
   useInboxRealtime(user?.id);
 
-  const verifyAdmin = useServerFn(checkAdminAccess);
-  const admin = useQuery({
-    queryKey: ["admin-access", user?.id],
-    queryFn: async () => (isNative ? { isAdmin: false } : verifyAdmin()),
-    enabled: ready && !!user,
-    retry: false,
-    staleTime: 0,
-  });
-
   const { data: conversations = [] } = useQuery(userConversationsQuery(user?.id));
   const unreadMessages = conversations.reduce((sum, c) => sum + (c.unread_count ?? 0), 0);
-  const { data: dotSummary } = useQuery(dotSummaryQuery(user?.id));
   const {
     notifications,
     hasUnread: hasUnreadNotifications,
@@ -232,29 +196,41 @@ export function SiteHeader() {
     }
   }, [notificationsOpen, isNotifLoading, isNotifError, markSeen]);
 
+  // On Clips mobile, the full-bleed vertical player owns its own compact translucent top chrome
+  const hideOnMobileClips = inClips;
+
   return (
     <>
       <header
         className={cn(
-          "sticky top-0 z-50 px-3 pt-[max(0.625rem,env(safe-area-inset-top))] sm:px-5 lg:hidden",
+          "sticky top-0 z-40 border-b border-border/50 bg-background/90 backdrop-blur-xl pt-[env(safe-area-inset-top)] lg:hidden christmas:border-b-[#E7D5D0] christmas:bg-[#FFFBF9]/92 christmas:shadow-[0_1px_0_rgba(207,169,84,0.22)]",
           focusedWorkspace && "hidden md:block",
+          hideOnMobileClips && "hidden md:block",
         )}
       >
-        <div className="glass mx-auto flex h-14 max-w-6xl items-center justify-between rounded-full px-4 sm:px-6">
+        <div className="mx-auto flex h-13 max-w-6xl items-center justify-between gap-2 px-3.5 sm:px-5">
           <Wordmark />
 
-          <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
+          {/* Tablet Primary Navigation (md to lg) */}
+          <nav className="hidden items-center gap-0.5 md:flex" aria-label="Main">
+            <Link
+              to="/"
+              aria-current={inHome ? "page" : undefined}
+              className={cn(navLink, inHome && "bg-secondary text-foreground font-semibold")}
+            >
+              Home
+            </Link>
             <Link
               to="/explore"
               aria-current={inExplore ? "page" : undefined}
-              className={cn(navLink, inExplore && "text-foreground bg-secondary")}
+              className={cn(navLink, inExplore && "bg-secondary text-foreground font-semibold")}
             >
               Explore
             </Link>
             <Link
               to="/clips"
               aria-current={inClips ? "page" : undefined}
-              className={cn(navLink, inClips && "text-foreground bg-secondary")}
+              className={cn(navLink, inClips && "bg-secondary text-foreground font-semibold")}
             >
               Clips
             </Link>
@@ -264,7 +240,7 @@ export function SiteHeader() {
               aria-current={inInbox ? "page" : undefined}
               className={cn(
                 `${navLink} relative inline-flex items-center gap-1.5`,
-                inInbox && "text-foreground bg-secondary",
+                inInbox && "bg-secondary text-foreground font-semibold",
               )}
             >
               Inbox
@@ -279,7 +255,10 @@ export function SiteHeader() {
                 to="/@{$username}"
                 params={{ username: profile.username }}
                 aria-current={isProfileActive ? "page" : undefined}
-                className={cn(navLink, isProfileActive && "text-foreground bg-secondary")}
+                className={cn(
+                  navLink,
+                  isProfileActive && "bg-secondary text-foreground font-semibold",
+                )}
               >
                 Profile
               </Link>
@@ -287,204 +266,67 @@ export function SiteHeader() {
               <Link
                 to={user ? "/settings" : "/login"}
                 aria-current={isProfileActive ? "page" : undefined}
-                className={cn(navLink, isProfileActive && "text-foreground bg-secondary")}
+                className={cn(
+                  navLink,
+                  isProfileActive && "bg-secondary text-foreground font-semibold",
+                )}
               >
                 Profile
               </Link>
             )}
           </nav>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            {/* Notification Access */}
+          {/* Compact Utility Actions: Create (+), Notifications, More */}
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => openOverlay("create")}
+              data-testid="header-create-button"
+              className="flex size-10 items-center justify-center rounded-full bg-lime text-lime-foreground shadow-soft transition-transform active:scale-95"
+              aria-label="Create new"
+              title="Create new"
+            >
+              <Plus className="size-5 stroke-[2.5]" />
+            </button>
+
             <button
               type="button"
               onClick={() => openOverlay("notifications")}
-              className="relative flex size-11 sm:size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground transition-all"
+              className="relative flex size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
               aria-label="Notifications"
               title="Notifications"
             >
-              <Bell className="size-4" />
+              <Bell className="size-[19px]" />
               {hasUnreadNotifications && (
                 <span
                   data-testid="notifications-unread-dot"
-                  className="absolute top-1.5 right-1.5 size-2 rounded-full bg-lime ring-2 ring-card"
+                  className="absolute top-2 right-2 size-2 rounded-full bg-lime ring-2 ring-background"
                   aria-hidden="true"
                 />
               )}
             </button>
 
-            {/* Mobile compact Sign in CTA when signed out */}
+            <button
+              type="button"
+              onClick={() => openOverlay("more")}
+              data-testid="header-more-button"
+              className="flex size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+              aria-label="More menu"
+              title="More"
+            >
+              <Menu className="size-5" />
+            </button>
+
             {ready && !user && (
               <Button
                 asChild
                 size="sm"
-                variant="hero"
-                className="h-8 rounded-full px-3 text-xs md:hidden"
+                variant="outline"
+                className="ml-1 hidden h-8 rounded-full px-3 text-xs font-semibold md:inline-flex"
               >
                 <Link to="/login">Sign in</Link>
               </Button>
             )}
-
-            <div className="hidden items-center gap-2 md:flex">
-              {ready && user ? (
-                <>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="hero"
-                    onClick={() => openOverlay("create")}
-                  >
-                    <Plus /> Create
-                  </Button>
-                  <DropdownMenu
-                    open={isOpen("header-account")}
-                    onOpenChange={onOpenChangeFor("header-account")}
-                  >
-                    <DropdownMenuTrigger
-                      className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      aria-label="Account menu"
-                    >
-                      <FounderAvatar
-                        name={profile?.display_name || profile?.username || "You"}
-                        src={profile?.avatar_url}
-                        size="sm"
-                      />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-56 rounded-2xl p-1.5">
-                      {profile && (
-                        <DropdownMenuItem asChild className="rounded-xl">
-                          <Link
-                            to="/@{$username}"
-                            params={{ username: profile.username }}
-                            onClick={closeOverlays}
-                          >
-                            <User /> My profile
-                          </Link>
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem asChild className="rounded-xl">
-                        <Link
-                          to="/balance"
-                          onClick={closeOverlays}
-                          className="flex items-center justify-between"
-                        >
-                          <span className="flex items-center gap-2">
-                            <Coins className="size-4 text-gold" /> DOT Balance
-                          </span>
-                          {dotSummary && (
-                            <span className="rounded-full bg-gold/15 text-gold border border-gold/30 px-2 py-0.5 text-[10px] font-bold tabular-nums">
-                              {dotSummary.wallet.balance}
-                            </span>
-                          )}
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild className="rounded-xl">
-                        <Link to="/analytics" onClick={closeOverlays}>
-                          <BarChart3 className="text-primary" /> Analytics
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild className="rounded-xl">
-                        <Link to="/upgrades" onClick={closeOverlays}>
-                          <Crown className="text-gold" /> Membership &amp; Plans
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild className="rounded-xl">
-                        <Link to="/learn" onClick={closeOverlays}>
-                          <GraduationCap className="text-primary" /> Ping Learn
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild className="rounded-xl">
-                        <Link to="/spotlight" onClick={closeOverlays}>
-                          <Flame className="text-amber-500" /> Ping Spotlight
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild className="rounded-xl">
-                        <Link to="/affiliates" onClick={closeOverlays}>
-                          <Sparkles className="text-primary" /> Ping Affiliates
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild className="rounded-xl">
-                        <Link to="/boosts" onClick={closeOverlays}>
-                          <Megaphone className="text-gold" /> Boost Campaigns
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem asChild className="rounded-xl">
-                        <Link to="/inbox" search={{}} onClick={closeOverlays}>
-                          <Inbox /> Inbox
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild className="rounded-xl">
-                        <Link to="/messages" onClick={closeOverlays}>
-                          <MessageSquare /> Chats
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild className="rounded-xl">
-                        <Link to="/inbox" search={{ section: "hubs" }} onClick={closeOverlays}>
-                          <Users /> Hubs
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild className="rounded-xl">
-                        <Link to="/inbox" search={{ section: "moments" }} onClick={closeOverlays}>
-                          <Sparkles /> Moments
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild className="rounded-xl">
-                        <Link to="/inbox" search={{ section: "signals" }} onClick={closeOverlays}>
-                          <Radio /> Signals
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild className="rounded-xl">
-                        <Link to="/business" onClick={closeOverlays}>
-                          <Building2 /> Business Suite
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild className="rounded-xl">
-                        <Link to="/griot" onClick={closeOverlays}>
-                          <Sparkles className="text-primary" /> GRIOT AI
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild className="rounded-xl">
-                        <Link to="/developers" onClick={closeOverlays}>
-                          <Code2 /> Developer Platform
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild className="rounded-xl">
-                        <Link to="/settings" onClick={closeOverlays}>
-                          <Settings /> Settings
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      {admin.data?.isAdmin && (
-                        <DropdownMenuItem asChild className="rounded-xl">
-                          <Link to="/admin" onClick={closeOverlays}>
-                            <Settings /> Administration
-                          </Link>
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem
-                        onSelect={() => {
-                          closeOverlays();
-                          signOut();
-                        }}
-                        className="rounded-xl text-destructive"
-                      >
-                        <LogOut /> Log out
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </>
-              ) : (
-                <>
-                  <Link to="/login" className={navLink}>
-                    Log in
-                  </Link>
-                  <Button asChild size="sm" variant="hero">
-                    <Link to="/signup">Join PING</Link>
-                  </Button>
-                </>
-              )}
-            </div>
           </div>
         </div>
       </header>

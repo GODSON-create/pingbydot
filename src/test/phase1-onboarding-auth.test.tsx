@@ -274,7 +274,7 @@ describe("Phase 1 Onboarding, Welcome Experience & Primary Google Auth", () => {
     expect(loginSrc).toContain("Welcome back!");
     expect(footerSrc).toContain('to="/welcome"');
     expect(headerSrc).toContain('to="/login"');
-    expect(headerSrc).toContain("md:hidden");
+    expect(headerSrc).toContain("lg:hidden");
     expect(indexSrc).toContain("max-h-[90dvh] overflow-y-auto");
     expect(indexSrc).toContain("WelcomeCarousel");
     expect(authShellSrc).toContain('to="/welcome"');

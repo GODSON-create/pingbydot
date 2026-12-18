@@ -954,7 +954,22 @@ export function shouldHideSiteFooter(params: {
     !searchStr.includes("section=hubs") &&
     !searchStr.includes("section=signals");
 
+  const isCoreAppWorkspace =
+    pathname === "/" ||
+    pathname === "/explore" ||
+    pathname.startsWith("/explore/") ||
+    pathname === "/clips" ||
+    pathname.startsWith("/clips/") ||
+    pathname === "/inbox" ||
+    pathname.startsWith("/inbox/") ||
+    pathname.startsWith("/hubs") ||
+    pathname.startsWith("/signals") ||
+    pathname.startsWith("/create") ||
+    pathname.startsWith("/p/") ||
+    pathname.startsWith("/@");
+
   return (
+    isCoreAppWorkspace ||
     pathname.startsWith("/messages") ||
     pathname.startsWith("/chats") ||
     inInboxChats ||

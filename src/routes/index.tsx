@@ -6,7 +6,7 @@ import { PingMark } from "@/components/BrandLogo";
 import { useAuth } from "@/lib/auth";
 import { feedQuery } from "@/lib/pings";
 import { WelcomeCarousel } from "@/components/onboarding/WelcomeCarousel";
-import { ExploreDiscoveryView } from "@/components/explore/ExploreDiscoveryView";
+import { HomeFeedView } from "@/components/home/HomeFeedView";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { hasSeenWelcome, markWelcomeSeen } from "@/lib/pathways";
 
@@ -39,16 +39,16 @@ export const Route = createFileRoute("/")({
     context.queryClient.ensureQueryData(feedQuery(deps.cat, deps.page)),
   head: () =>
     pageHead({
-      title: "Ping by DOT — Explore People, Moments, Hubs, Signals & Clips",
+      title: "Ping — Home Feed",
       description:
-        "Discover people, Moments, Hubs, institutional Signals, open opportunities, and persistent short-form Clips on Ping by DOT.",
+        "Follow builders, share Pings and Moments, and stay connected with your network on Ping.",
       path: "/",
       card: "summary_large_image",
     }),
-  component: ExploreLandingRoute,
+  component: HomeLandingRoute,
 });
 
-function ExploreLandingRoute() {
+function HomeLandingRoute() {
   const { user, ready } = useAuth();
   const search = Route.useSearch();
   const initialPings = Route.useLoaderData();
@@ -88,17 +88,12 @@ function ExploreLandingRoute() {
     );
   }
 
-  const resolvedFilter =
-    search.filter ?? (search.tab === "opportunities" ? "opportunities" : undefined);
-
   return (
     <>
-      <ExploreDiscoveryView
-        basePath="/"
+      <HomeFeedView
         initialPings={initialPings}
+        initialTab={search.tab === "following" ? "following" : "foryou"}
         category={search.c ?? null}
-        initialFilter={resolvedFilter}
-        initialQuery={search.q ?? ""}
         pageNum={search.page ?? 0}
         onOpenIntroSlides={() => setWelcomeModalOpen(true)}
       />

@@ -377,7 +377,7 @@ function Login() {
           <Link
             to="/signup"
             search={{ next }}
-            className="font-semibold text-[#138A4B] hover:underline underline-offset-4 dark:text-[#C7F36B]"
+            className="font-semibold text-[#138A4B] hover:underline underline-offset-4 dark:text-[#C7F36B] christmas:text-[#8A1826]"
           >
             Sign up
           </Link>
@@ -464,13 +464,13 @@ function Login() {
                 setRememberMe(e.target.checked);
                 writeRememberMePreference(e.target.checked);
               }}
-              className="size-4 rounded border-border accent-[#138A4B]"
+              className="size-4 rounded border-border accent-[#138A4B] christmas:accent-[#8A1826]"
             />
             <span>Remember me</span>
           </label>
           <Link
             to="/forgot-password"
-            className="font-semibold text-[#138A4B] hover:underline underline-offset-4 dark:text-[#C7F36B]"
+            className="font-semibold text-[#138A4B] hover:underline underline-offset-4 dark:text-[#C7F36B] christmas:text-[#8A1826]"
           >
             Forgot password?
           </Link>
@@ -501,7 +501,7 @@ function Login() {
           type="submit"
           size="lg"
           disabled={pending || callbackPending}
-          className="h-12 w-full rounded-full bg-[#101B17] text-sm font-semibold text-white shadow-[0_12px_26px_-10px_rgba(16,27,23,0.55)] transition-all hover:bg-[#173C32] active:scale-[0.99] dark:bg-[#C7F36B] dark:text-[#0B221A] dark:hover:bg-[#d5f787]"
+          className="h-12 w-full rounded-full bg-[#101B17] text-sm font-semibold text-white shadow-[0_12px_26px_-10px_rgba(16,27,23,0.55)] transition-all hover:bg-[#173C32] active:scale-[0.99] dark:bg-[#C7F36B] dark:text-[#0B221A] dark:hover:bg-[#d5f787] christmas:bg-[#7C1320] christmas:text-white christmas:shadow-[0_14px_28px_-10px_rgba(107,14,26,0.52)] christmas:hover:bg-[#5E0D17]"
         >
           {pending ? "Signing in…" : "Sign in"}
         </Button>

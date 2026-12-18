@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { CHRISTMAS_THEME_ENABLED, sanitizeSeasonalTheme } from "@/lib/christmas-theme";
 
-export type Theme = "light" | "dark" | "system";
-export type ResolvedTheme = "light" | "dark";
-export type ThemePreset = "obsidian" | "midnight" | "emerald" | "light";
+export type Theme = "light" | "dark" | "christmas" | "system";
+export type ResolvedTheme = "light" | "dark" | "christmas";
+export type ThemePreset = "obsidian" | "midnight" | "emerald" | "light" | "christmas";
 export type AccentPreset = "ping-green" | "emerald" | "gold" | "cyan";
 export type MediaAutoplayMode = "always" | "wifi_only" | "off";
 export type TextScale = "compact" | "default" | "large";
@@ -13,6 +14,7 @@ export interface AppearancePreferences {
   preset: ThemePreset;
   accent: AccentPreset;
   reducedMotion: boolean;
+  snowfall: boolean;
   mediaAutoplay: MediaAutoplayMode;
   textScale: TextScale;
 }
@@ -22,6 +24,7 @@ export const DEFAULT_APPEARANCE: AppearancePreferences = {
   preset: "obsidian",
   accent: "ping-green",
   reducedMotion: false,
+  snowfall: true,
   mediaAutoplay: "wifi_only",
   textScale: "default",
 };
@@ -31,10 +34,11 @@ export interface CuratedThemeOption {
   name: string;
   description: string;
   baseTheme: Theme;
+  badge?: string;
   swatches: { bg: string; card: string; primary: string; text: string };
 }
 
-export const CURATED_THEME_OPTIONS: readonly CuratedThemeOption[] = [
+const ALL_CURATED_THEME_OPTIONS: readonly CuratedThemeOption[] = [
   {
     id: "obsidian",
     name: "Obsidian",
@@ -65,6 +69,14 @@ export const CURATED_THEME_OPTIONS: readonly CuratedThemeOption[] = [
     swatches: { bg: "#FBF8F1", card: "#FFFEFA", primary: "#173C32", text: "#182822" },
   },
   {
+    id: "christmas",
+    name: "Christmas",
+    badge: "Limited Edition",
+    description: "Deep oxblood, snow-white cards, gentle winter snowfall, and warm champagne gold.",
+    baseTheme: "christmas",
+    swatches: { bg: "#6B0E1A", card: "#FFFFFF", primary: "#8A1826", text: "#2A0B10" },
+  },
+  {
     id: "system",
     name: "System Default",
     description: "Automatically follows your operating system appearance preference.",
@@ -72,6 +84,10 @@ export const CURATED_THEME_OPTIONS: readonly CuratedThemeOption[] = [
     swatches: { bg: "#171B18", card: "#FBF8F1", primary: "#C7F36B", text: "#F4F2E9" },
   },
 ] as const;
+
+export const CURATED_THEME_OPTIONS: readonly CuratedThemeOption[] = CHRISTMAS_THEME_ENABLED
+  ? ALL_CURATED_THEME_OPTIONS
+  : ALL_CURATED_THEME_OPTIONS.filter((opt) => opt.id !== "christmas");
 
 export const CURATED_ACCENT_OPTIONS: ReadonlyArray<{
   id: AccentPreset;
@@ -91,9 +107,10 @@ interface ThemeContextType {
   preset: ThemePreset;
   accent: AccentPreset;
   reducedMotion: boolean;
+  snowfall: boolean;
   mediaAutoplay: MediaAutoplayMode;
   textScale: TextScale;
-  setTheme: (theme: Theme) => void;
+  setTheme: (theme: Theme, userId?: string | null) => void;
   setPreset: (preset: ThemePreset | "system", userId?: string | null) => void;
   updateAppearance: (patch: Partial<AppearancePreferences>, userId?: string | null) => void;
 }
@@ -104,6 +121,7 @@ const ThemeContext = createContext<ThemeContextType>({
   preset: "obsidian",
   accent: "ping-green",
   reducedMotion: false,
+  snowfall: true,
   mediaAutoplay: "wifi_only",
   textScale: "default",
   setTheme: () => {},
@@ -114,7 +132,7 @@ const ThemeContext = createContext<ThemeContextType>({
 const THEME_STORAGE_KEY = "ping-theme";
 const APPEARANCE_STORAGE_KEY = "ping-appearance-v2";
 
-export function getSystemTheme(): ResolvedTheme {
+export function getSystemTheme(): "light" | "dark" {
   if (typeof window === "undefined") return "light";
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
@@ -122,19 +140,20 @@ export function getSystemTheme(): ResolvedTheme {
 export function sanitizeAppearancePreferences(raw: unknown): AppearancePreferences {
   if (!raw || typeof raw !== "object") return DEFAULT_APPEARANCE;
   const obj = raw as Record<string, unknown>;
-  const theme: Theme =
-    obj["theme"] === "light" || obj["theme"] === "dark" || obj["theme"] === "system"
-      ? obj["theme"]
-      : "system";
+  const theme: Theme = sanitizeSeasonalTheme(obj["theme"], CHRISTMAS_THEME_ENABLED);
+  const rawPreset = obj["preset"];
   const preset: ThemePreset =
-    obj["preset"] === "obsidian" ||
-    obj["preset"] === "midnight" ||
-    obj["preset"] === "emerald" ||
-    obj["preset"] === "light"
-      ? obj["preset"]
-      : theme === "light"
+    rawPreset === "obsidian" || rawPreset === "midnight" || rawPreset === "emerald"
+      ? rawPreset
+      : rawPreset === "light"
         ? "light"
-        : "obsidian";
+        : rawPreset === "christmas" && CHRISTMAS_THEME_ENABLED
+          ? "christmas"
+          : theme === "light"
+            ? "light"
+            : theme === "christmas"
+              ? "christmas"
+              : "obsidian";
   const accent: AccentPreset =
     obj["accent"] === "ping-green" ||
     obj["accent"] === "emerald" ||
@@ -158,6 +177,7 @@ export function sanitizeAppearancePreferences(raw: unknown): AppearancePreferenc
     preset,
     accent,
     reducedMotion: obj["reducedMotion"] === true,
+    snowfall: obj["snowfall"] !== false,
     mediaAutoplay,
     textScale,
   };
@@ -187,11 +207,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         setPrefs(sanitizeAppearancePreferences(JSON.parse(storedV2)));
       } else {
         const legacy = localStorage.getItem(THEME_STORAGE_KEY);
-        if (legacy === "light" || legacy === "dark" || legacy === "system") {
+        const sanitizedLegacy = sanitizeSeasonalTheme(legacy, CHRISTMAS_THEME_ENABLED);
+        if (legacy === "light" || legacy === "dark" || legacy === "christmas" || legacy === "system") {
           setPrefs({
             ...DEFAULT_APPEARANCE,
-            theme: legacy,
-            preset: legacy === "light" ? "light" : "obsidian",
+            theme: sanitizedLegacy,
+            preset:
+              sanitizedLegacy === "light"
+                ? "light"
+                : sanitizedLegacy === "christmas"
+                  ? "christmas"
+                  : "obsidian",
           });
         }
       }
@@ -211,29 +237,40 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setResolvedTheme(activeResolved);
 
       if (activeResolved === "dark") {
+        root.classList.remove("christmas");
         root.classList.add("dark");
         root.style.colorScheme = "dark";
-        root.dataset["themePreset"] = prefs.preset === "light" ? "obsidian" : prefs.preset;
+        root.dataset["themePreset"] =
+          prefs.preset === "light" || prefs.preset === "christmas" ? "obsidian" : prefs.preset;
+      } else if (activeResolved === "christmas") {
+        root.classList.remove("dark");
+        root.classList.add("christmas");
+        root.style.colorScheme = "light";
+        root.dataset["themePreset"] = "christmas";
       } else {
         root.classList.remove("dark");
+        root.classList.remove("christmas");
         root.style.colorScheme = "light";
         root.dataset["themePreset"] = "light";
       }
 
       root.dataset["accent"] = prefs.accent;
       root.dataset["reducedMotion"] = prefs.reducedMotion ? "true" : "false";
+      root.dataset["snowfall"] = prefs.snowfall ? "true" : "false";
       root.dataset["textScale"] = prefs.textScale;
 
       const themeMeta = document.querySelector('meta[name="theme-color"]');
       if (themeMeta) {
         const color =
-          activeResolved === "light"
-            ? "#173C32"
-            : prefs.preset === "midnight"
-              ? "#0A0E17"
-              : prefs.preset === "emerald"
-                ? "#071410"
-                : "#090b0a";
+          activeResolved === "christmas"
+            ? "#6B0E1A"
+            : activeResolved === "light"
+              ? "#173C32"
+              : prefs.preset === "midnight"
+                ? "#0A0E17"
+                : prefs.preset === "emerald"
+                  ? "#071410"
+                  : "#090b0a";
         themeMeta.setAttribute("content", color);
       }
     };
@@ -265,20 +302,37 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const setTheme = (nextTheme: Theme) => {
-    updateAppearance({
-      theme: nextTheme,
-      ...(nextTheme === "light"
-        ? { preset: "light" }
-        : nextTheme === "dark" && prefs.preset === "light"
-          ? { preset: "obsidian" }
-          : {}),
-    });
+  const setTheme = (nextTheme: Theme, userId?: string | null) => {
+    const safeTheme = sanitizeSeasonalTheme(nextTheme, CHRISTMAS_THEME_ENABLED);
+    updateAppearance(
+      {
+        theme: safeTheme,
+        ...(safeTheme === "light"
+          ? { preset: "light" }
+          : safeTheme === "christmas"
+            ? { preset: "christmas" }
+            : safeTheme === "dark" && (prefs.preset === "light" || prefs.preset === "christmas")
+              ? { preset: "obsidian" }
+              : {}),
+      },
+      userId,
+    );
   };
 
   const setPreset = (nextPreset: ThemePreset | "system", userId?: string | null) => {
     if (nextPreset === "system") {
       updateAppearance({ theme: "system", preset: "obsidian" }, userId);
+      return;
+    }
+    if (nextPreset === "christmas") {
+      const safeTheme = sanitizeSeasonalTheme("christmas", CHRISTMAS_THEME_ENABLED);
+      updateAppearance(
+        {
+          theme: safeTheme,
+          preset: safeTheme === "christmas" ? "christmas" : "obsidian",
+        },
+        userId,
+      );
       return;
     }
     updateAppearance(
@@ -298,6 +352,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         preset: prefs.preset,
         accent: prefs.accent,
         reducedMotion: prefs.reducedMotion,
+        snowfall: prefs.snowfall,
         mediaAutoplay: prefs.mediaAutoplay,
         textScale: prefs.textScale,
         setTheme,

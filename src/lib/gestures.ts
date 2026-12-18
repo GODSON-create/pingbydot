@@ -1,5 +1,5 @@
 /** Pure gesture rules, kept separate from the DOM so boundaries are testable. */
-export const TOP_LEVEL_PATHS = ["/explore", "/clips"] as const;
+export const TOP_LEVEL_PATHS = ["/", "/explore", "/clips"] as const;
 
 /** Native back/forward edge gestures (iOS Safari, Android) live in this outer strip; we never start there. */
 export const SYSTEM_EDGE_PX = 20;
@@ -37,7 +37,7 @@ export interface MobileHubsSignalsSwipeInput {
 }
 
 function canonicalTopLevelPath(pathname: string): string {
-  return pathname === "/" ? "/explore" : pathname;
+  return pathname || "/";
 }
 
 export const isTopLevel = (pathname: string) =>

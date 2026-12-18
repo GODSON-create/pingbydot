@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { MessageSquare, Radio, Sparkles, Users } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
 import { userConversationsQuery } from "@/lib/messages";
@@ -11,9 +11,9 @@ export const PRIMARY_INBOX_SECTIONS = ["chats", "hubs", "moments"] as const;
 export type PrimaryInboxSection = (typeof PRIMARY_INBOX_SECTIONS)[number];
 
 /**
- * Pure horizontal swipe resolver across the primary Inbox tabs (`Chats -> Hubs -> Moments`).
- * - Swipe left (`deltaX < 0`) advances to the next tab.
- * - Swipe right (`deltaX > 0`) returns to the previous tab.
+ * Pure horizontal swipe resolver across the primary Inbox deck (`Chats -> Hubs -> Moments`).
+ * - Swipe left (`deltaX < 0`) advances to the next space.
+ * - Swipe right (`deltaX > 0`) returns to the previous space.
  * - Returns `null` when movement does not pass threshold or is already at an edge.
  */
 export function resolveNextInboxSection(
@@ -46,33 +46,37 @@ interface InboxSectionTabsProps {
 const SECTION_META: Record<
   InboxSection,
   {
-    label: string;
-    subtitle: string;
-    icon: typeof MessageSquare;
+    title: string;
+    shortLabel: string;
   }
 > = {
   chats: {
-    label: "Chats",
-    subtitle: "Direct & private conversations",
-    icon: MessageSquare,
+    title: "Inbox",
+    shortLabel: "Inbox",
   },
   hubs: {
-    label: "Hubs",
-    subtitle: "Group communication spaces",
-    icon: Users,
+    title: "Hubs",
+    shortLabel: "Hubs",
   },
   moments: {
-    label: "Moments",
-    subtitle: "24-hour builder updates & circles",
-    icon: Sparkles,
+    title: "Moments",
+    shortLabel: "Moments",
   },
   signals: {
-    label: "Signals",
-    subtitle: "Institutional broadcast channels",
-    icon: Radio,
+    title: "Signals",
+    shortLabel: "Signals",
   },
 };
 
+function searchForSection(section: PrimaryInboxSection) {
+  return section === "chats" ? {} : { section };
+}
+
+/**
+ * Minimal, non-intrusive Inbox deck header.
+ * Replaces the permanent 3-tab bar with a clean contextual title, subtle 3-dot deck
+ * position indicator, and accessible prev/next controls for non-swipe / desktop users.
+ */
 export function InboxSectionTabs({
   activeSection,
   className,
@@ -82,68 +86,90 @@ export function InboxSectionTabs({
   const { data: conversations = [] } = useQuery(userConversationsQuery(user?.id));
   const unreadChats = conversations.reduce((sum, c) => sum + (c.unread_count ?? 0), 0);
 
+  const primaryIdx = PRIMARY_INBOX_SECTIONS.indexOf(activeSection as PrimaryInboxSection);
+  const prevSection: PrimaryInboxSection | null =
+    primaryIdx > 0
+      ? PRIMARY_INBOX_SECTIONS[primaryIdx - 1]!
+      : activeSection === "signals"
+        ? "moments"
+        : null;
+  const nextSection: PrimaryInboxSection | null =
+    primaryIdx >= 0 && primaryIdx < PRIMARY_INBOX_SECTIONS.length - 1
+      ? PRIMARY_INBOX_SECTIONS[primaryIdx + 1]!
+      : null;
+
   return (
     <div
+      data-inbox-deck-header="true"
+      data-active-section={activeSection}
       className={cn(
-        "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-3.5",
+        "flex items-center justify-between gap-3 pb-2.5",
+        !compact && "border-b border-border/50",
         className,
       )}
     >
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-2.5 min-w-0">
         {!compact && (
-          <div className="min-w-0">
-            <h1 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-foreground leading-none">
-              Inbox
-            </h1>
-            <p className="mt-1 text-xs text-muted-foreground truncate">
-              {SECTION_META[activeSection].subtitle}
-            </p>
-          </div>
+          <h1 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-foreground leading-none truncate">
+            {SECTION_META[activeSection].title}
+          </h1>
+        )}
+        {activeSection === "chats" && unreadChats > 0 && (
+          <span className="inline-flex min-w-5 h-5 px-1.5 items-center justify-center rounded-full bg-primary/15 text-primary text-[11px] font-bold tabular-nums">
+            {unreadChats > 99 ? "99+" : unreadChats}
+          </span>
         )}
       </div>
 
+      {/* Subtle, non-intrusive deck position indicator + accessible prev/next controls */}
       <nav
-        aria-label="Inbox sections"
-        data-inbox-sections="true"
-        className="inline-flex w-full sm:w-auto items-center gap-1 rounded-full bg-secondary/80 p-1 border border-border/50"
+        aria-label="Inbox deck navigation"
+        className="inline-flex items-center gap-1.5 shrink-0"
       >
-        {PRIMARY_INBOX_SECTIONS.map((sectionKey) => {
-          const meta = SECTION_META[sectionKey];
-          const Icon = meta.icon;
-          const isActive = activeSection === sectionKey;
-          const search = sectionKey === "chats" ? {} : { section: sectionKey };
+        {prevSection ? (
+          <Link
+            to="/inbox"
+            search={searchForSection(prevSection) as any}
+            data-inbox-deck-prev={prevSection}
+            aria-label={`Previous: ${SECTION_META[prevSection].shortLabel}`}
+            title={`Swipe right or click for ${SECTION_META[prevSection].shortLabel}`}
+            className="inline-flex size-8 items-center justify-center rounded-full border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          >
+            <ChevronLeft className="size-4" />
+          </Link>
+        ) : (
+          <span className="size-8" aria-hidden="true" />
+        )}
 
-          return (
-            <Link
-              key={sectionKey}
-              to="/inbox"
-              search={search as any}
-              data-inbox-section={sectionKey}
-              aria-current={isActive ? "page" : undefined}
-              className={cn(
-                "flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-all whitespace-nowrap",
-                isActive
-                  ? "bg-foreground text-background shadow-sm font-bold"
-                  : "text-muted-foreground hover:text-foreground hover:bg-background/40",
-              )}
-            >
-              <Icon className="size-3.5 shrink-0" />
-              <span>{meta.label}</span>
-              {sectionKey === "chats" && unreadChats > 0 && (
-                <span
-                  className={cn(
-                    "inline-flex min-w-4 h-4 px-1 items-center justify-center rounded-full text-[9px] font-bold tabular-nums",
-                    isActive
-                      ? "bg-background text-foreground"
-                      : "bg-primary text-primary-foreground",
-                  )}
-                >
-                  {unreadChats > 99 ? "99+" : unreadChats}
-                </span>
-              )}
-            </Link>
-          );
-        })}
+        <div className="flex items-center gap-1 px-1" aria-hidden="true">
+          {PRIMARY_INBOX_SECTIONS.map((sec) => {
+            const active = activeSection === sec;
+            return (
+              <span
+                key={sec}
+                className={cn(
+                  "h-1.5 rounded-full transition-all",
+                  active ? "w-4 bg-primary" : "w-1.5 bg-muted-foreground/30",
+                )}
+              />
+            );
+          })}
+        </div>
+
+        {nextSection ? (
+          <Link
+            to="/inbox"
+            search={searchForSection(nextSection) as any}
+            data-inbox-deck-next={nextSection}
+            aria-label={`Next: ${SECTION_META[nextSection].shortLabel}`}
+            title={`Swipe left or click for ${SECTION_META[nextSection].shortLabel}`}
+            className="inline-flex size-8 items-center justify-center rounded-full border border-border/60 bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          >
+            <ChevronRight className="size-4" />
+          </Link>
+        ) : (
+          <span className="size-8" aria-hidden="true" />
+        )}
       </nav>
     </div>
   );

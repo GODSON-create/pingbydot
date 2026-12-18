@@ -1,3 +1,4 @@
+import { CHRISTMAS_THEME_ENABLED } from "./christmas-theme";
 import { SITE_NAME, SITE_ORIGIN, appPath, siteUrl } from "./site";
 
 const PUBLIC_ANDROID_RELEASE = {
@@ -103,6 +104,32 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script type="application/ld+json">${structuredData}</script>
+  <script>
+    (function () {
+      var christmasEnabled = ${CHRISTMAS_THEME_ENABLED ? "true" : "false"};
+      var theme = "light";
+      try {
+        var rawPrefs = localStorage.getItem("ping-appearance-v2");
+        if (rawPrefs) {
+          var parsed = JSON.parse(rawPrefs);
+          if (parsed && typeof parsed.theme === "string") {
+            if (parsed.theme === "christmas" && christmasEnabled) theme = "christmas";
+            else if (parsed.theme === "dark") theme = "dark";
+            else if (parsed.theme === "light") theme = "light";
+          }
+        } else {
+          var stored = localStorage.getItem("ping-theme");
+          if (stored === "christmas" && christmasEnabled) theme = "christmas";
+          else if (stored === "dark") theme = "dark";
+        }
+      } catch (e) {}
+      document.documentElement.dataset.siteTheme = theme;
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        meta.setAttribute("content", theme === "christmas" ? "#6B0E1A" : theme === "dark" ? "#090C0A" : "#0D3428");
+      }
+    })();
+  </script>
   <style>
     :root {
       --emerald-950: #08231b;
@@ -918,11 +945,451 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
 
     .footer-links a:hover { color: var(--ink); }
 
+    /* THEME SWITCHER (LIGHT / DARK / CHRISTMAS) */
+    .site-theme-switcher {
+      display: none;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(10px);
+    }
+
+    .site-theme-btn {
+      border: 0;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.8);
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.16s ease, color 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .site-theme-btn:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .site-theme-btn[aria-pressed="true"] {
+      background: #fff;
+      color: var(--emerald-900);
+      box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.35);
+    }
+
+    .mobile-theme-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px 4px;
+      margin-top: 4px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .mobile-theme-label {
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.68);
+    }
+
+    .mobile-theme-pills {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .mobile-theme-pills .site-theme-btn {
+      padding: 6px 9px;
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .mobile-theme-pills .site-theme-btn[aria-pressed="true"] {
+      background: #fff;
+      color: var(--emerald-900);
+    }
+
+    /* SUBTLE HERO SNOWFALL LAYER (ACTIVE ONLY IN CHRISTMAS THEME) */
+    .hero-snow {
+      display: none;
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 4;
+    }
+
+    .hero-flake {
+      position: absolute;
+      top: -12px;
+      border-radius: 999px;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.96) 0%, rgba(255, 245, 236, 0.45) 68%, transparent 100%);
+      opacity: 0;
+      will-change: transform, opacity;
+      animation: landing-snowfall var(--dur, 12s) linear var(--delay, 0s) infinite;
+    }
+
+    @keyframes landing-snowfall {
+      0% { transform: translate3d(0, -16px, 0); opacity: 0; }
+      12% { opacity: var(--alpha, 0.45); }
+      88% { opacity: var(--alpha, 0.45); }
+      100% { transform: translate3d(var(--drift, 14px), 620px, 0); opacity: 0; }
+    }
+
+    .christmas-edition-badge {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      margin: 0 auto 14px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #fff6ec;
+      background: rgba(255, 244, 232, 0.14);
+      border: 1px solid rgba(242, 214, 148, 0.42);
+      backdrop-filter: blur(10px);
+    }
+
+    /* DARK THEME FOR JUSTPING.CV */
+    html[data-site-theme="dark"] {
+      --paper: #0f1412;
+      --soft: #171e1b;
+      --ink: #f3f6f2;
+      --muted: #98aba2;
+      --line: rgba(255, 255, 255, 0.1);
+    }
+
+    html[data-site-theme="dark"] body {
+      background: #070b09;
+    }
+
+    html[data-site-theme="dark"] .hero-stage {
+      background:
+        radial-gradient(circle at 82% 16%, rgba(199, 243, 107, 0.14), transparent 36%),
+        radial-gradient(circle at 12% 76%, rgba(216, 182, 106, 0.1), transparent 40%),
+        linear-gradient(155deg, #0b1512 0%, #10241d 52%, #080f0c 100%);
+    }
+
+    html[data-site-theme="dark"] .btn-dark {
+      background: var(--lime);
+      color: #091b14;
+    }
+
+    html[data-site-theme="dark"] .btn-dark:hover {
+      background: var(--lime-hover);
+    }
+
+    html[data-site-theme="dark"] .btn-outline-dark {
+      border-color: rgba(255, 255, 255, 0.22);
+      color: #f3f6f2;
+    }
+
+    html[data-site-theme="dark"] .btn-outline-dark:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    html[data-site-theme="dark"] .preview-shell {
+      background: linear-gradient(155deg, #131b18 0%, #0f1613 100%);
+      border-color: rgba(255, 255, 255, 0.1);
+    }
+
+    html[data-site-theme="dark"] .preview-tab {
+      background: #1b2420;
+      border-color: rgba(255, 255, 255, 0.12);
+      color: #e6efe9;
+    }
+
+    html[data-site-theme="dark"] .preview-tab[aria-selected="true"] {
+      background: var(--lime);
+      border-color: var(--lime);
+      color: #0a2018;
+    }
+
+    html[data-site-theme="dark"] .preview-point {
+      background: #171f1c;
+    }
+
+    html[data-site-theme="dark"] .phone-screen {
+      background: #101513;
+      color: #f3f6f2;
+    }
+
+    html[data-site-theme="dark"] .phone-status {
+      color: #f3f6f2;
+    }
+
+    html[data-site-theme="dark"] .app-chip {
+      background: #1c2622;
+      color: #b7c8bf;
+    }
+
+    html[data-site-theme="dark"] .app-chip.active {
+      background: var(--lime);
+      color: #0a2018;
+    }
+
+    html[data-site-theme="dark"] .ping-card-mock {
+      background: #171f1c;
+      border-color: rgba(255, 255, 255, 0.09);
+    }
+
+    html[data-site-theme="dark"] .ping-body {
+      color: #dde8e2;
+    }
+
+    html[data-site-theme="dark"] .phone-bottom-nav {
+      background: rgba(16, 21, 19, 0.96);
+      border-top-color: rgba(255, 255, 255, 0.08);
+    }
+
+    html[data-site-theme="dark"] .phone-bottom-nav .nav-active {
+      color: var(--lime);
+    }
+
+    html[data-site-theme="dark"] .pillar-demo.gold {
+      background: rgba(216, 182, 106, 0.16);
+      color: #f2d694;
+      border-color: rgba(216, 182, 106, 0.34);
+    }
+
+    html[data-site-theme="dark"] .status-note {
+      background: rgba(216, 182, 106, 0.18);
+      color: #f2d694;
+    }
+
+    /* CHRISTMAS EDITION THEME FOR JUSTPING.CV */
+    html[data-site-theme="christmas"] {
+      --emerald-950: #3a050b;
+      --emerald-900: #6b0e1a;
+      --emerald-800: #821523;
+      --emerald-600: #991d2b;
+      --lime: #fff4e8;
+      --lime-hover: #ffffff;
+      --gold: #d8b66a;
+      --paper: #fbf6f3;
+      --soft: #ffffff;
+      --ink: #2a0a10;
+      --muted: #6c4d52;
+      --line: rgba(124, 19, 32, 0.14);
+    }
+
+    html[data-site-theme="christmas"] body {
+      background: #3a050b;
+    }
+
+    html[data-site-theme="christmas"] .hero-stage {
+      background:
+        radial-gradient(circle at 82% 16%, rgba(242, 214, 148, 0.24), transparent 38%),
+        radial-gradient(circle at 12% 78%, rgba(255, 245, 236, 0.14), transparent 42%),
+        linear-gradient(155deg, #4b060f 0%, #7c121f 52%, #520811 100%);
+    }
+
+    html[data-site-theme="christmas"] .hero-snow {
+      display: block;
+    }
+
+    html[data-site-theme="christmas"] .christmas-edition-badge {
+      display: inline-flex;
+    }
+
+    html[data-site-theme="christmas"] .brand-sub {
+      color: #f2d694;
+    }
+
+    html[data-site-theme="christmas"] .site-theme-btn[aria-pressed="true"] {
+      background: #fff4e8;
+      color: #6b0e1a;
+    }
+
+    html[data-site-theme="christmas"] .btn-lime {
+      background: #fff4e8;
+      color: #5b0a14;
+      border-color: rgba(242, 214, 148, 0.55);
+      box-shadow: 0 14px 32px -12px rgba(42, 4, 10, 0.65);
+    }
+
+    html[data-site-theme="christmas"] .btn-lime:hover {
+      background: #ffffff;
+    }
+
+    html[data-site-theme="christmas"] .btn-dark {
+      background: #7c1320;
+      color: #fffaf6;
+    }
+
+    html[data-site-theme="christmas"] .btn-dark:hover {
+      background: #610d18;
+    }
+
+    html[data-site-theme="christmas"] .btn-outline-dark {
+      border-color: rgba(124, 19, 32, 0.24);
+      color: #3a0b12;
+    }
+
+    html[data-site-theme="christmas"] .btn-outline-dark:hover {
+      background: #f5eae6;
+    }
+
+    html[data-site-theme="christmas"] .mobile-drawer {
+      background: rgba(68, 7, 15, 0.95);
+    }
+
+    html[data-site-theme="christmas"] .hero-title .accent-hash {
+      color: #f2d694;
+    }
+
+    html[data-site-theme="christmas"] .hero-arrow-tr path,
+    html[data-site-theme="christmas"] .hero-arrow-bl path {
+      stroke: #f2d694;
+    }
+
+    html[data-site-theme="christmas"] .hero-stamp {
+      background: #fff4e8;
+      color: #6b0e1a;
+      box-shadow: 0 18px 36px -12px rgba(42, 4, 10, 0.6);
+    }
+
+    html[data-site-theme="christmas"] .hero-stamp text {
+      fill: #6b0e1a;
+    }
+
+    html[data-site-theme="christmas"] .hero-stamp path {
+      stroke: #6b0e1a;
+    }
+
+    html[data-site-theme="christmas"] .float-card {
+      background: linear-gradient(145deg, rgba(255, 250, 246, 0.24), rgba(124, 19, 32, 0.28));
+      border-color: rgba(255, 245, 236, 0.42);
+      box-shadow: 0 24px 48px -18px rgba(42, 4, 10, 0.65);
+    }
+
+    html[data-site-theme="christmas"] .float-avatar {
+      background: #6b0e1a;
+    }
+
+    html[data-site-theme="christmas"] .white-sheet {
+      background: #fbf6f3;
+      box-shadow: 0 32px 90px -36px rgba(42, 4, 10, 0.68);
+    }
+
+    html[data-site-theme="christmas"] .pillar-card {
+      background: #ffffff;
+      border-color: rgba(124, 19, 32, 0.14);
+      box-shadow: 0 14px 32px -24px rgba(107, 14, 26, 0.25);
+    }
+
+    html[data-site-theme="christmas"] .pillar-demo.emerald {
+      background: #7c1320;
+      color: #fffaf6;
+    }
+
+    html[data-site-theme="christmas"] .pillar-demo.lime {
+      background: #f5eae6;
+      color: #6b0e1a;
+      border: 1px solid rgba(124, 19, 32, 0.18);
+    }
+
+    html[data-site-theme="christmas"] .pillar-demo.gold {
+      background: #fbf2de;
+      color: #5b3b09;
+      border-color: rgba(207, 169, 84, 0.55);
+    }
+
+    html[data-site-theme="christmas"] .preview-shell {
+      background: linear-gradient(155deg, #f7ece8 0%, #f3e4df 100%);
+      border-color: rgba(124, 19, 32, 0.16);
+    }
+
+    html[data-site-theme="christmas"] .preview-tab {
+      border-color: rgba(124, 19, 32, 0.16);
+    }
+
+    html[data-site-theme="christmas"] .preview-tab[aria-selected="true"] {
+      background: #7c1320;
+      border-color: #7c1320;
+      color: #fff6ec;
+      box-shadow: 0 10px 24px -12px rgba(107, 14, 26, 0.65);
+    }
+
+    html[data-site-theme="christmas"] .phone-frame {
+      background: #2b060c;
+      box-shadow:
+        0 34px 70px -24px rgba(75, 6, 15, 0.45),
+        inset 0 0 0 1px rgba(242, 214, 148, 0.28);
+    }
+
+    html[data-site-theme="christmas"] .phone-notch {
+      background: #2b060c;
+    }
+
+    html[data-site-theme="christmas"] .phone-screen {
+      background: #fbf6f3;
+    }
+
+    html[data-site-theme="christmas"] .app-chip {
+      background: #f3e6e2;
+      color: #64363d;
+    }
+
+    html[data-site-theme="christmas"] .app-chip.active {
+      background: #7c1320;
+      color: #fff5ec;
+    }
+
+    html[data-site-theme="christmas"] .ping-card-mock {
+      border-color: rgba(124, 19, 32, 0.12);
+      box-shadow: 0 6px 16px -12px rgba(107, 14, 26, 0.24);
+    }
+
+    html[data-site-theme="christmas"] .ping-cat {
+      background: #f7e8e6;
+      color: #8a1826;
+    }
+
+    html[data-site-theme="christmas"] .ping-body {
+      color: #361319;
+    }
+
+    html[data-site-theme="christmas"] .phone-bottom-nav {
+      background: rgba(251, 246, 243, 0.95);
+      border-top-color: rgba(124, 19, 32, 0.12);
+    }
+
+    html[data-site-theme="christmas"] .phone-bottom-nav .nav-active {
+      color: #7c1320;
+    }
+
+    html[data-site-theme="christmas"] .download-card {
+      background: #ffffff;
+      border-color: rgba(124, 19, 32, 0.14);
+    }
+
+    html[data-site-theme="christmas"] .download-card.featured {
+      background: linear-gradient(150deg, #5a0a14, #841624);
+      color: #fffaf6;
+      border-color: rgba(242, 214, 148, 0.3);
+    }
+
+    html[data-site-theme="christmas"] .status-note {
+      background: #fbf2de;
+      color: #6d460b;
+    }
+
     @media (min-width: 768px) {
       .page-frame { padding: 20px 24px 36px; }
       .hero-stage { padding: 26px 36px 96px; }
       .nav-links { display: inline-flex; }
       .nav-signin { display: inline-flex; }
+      .site-theme-switcher { display: inline-flex; }
       .menu-toggle { display: none; }
       .hero-mobile-cards { display: none; }
       .float-card, .hero-stamp, .hero-arrow-tr, .hero-arrow-bl { display: flex; flex-direction: column; }
@@ -936,6 +1403,7 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
 
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
+      .hero-snow { display: none !important; }
       *, *::before, *::after { transition: none !important; animation: none !important; }
     }
   </style>
@@ -945,11 +1413,22 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
     <!-- DEEP EMERALD EDITORIAL HERO -->
     <section class="hero-stage" aria-label="Ping by DOT introduction">
       <div class="hero-grid-bg" aria-hidden="true"></div>
+      <div class="hero-snow" aria-hidden="true">
+        <span class="hero-flake" style="left:6%;width:4px;height:4px;--dur:11s;--delay:-2s;--drift:14px;--alpha:0.48;"></span>
+        <span class="hero-flake" style="left:16%;width:3px;height:3px;--dur:14s;--delay:-6s;--drift:-12px;--alpha:0.34;"></span>
+        <span class="hero-flake" style="left:27%;width:5px;height:5px;--dur:12.5s;--delay:-4s;--drift:16px;--alpha:0.52;"></span>
+        <span class="hero-flake" style="left:39%;width:3px;height:3px;--dur:15s;--delay:-9s;--drift:-10px;--alpha:0.36;"></span>
+        <span class="hero-flake" style="left:52%;width:4px;height:4px;--dur:11.8s;--delay:-1s;--drift:12px;--alpha:0.44;"></span>
+        <span class="hero-flake" style="left:65%;width:5px;height:5px;--dur:13.2s;--delay:-7s;--drift:-16px;--alpha:0.5;"></span>
+        <span class="hero-flake" style="left:78%;width:3px;height:3px;--dur:14.4s;--delay:-3s;--drift:10px;--alpha:0.38;"></span>
+        <span class="hero-flake" style="left:89%;width:4px;height:4px;--dur:12s;--delay:-5s;--drift:-14px;--alpha:0.46;"></span>
+        <span class="hero-flake" style="left:95%;width:3px;height:3px;--dur:15.5s;--delay:-10s;--drift:8px;--alpha:0.32;"></span>
+      </div>
 
       <header class="topbar">
         <a href="${escapeHtml(canonicalUrl)}" class="brand" aria-label="Ping by DOT">
           <span class="brand-mark">
-            <img src="/brand/ping-icon.svg" alt="Ping" onerror="this.style.display='none'" />
+            <img id="landing-brand-icon" src="/brand/ping-icon.svg" alt="Ping" onerror="this.style.display='none'" />
           </span>
           <span>Ping</span>
           <span class="brand-sub">BY DOT</span>
@@ -963,6 +1442,15 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
         </nav>
 
         <div class="nav-actions">
+          <div class="site-theme-switcher" role="group" aria-label="Choose theme">
+            <button type="button" class="site-theme-btn" data-set-site-theme="light" aria-pressed="true">Light</button>
+            <button type="button" class="site-theme-btn" data-set-site-theme="dark" aria-pressed="false">Dark</button>${
+              CHRISTMAS_THEME_ENABLED
+                ? `
+            <button type="button" class="site-theme-btn" data-set-site-theme="christmas" aria-pressed="false">❄ Christmas</button>`
+                : ""
+            }
+          </div>
           <a href="${escapeHtml(loginHref)}" class="nav-signin">Sign in</a>
           <a href="${escapeHtml(signupHref)}" class="btn btn-lime">Join Ping</a>
           <button
@@ -988,9 +1476,22 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
         <a href="${escapeHtml(exploreHref)}">Explore Ping</a>
         <a href="#download">Download Ping</a>
         <a href="${escapeHtml(loginHref)}">Sign in</a>
+        <div class="mobile-theme-row" role="group" aria-label="Choose theme">
+          <span class="mobile-theme-label">Theme</span>
+          <div class="mobile-theme-pills">
+            <button type="button" class="site-theme-btn" data-set-site-theme="light" aria-pressed="true">Light</button>
+            <button type="button" class="site-theme-btn" data-set-site-theme="dark" aria-pressed="false">Dark</button>${
+              CHRISTMAS_THEME_ENABLED
+                ? `
+            <button type="button" class="site-theme-btn" data-set-site-theme="christmas" aria-pressed="false">❄ Christmas</button>`
+                : ""
+            }
+          </div>
+        </div>
       </nav>
 
       <div class="hero-body">
+        <div class="christmas-edition-badge" aria-hidden="true">❄ Limited Edition · Christmas Theme</div>
         <div class="hero-display-wrap">
           <!-- Editorial Lime Arrow Top-Right -->
           <svg class="hero-arrow-tr" viewBox="0 0 90 90" fill="none" aria-hidden="true">
@@ -1456,6 +1957,60 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
               pane.classList.remove("active");
             }
           });
+        });
+      });
+      var christmasEnabled = ${CHRISTMAS_THEME_ENABLED ? "true" : "false"};
+      var themeBtns = document.querySelectorAll("[data-set-site-theme]");
+      var brandIcon = document.getElementById("landing-brand-icon");
+
+      function applySiteTheme(nextTheme, persist) {
+        var resolved =
+          nextTheme === "christmas" && christmasEnabled
+            ? "christmas"
+            : nextTheme === "dark"
+              ? "dark"
+              : "light";
+        document.documentElement.dataset.siteTheme = resolved;
+        if (brandIcon) {
+          brandIcon.setAttribute(
+            "src",
+            resolved === "christmas" ? "/brand/ping-icon-gold.svg" : "/brand/ping-icon.svg"
+          );
+        }
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) {
+          meta.setAttribute(
+            "content",
+            resolved === "christmas" ? "#6B0E1A" : resolved === "dark" ? "#090C0A" : "#0D3428"
+          );
+        }
+        themeBtns.forEach(function (btn) {
+          btn.setAttribute(
+            "aria-pressed",
+            btn.getAttribute("data-set-site-theme") === resolved ? "true" : "false"
+          );
+        });
+        if (persist) {
+          try {
+            localStorage.setItem("ping-theme", resolved);
+            var existing = {};
+            var raw = localStorage.getItem("ping-appearance-v2");
+            if (raw) {
+              var parsed = JSON.parse(raw);
+              if (parsed && typeof parsed === "object") existing = parsed;
+            }
+            existing.theme = resolved;
+            existing.preset = resolved === "christmas" ? "christmas" : resolved === "light" ? "light" : (existing.preset && existing.preset !== "christmas" && existing.preset !== "light" ? existing.preset : "obsidian");
+            localStorage.setItem("ping-appearance-v2", JSON.stringify(existing));
+          } catch (e) {}
+        }
+      }
+
+      applySiteTheme(document.documentElement.dataset.siteTheme || "light", false);
+      themeBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var next = btn.getAttribute("data-set-site-theme") || "light";
+          applySiteTheme(next, true);
         });
       });
     })();

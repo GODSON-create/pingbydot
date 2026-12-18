@@ -11,8 +11,8 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-sm hover:brightness-105 hover:shadow-[0_0_16px_rgba(199,243,107,0.3)] hover:-translate-y-0.5",
-        hero: "bg-lime text-lime-foreground border-[1.5px] border-foreground/80 shadow-[3px_3px_0_var(--foreground)] dark:border-lime/40 dark:shadow-[0_0_16px_rgba(199,243,107,0.25)] hover:-translate-y-0.5 dark:hover:shadow-[0_0_22px_rgba(199,243,107,0.4)]",
+          "bg-primary text-primary-foreground shadow-sm hover:brightness-105 hover:shadow-[0_0_16px_rgba(199,243,107,0.3)] christmas:hover:shadow-[0_10px_24px_-10px_rgba(124,19,32,0.5)] hover:-translate-y-0.5",
+        hero: "bg-lime text-lime-foreground border-[1.5px] border-foreground/80 shadow-[3px_3px_0_var(--foreground)] dark:border-lime/40 dark:shadow-[0_0_16px_rgba(199,243,107,0.25)] christmas:border-[#CFA954]/55 christmas:shadow-[0_12px_26px_-10px_rgba(107,14,26,0.48)] hover:-translate-y-0.5 dark:hover:shadow-[0_0_22px_rgba(199,243,107,0.4)] christmas:hover:bg-[#74111E] christmas:hover:shadow-[0_16px_30px_-10px_rgba(107,14,26,0.58)]",
         destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
         outline: "border border-input bg-card hover:bg-secondary text-foreground",
         secondary:

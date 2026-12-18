@@ -3,6 +3,7 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant christmas (&:where(.christmas, .christmas *));
 
 @theme inline {
   --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
@@ -226,14 +227,94 @@
   --input: #1f3c31;
 }
 
-/* Curated Accent Presets (Preserving High Contrast on Both Light & Dark) */
+/* ======================================================================== */
+/* PING CHRISTMAS EDITION — LIMITED EDITION SEASONAL THEME                  */
+/* Deep velvet oxblood, rich wine red, snow white, winter ivory, silver,    */
+/* and controlled champagne gold accents (WCAG AA/AAA verified).            */
+/* ======================================================================== */
+.christmas {
+  color-scheme: light;
+  --share-paper: #fbf6f3;
+  --share-ink: #290b10;
+  --share-forest: #6b0e1a;
+  --share-lime: #8a1826;
+  --share-muted: #6e4a50;
+  --share-border: #e8d8d4;
+
+  --obsidian: #3b060d;
+  --graphite: #5a0b15;
+  --graphite-elevated: #74121e;
+  --ping-green: #8a1826;
+  --gold: #c9a14a;
+  --gold-foreground: #290b10;
+
+  /* Account tier badge tokens on winter ivory / snow surfaces */
+  --tier-badge-standard: #7c858f;
+  --tier-badge-plus: #8a1826;
+  --tier-badge-pro: #b48625;
+  --tier-badge-tick: #ffffff;
+
+  /* WINTER IVORY CANVAS + CRISP SNOW WHITE CARDS */
+  --paper: #fbf6f3;
+  --background: #fbf6f3;
+  --foreground: #280a0f;
+  --card: #ffffff;
+  --card-foreground: #280a0f;
+  --popover: #ffffff;
+  --popover-foreground: #280a0f;
+
+  /* DEEP OXBLOOD & WINE RED PRIMARY INTERACTIVE TOKENS */
+  --primary: #7c1320;
+  --primary-foreground: #fffaf7;
+  --forest-deep: #4e0810;
+
+  /* SOFT FROSTED ROSE-IVORY SECONDARY & MUTED SURFACES */
+  --secondary: #f5eae6;
+  --secondary-foreground: #4c131c;
+  --muted: #f3e7e3;
+  --muted-foreground: #6c4a50;
+
+  /* WARM WINTER BLUSH / CHAMPAGNE ACCENT */
+  --accent: #f6e6e1;
+  --accent-foreground: #6b0e1a;
+
+  /* HERO / CTA ACTION TOKEN — DEEP CRIMSON WITH SNOW WHITE INK */
+  --lime: #8a1826;
+  --lime-foreground: #ffffff;
+
+  --blush: #f2deda;
+  --blush-foreground: #6e1522;
+  --sun: #d4b05e;
+  --sun-foreground: #2a0b10;
+  --destructive: #b4232c;
+  --destructive-foreground: #ffffff;
+
+  /* CRISP WINTER SILVER-ROSE BORDERS */
+  --border: #e7d7d3;
+  --input: #e2ceca;
+  --ring: #8a1826;
+
+  --gradient-hero:
+    radial-gradient(62% 48% at 84% 4%, rgba(138, 24, 38, 0.14), transparent 72%),
+    radial-gradient(50% 42% at 6% 18%, rgba(201, 161, 74, 0.14), transparent 72%),
+    linear-gradient(180deg, #fffaf7 0%, #fbf4f0 100%);
+  --gradient-forest: linear-gradient(140deg, #7c1320 0%, #4e0810 100%);
+  --shadow-soft:
+    0 1px 2px rgba(78, 8, 16, 0.06),
+    0 10px 26px -14px rgba(107, 14, 26, 0.2);
+  --shadow-lift:
+    0 2px 6px rgba(78, 8, 16, 0.08),
+    0 24px 48px -20px rgba(107, 14, 26, 0.34);
+}
+
+/* Curated Accent Presets (Preserving High Contrast on Light & Dark without overriding Christmas) */
 .dark[data-accent="emerald"] {
   --primary: #4ade80;
   --primary-foreground: #062111;
   --ring: #4ade80;
   --accent-foreground: #4ade80;
 }
-:root:not(.dark)[data-accent="emerald"] {
+:root:not(.dark):not(.christmas)[data-accent="emerald"] {
   --primary: #156343;
   --primary-foreground: #ffffff;
   --ring: #156343;
@@ -244,7 +325,7 @@
   --ring: #d8b66a;
   --accent-foreground: #d8b66a;
 }
-:root:not(.dark)[data-accent="gold"] {
+:root:not(.dark):not(.christmas)[data-accent="gold"] {
   --primary: #7a5a12;
   --primary-foreground: #ffffff;
   --ring: #7a5a12;
@@ -255,7 +336,7 @@
   --ring: #5eead4;
   --accent-foreground: #5eead4;
 }
-:root:not(.dark)[data-accent="cyan"] {
+:root:not(.dark):not(.christmas)[data-accent="cyan"] {
   --primary: #0f5e63;
   --primary-foreground: #ffffff;
   --ring: #0f5e63;
@@ -346,6 +427,14 @@ html[data-reduced-motion="true"] *::after {
     0 4px 20px -4px rgba(0, 0, 0, 0.7),
     inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
+.christmas .glass {
+  background: rgba(255, 251, 249, 0.86);
+  backdrop-filter: blur(20px) saturate(145%);
+  border: 1px solid rgba(231, 215, 211, 0.92);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 8px 24px -14px rgba(107, 14, 26, 0.22);
+}
 @utility glass-dark {
   background: color-mix(in oklab, var(--forest-deep) 55%, transparent);
   backdrop-filter: blur(18px) saturate(140%);
@@ -356,10 +445,21 @@ html[data-reduced-motion="true"] *::after {
   backdrop-filter: blur(20px) saturate(140%);
   border: 1px solid #262d27;
 }
+.christmas .glass-dark {
+  background: rgba(78, 8, 16, 0.88);
+  backdrop-filter: blur(20px) saturate(140%);
+  border: 1px solid rgba(255, 245, 238, 0.2);
+}
 @utility surface-card {
   background: var(--card);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-soft);
+}
+.christmas .surface-card {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 1px 2px rgba(78, 8, 16, 0.05),
+    0 12px 28px -18px rgba(107, 14, 26, 0.2);
 }
 @utility shadow-lift {
   box-shadow: var(--shadow-lift);
@@ -386,6 +486,10 @@ html[data-reduced-motion="true"] *::after {
 .dark .sticker {
   border-color: #313a32;
   box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.6);
+}
+.christmas .sticker {
+  border-color: rgba(124, 19, 32, 0.35);
+  box-shadow: 0 2px 10px -4px rgba(107, 14, 26, 0.25);
 }
 @utility grain {
   position: relative;
@@ -583,6 +687,44 @@ html[data-reduced-motion="true"] *::after {
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
   scroll-behavior: auto !important;
+}
+
+/* Christmas Edition — lightweight GPU-composited snowfall (transform & opacity only) */
+@keyframes ping-snowfall {
+  0% {
+    transform: translate3d(0, -8vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: var(--flake-opacity, 0.45);
+  }
+  85% {
+    opacity: var(--flake-opacity, 0.45);
+  }
+  100% {
+    transform: translate3d(var(--flake-drift, 18px), 108vh, 0) rotate(160deg);
+    opacity: 0;
+  }
+}
+
+.ping-snowflake {
+  position: absolute;
+  top: 0;
+  will-change: transform, opacity;
+  animation: ping-snowfall var(--flake-duration, 14s) linear var(--flake-delay, 0s) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ping-snowflake {
+    animation: none !important;
+    display: none !important;
+  }
+}
+
+html[data-reduced-motion="true"] .ping-snowflake,
+html[data-snowfall="false"] .ping-snowflake {
+  animation: none !important;
+  display: none !important;
 }
 
 /* Mobile responsiveness, zero horizontal overflow, and fast-tap touch ergonomics */

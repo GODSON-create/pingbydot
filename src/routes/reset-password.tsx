@@ -165,7 +165,7 @@ function Reset() {
           </p>
           <Button
             asChild
-            className="h-12 w-full rounded-full bg-[#101B17] text-white hover:bg-[#173C32] dark:bg-[#C7F36B] dark:text-[#0B221A]"
+            className="h-12 w-full rounded-full bg-[#101B17] text-white hover:bg-[#173C32] dark:bg-[#C7F36B] dark:text-[#0B221A] christmas:bg-[#7C1320] christmas:text-white christmas:hover:bg-[#5E0D17]"
           >
             <Link to="/forgot-password">Request a new reset link</Link>
           </Button>
@@ -214,7 +214,7 @@ function Reset() {
             type="submit"
             size="lg"
             disabled={pending}
-            className="h-12 w-full rounded-full bg-[#101B17] text-sm font-semibold text-white hover:bg-[#173C32] dark:bg-[#C7F36B] dark:text-[#0B221A]"
+            className="h-12 w-full rounded-full bg-[#101B17] text-sm font-semibold text-white hover:bg-[#173C32] dark:bg-[#C7F36B] dark:text-[#0B221A] christmas:bg-[#7C1320] christmas:text-white christmas:hover:bg-[#5E0D17]"
           >
             {pending ? "Saving…" : "Save password"}
           </Button>

@@ -10,6 +10,7 @@ import {
   type TextScale,
   type ThemePreset,
 } from "@/lib/theme";
+import { ThemeModeSelector } from "@/components/theme/ThemeModeSelector";
 import { cn } from "@/lib/utils";
 
 export function AppearanceSettings() {
@@ -75,12 +76,25 @@ export function AppearanceSettings() {
         </div>
       </div>
 
-      {/* 1. Curated Theme Cards with Live Mini Preview */}
+      {/* 1. Primary Themes: Light, Dark & Limited Edition Christmas */}
       <div>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            Theme
+          </p>
+          <span className="text-[11px] text-muted-foreground">
+            Light · Dark · Christmas
+          </span>
+        </div>
+        <ThemeModeSelector variant="full" showSnowfallToggle />
+      </div>
+
+      {/* 2. Dark & System Presets */}
+      <div className="pt-4 border-t border-border/60">
         <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3">
-          Theme Preset
+          Theme Preset &amp; System Match
         </p>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {CURATED_THEME_OPTIONS.map((opt) => {
             const isSelected = activeThemeCardId === opt.id;
             return (
@@ -140,10 +154,15 @@ export function AppearanceSettings() {
         </div>
       </div>
 
-      {/* 2. Curated Accent Swatches */}
+      {/* 3. Curated Accent Swatches (Light & Dark) */}
       <div className="pt-4 border-t border-border/60">
         <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2.5 flex items-center gap-1.5">
           <Sparkles className="size-3.5 text-primary" /> Curated Accent Colour
+          {resolvedTheme === "christmas" && (
+            <span className="ml-1 font-normal normal-case tracking-normal text-[11px] text-muted-foreground">
+              (applies to Light &amp; Dark)
+            </span>
+          )}
         </p>
         <div className="flex flex-wrap gap-2">
           {CURATED_ACCENT_OPTIONS.map((opt) => {

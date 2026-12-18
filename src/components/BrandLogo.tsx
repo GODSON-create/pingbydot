@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { BRAND_MARK_PNGS, BRAND_MARK_SVGS, type BrandVariant } from "@/lib/brand";
+import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 const SIZE_CLASSES = {
@@ -12,7 +13,7 @@ const SIZE_CLASSES = {
 } as const;
 
 export function PingMark({
-  variant = "lime",
+  variant,
   size = "md",
   className,
   alt = "PING official mark",
@@ -22,8 +23,13 @@ export function PingMark({
   className?: string;
   alt?: string;
 }) {
+  const { resolvedTheme } = useTheme();
+  const effectiveVariant: BrandVariant =
+    variant ?? (resolvedTheme === "christmas" ? "gold" : "lime");
+  const resolvedVariant: BrandVariant =
+    resolvedTheme === "christmas" && variant === "lime" ? "gold" : effectiveVariant;
   const [useFallbackSvg, setUseFallbackSvg] = useState(false);
-  const src = useFallbackSvg ? BRAND_MARK_SVGS[variant] : BRAND_MARK_PNGS[variant];
+  const src = useFallbackSvg ? BRAND_MARK_SVGS[resolvedVariant] : BRAND_MARK_PNGS[resolvedVariant];
 
   return (
     <img
@@ -32,7 +38,12 @@ export function PingMark({
       onError={() => {
         if (!useFallbackSvg) setUseFallbackSvg(true);
       }}
-      className={cn("shrink-0 object-contain select-none shadow-sm", SIZE_CLASSES[size], className)}
+      className={cn(
+        "shrink-0 object-contain select-none shadow-sm",
+        resolvedTheme === "christmas" && "ring-1 ring-[#CFA954]/45",
+        SIZE_CLASSES[size],
+        className,
+      )}
     />
   );
 }
@@ -40,30 +51,34 @@ export function PingMark({
 export function BrandLogo({
   className,
   compact = false,
-  variant = "lime",
+  variant,
 }: {
   className?: string;
   compact?: boolean;
   variant?: BrandVariant;
 }) {
+  const { resolvedTheme } = useTheme();
+  const effectiveVariant: BrandVariant =
+    variant ?? (resolvedTheme === "christmas" ? "gold" : "lime");
+
   if (compact) {
     return (
       <span className={cn("inline-flex items-center justify-center", className)}>
-        <PingMark variant={variant} size="md" alt="Ping by DOT" />
+        <PingMark variant={effectiveVariant} size="md" alt="Ping by DOT" />
       </span>
     );
   }
 
   const subColor =
-    variant === "gold"
-      ? "text-gold"
-      : variant === "silver"
+    effectiveVariant === "gold"
+      ? "text-gold christmas:text-[#8A1826]"
+      : effectiveVariant === "silver"
         ? "text-muted-foreground"
         : "text-primary";
 
   return (
     <span className={cn("inline-flex items-center gap-2.5 select-none", className)}>
-      <PingMark variant={variant} size="md" alt="Ping by DOT" />
+      <PingMark variant={effectiveVariant} size="md" alt="Ping by DOT" />
       <span className="inline-flex items-baseline gap-1.5">
         <span className="font-display text-xl font-extrabold tracking-tight text-foreground">
           Ping

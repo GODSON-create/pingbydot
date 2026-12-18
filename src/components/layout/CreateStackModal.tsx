@@ -1,6 +1,17 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { ArrowUpRight, Briefcase, Building2, Clapperboard, Radio } from "lucide-react";
+import {
+  Briefcase,
+  Building2,
+  ChevronRight,
+  Clapperboard,
+  Link2,
+  Megaphone,
+  Radio,
+  Sparkles,
+  SquarePen,
+  Video,
+} from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -9,7 +20,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useAuth } from "@/lib/auth";
-import { PingMark } from "@/components/BrandLogo";
 import { MomentComposer } from "@/components/moments/MomentComposer";
 import { ClipComposerDialog } from "@/components/clips/ClipComposerDialog";
 import { GoLiveDialog } from "@/components/live/GoLiveDialog";
@@ -44,244 +54,179 @@ export function CreateStackModal({ open, onOpenChange }: CreateStackModalProps) 
     action();
   };
 
+  const primaryActions = [
+    {
+      id: "ping",
+      label: "Post a Ping",
+      description: "Share an update, idea, photo, or link with your network",
+      icon: SquarePen,
+      accent: "bg-lime text-lime-foreground",
+      onClick: () =>
+        requireAuthOrRun("/create", () => {
+          onOpenChange(false);
+          navigate({ to: "/create" });
+        }),
+    },
+    {
+      id: "clip",
+      label: "Clip",
+      description: "Publish a vertical short-form video",
+      icon: Clapperboard,
+      accent: "bg-primary/15 text-primary",
+      onClick: () =>
+        requireAuthOrRun("/clips", () => {
+          onOpenChange(false);
+          setClipOpen(true);
+        }),
+    },
+    {
+      id: "moment",
+      label: "Moment",
+      description: "Share a 24-hour visual update",
+      icon: Sparkles,
+      accent: "bg-secondary text-foreground",
+      onClick: () =>
+        requireAuthOrRun("/", () => {
+          onOpenChange(false);
+          setMomentOpen(true);
+        }),
+    },
+    {
+      id: "live",
+      label: "Live",
+      description: "Host a real-time community session",
+      icon: Video,
+      accent: "bg-gold/15 text-gold",
+      onClick: () =>
+        requireAuthOrRun("/", () => {
+          onOpenChange(false);
+          setLiveOpen(true);
+        }),
+    },
+    {
+      id: "ad",
+      label: "Ad / Boost",
+      description: "Promote a Ping to reach more builders",
+      icon: Megaphone,
+      accent: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+      onClick: () =>
+        requireAuthOrRun("/boosts", () => {
+          onOpenChange(false);
+          navigate({ to: "/boosts" });
+        }),
+    },
+  ];
+
+  const spaceActions = [
+    {
+      label: "Hub",
+      icon: Building2,
+      onClick: () =>
+        requireAuthOrRun("/hubs/create", () => {
+          onOpenChange(false);
+          navigate({ to: "/hubs/create" });
+        }),
+    },
+    {
+      label: "Signal",
+      icon: Radio,
+      onClick: () =>
+        requireAuthOrRun("/signals/create", () => {
+          onOpenChange(false);
+          navigate({ to: "/signals/create" });
+        }),
+    },
+    {
+      label: "Opportunity",
+      icon: Briefcase,
+      onClick: () =>
+        requireAuthOrRun("/signals/opportunities", () => {
+          onOpenChange(false);
+          navigate({ to: "/signals/opportunities" });
+        }),
+    },
+    {
+      label: "Import Link",
+      icon: Link2,
+      onClick: () =>
+        requireAuthOrRun("/share-target", () => {
+          onOpenChange(false);
+          navigate({ to: "/share-target" });
+        }),
+    },
+  ];
+
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-md rounded-[2rem] border border-border/80 bg-card p-6 sm:p-7 shadow-lift">
+        <DialogContent
+          data-testid="create-new-menu"
+          className="max-w-sm rounded-3xl border border-border/80 bg-card p-5 shadow-lift"
+        >
           <SheetGrabHandle />
           <DialogHeader className="text-left">
-            <DialogTitle className="font-display text-2xl font-extrabold tracking-tight">
-              Create on PING
+            <DialogTitle className="font-display text-xl font-extrabold tracking-tight">
+              Create new
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Choose how you want to coordinate with the network.
+              Publish to Ping in one tap.
             </DialogDescription>
           </DialogHeader>
 
-          {/* Unified Creation Deck: Ping, Moment, Signal, Hub & Go Live */}
-          <div
-            className="mt-4 space-y-2.5 max-h-[70dvh] overflow-y-auto pr-0.5"
-            role="list"
-            aria-label="Creation options"
-          >
-            {/* CARD 1 — CREATE A PING (Official Lime Mark) */}
-            <button
-              type="button"
-              role="listitem"
-              onClick={() =>
-                requireAuthOrRun("/create", () => {
-                  onOpenChange(false);
-                  navigate({ to: "/create" });
-                })
-              }
-              className="group relative flex w-full items-start gap-4 rounded-3xl border border-primary/35 bg-primary/10 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <PingMark variant="lime" size="lg" alt="Create a Ping" />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-display text-base font-extrabold text-foreground">
-                    Create a Ping
+          {/* Compact Primary Create Menu */}
+          <div className="mt-3 divide-y divide-border/50" role="list" aria-label="Creation options">
+            {primaryActions.map((action) => {
+              const Icon = action.icon;
+              return (
+                <button
+                  key={action.id}
+                  type="button"
+                  role="listitem"
+                  onClick={action.onClick}
+                  className="group flex min-h-14 w-full items-center justify-between gap-3 py-2.5 text-left transition-colors hover:bg-secondary/50 px-2 -mx-2 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="flex min-w-0 items-center gap-3">
+                    <span
+                      className={`flex size-10 shrink-0 items-center justify-center rounded-2xl ${action.accent}`}
+                    >
+                      <Icon className="size-5" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-bold text-foreground leading-tight">
+                        {action.label}
+                      </span>
+                      <span className="block truncate text-[11px] text-muted-foreground mt-0.5">
+                        {action.description}
+                      </span>
+                    </span>
                   </span>
-                  <ArrowUpRight className="size-4 text-primary transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                </div>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  Share an intention. Find the people and resources to make it happen.
-                </p>
-              </div>
-            </button>
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground/70 transition-transform group-hover:translate-x-0.5" />
+                </button>
+              );
+            })}
+          </div>
 
-            {/* CARD 2 — CREATE A MOMENT (Official Silver Mark) */}
-            <button
-              type="button"
-              role="listitem"
-              onClick={() =>
-                requireAuthOrRun("/", () => {
-                  onOpenChange(false);
-                  setMomentOpen(true);
-                })
-              }
-              className="group relative flex w-full items-start gap-4 rounded-3xl border border-border bg-secondary/50 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/60 hover:bg-secondary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <PingMark variant="silver" size="lg" alt="Create a Moment" />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-display text-base font-extrabold text-foreground">
-                    Create a Moment
-                  </span>
-                  <ArrowUpRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
-                </div>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  Share what's happening around you.
-                </p>
-              </div>
-            </button>
-
-            {/* CARD 2B — PUBLISH A PING CLIP */}
-            <button
-              type="button"
-              role="listitem"
-              onClick={() =>
-                requireAuthOrRun("/clips", () => {
-                  onOpenChange(false);
-                  setClipOpen(true);
-                })
-              }
-              className="group relative flex w-full items-start gap-4 rounded-3xl border border-border bg-secondary/45 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/60 hover:bg-secondary/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary">
-                <Clapperboard className="size-6" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-display text-base font-extrabold text-foreground">
-                    Publish a Clip
-                  </span>
-                  <ArrowUpRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
-                </div>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  Share a persistent vertical short-form video for discovery &amp; Spotlight.
-                </p>
-              </div>
-            </button>
-
-            {/* CARD 3 — CREATE A SIGNAL */}
-            <button
-              type="button"
-              role="listitem"
-              onClick={() =>
-                requireAuthOrRun("/signals/create", () => {
-                  onOpenChange(false);
-                  navigate({ to: "/signals/create" });
-                })
-              }
-              className="group relative flex w-full items-start gap-4 rounded-3xl border border-border bg-secondary/40 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/60 hover:bg-secondary/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary">
-                <Radio className="size-6" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-display text-base font-extrabold text-foreground">
-                    Create a Signal
-                  </span>
-                  <ArrowUpRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
-                </div>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  Establish an official institutional broadcast channel.
-                </p>
-              </div>
-            </button>
-
-            {/* CARD 4 — PUBLISH AN OPPORTUNITY */}
-            <button
-              type="button"
-              role="listitem"
-              onClick={() =>
-                requireAuthOrRun("/signals/opportunities", () => {
-                  onOpenChange(false);
-                  navigate({ to: "/signals/opportunities" });
-                })
-              }
-              className="group relative flex w-full items-start gap-4 rounded-3xl border border-border bg-secondary/40 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/60 hover:bg-secondary/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary">
-                <Briefcase className="size-6" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-display text-base font-extrabold text-foreground">
-                    Publish an Opportunity
-                  </span>
-                  <ArrowUpRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
-                </div>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  Post funding, jobs, grants, mentorship, partnerships, or requests.
-                </p>
-              </div>
-            </button>
-
-            {/* CARD 5 — IMPORT EXTERNAL LINK */}
-            <button
-              type="button"
-              role="listitem"
-              onClick={() =>
-                requireAuthOrRun("/share-target", () => {
-                  onOpenChange(false);
-                  navigate({ to: "/share-target" });
-                })
-              }
-              className="group relative flex w-full items-start gap-4 rounded-3xl border border-border bg-secondary/40 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/60 hover:bg-secondary/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-secondary text-primary">
-                <ArrowUpRight className="size-6" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-display text-base font-extrabold text-foreground">
-                    Import External Link
-                  </span>
-                  <ArrowUpRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
-                </div>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  Bring a post or link from X, YouTube, Snapchat, or the web with source
-                  attribution.
-                </p>
-              </div>
-            </button>
-
-            {/* CARD 5 — CREATE A HUB */}
-            <button
-              type="button"
-              role="listitem"
-              onClick={() =>
-                requireAuthOrRun("/hubs/create", () => {
-                  onOpenChange(false);
-                  navigate({ to: "/hubs/create" });
-                })
-              }
-              className="group relative flex w-full items-start gap-4 rounded-3xl border border-border bg-secondary/40 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-primary/60 hover:bg-secondary/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-secondary text-foreground">
-                <Building2 className="size-6" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-display text-base font-extrabold text-foreground">
-                    Create a Hub
-                  </span>
-                  <ArrowUpRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
-                </div>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  Start a collaborative group communication space.
-                </p>
-              </div>
-            </button>
-
-            {/* CARD 5 — GO LIVE (Official Gold Mark) */}
-            <button
-              type="button"
-              role="listitem"
-              onClick={() =>
-                requireAuthOrRun("/", () => {
-                  onOpenChange(false);
-                  setLiveOpen(true);
-                })
-              }
-              className="group relative flex w-full items-start gap-4 rounded-3xl border border-gold/30 bg-gold/10 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-gold/60 hover:bg-gold/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <PingMark variant="gold" size="lg" alt="Go Live" />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-display text-base font-extrabold text-foreground">
-                    Go Live
-                  </span>
-                  <ArrowUpRight className="size-4 text-gold transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                </div>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  Bring people together in real time.
-                </p>
-              </div>
-            </button>
+          {/* Secondary Spaces & Utilities Row */}
+          <div className="mt-3 border-t border-border/60 pt-3">
+            <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              More creation tools
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {spaceActions.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={item.onClick}
+                    className="flex min-h-10 items-center gap-2 rounded-xl border border-border/60 bg-secondary/40 px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-secondary"
+                  >
+                    <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </DialogContent>
       </Dialog>

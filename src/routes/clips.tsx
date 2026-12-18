@@ -116,6 +116,7 @@ function useSaveDataPreference(): boolean {
 interface VerticalClipSlideProps {
   clip: PingClip;
   isActive: boolean;
+  isAdjacent?: boolean;
   muted: boolean;
   onToggleMute: () => void;
   reducedMotion: boolean;
@@ -129,6 +130,7 @@ interface VerticalClipSlideProps {
 function VerticalClipSlide({
   clip,
   isActive,
+  isAdjacent = false,
   muted,
   onToggleMute,
   reducedMotion,
@@ -157,6 +159,7 @@ function VerticalClipSlide({
   const [userPaused, setUserPaused] = useState(false);
   const [buffering, setBuffering] = useState(false);
   const [playbackError, setPlaybackError] = useState(false);
+  const [progressPct, setProgressPct] = useState(0);
   const [showCaptions, setShowCaptions] = useState(true);
   const [liked, setLiked] = useState(initialLiked);
   const [likeDelta, setLikeDelta] = useState(0);
@@ -359,7 +362,7 @@ function VerticalClipSlide({
     <article
       data-testid={`clip-card-${clip.id}`}
       data-active-clip={isActive ? "true" : "false"}
-      className="relative flex h-full w-full max-w-[430px] flex-col overflow-hidden rounded-3xl border border-border/60 bg-black shadow-lift"
+      className="relative flex h-full w-full md:max-w-[420px] flex-col overflow-hidden rounded-none md:rounded-3xl md:border md:border-border/60 bg-black md:shadow-lift"
     >
       {/* Full-bleed Vertical 9:16 Video Stage */}
       <div className="relative flex-1 w-full h-full flex items-center justify-center overflow-hidden bg-black">
@@ -383,12 +386,18 @@ function VerticalClipSlide({
             muted={muted}
             playsInline
             loop
-            preload={isActive ? "metadata" : "none"}
+            preload={isActive ? "auto" : isAdjacent ? "metadata" : "none"}
             onClick={handleVideoTap}
             onLoadStart={() => isActive && setBuffering(true)}
             onWaiting={() => setBuffering(true)}
             onCanPlay={() => setBuffering(false)}
             onLoadedData={() => setBuffering(false)}
+            onTimeUpdate={(e) => {
+              const v = e.currentTarget;
+              if (v.duration && Number.isFinite(v.duration) && v.duration > 0) {
+                setProgressPct(Math.min(100, Math.max(0, (v.currentTime / v.duration) * 100)));
+              }
+            }}
             onPlaying={() => {
               setBuffering(false);
               setPlaying(true);
@@ -850,6 +859,17 @@ function VerticalClipSlide({
             </div>
           )}
         </div>
+
+        {/* Real-time Playback Progress Bar */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[3px] bg-white/20"
+        >
+          <div
+            className="h-full bg-lime transition-[width] duration-150 ease-linear"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
       </div>
 
       {/* Replies / Comments Dialog */}
@@ -1203,12 +1223,96 @@ function PingClipsPage() {
   return (
     <div
       data-clips-feed="vertical-reels"
-      className="flex h-[calc(100dvh-5.25rem)] md:h-[calc(100dvh-4.5rem)] lg:h-[100dvh] w-full flex-col overflow-hidden bg-background"
+      className="relative flex h-[calc(100dvh-3.75rem-env(safe-area-inset-bottom))] md:h-[calc(100dvh-3.5rem)] lg:h-[100dvh] w-full flex-col overflow-hidden bg-zinc-950 md:bg-background"
     >
-      {/* Compact Top Clips Header & Topic Filter Bar */}
-      <header className="shrink-0 border-b border-border/60 bg-background/90 backdrop-blur-xl px-3 sm:px-5 py-2.5 z-20">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2">
+      {/* Mobile Translucent Floating Top Bar (leaves video full-bleed edge-to-edge) */}
+      <div className="md:hidden pointer-events-none absolute inset-x-0 top-0 z-30 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-6 bg-gradient-to-b from-black/75 via-black/35 to-transparent">
+        <div className="pointer-events-auto flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
+            <span className="font-display text-base font-extrabold tracking-tight text-white drop-shadow">
+              Clips
+            </span>
+            <div
+              className="inline-flex items-center rounded-full bg-white/15 p-0.5 text-[11px] backdrop-blur-md"
+              role="group"
+              aria-label="Sort Clips mobile"
+            >
+              {(
+                [
+                  { id: "recent", label: "Latest" },
+                  { id: "popular", label: "Popular" },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setSortMode(m.id)}
+                  className={cn(
+                    "rounded-full px-2.5 py-0.5 font-semibold transition-colors",
+                    sortMode === m.id ? "bg-white text-black" : "text-white/80 hover:text-white",
+                  )}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (!user) {
+                toast.info("Sign in to publish a Ping Clip.");
+                return;
+              }
+              setComposeOpen(true);
+            }}
+            aria-label="Publish Clip"
+            className="inline-flex h-8 items-center gap-1 rounded-full bg-lime px-3 text-xs font-bold text-lime-foreground shadow-soft active:scale-95"
+          >
+            <Plus className="size-3.5 stroke-[2.5]" /> New
+          </button>
+        </div>
+
+        {/* Compact Floating Topic Strip */}
+        <nav
+          aria-label="Filter Clips by DOT Tag mobile"
+          className="pointer-events-auto mt-2 flex items-center gap-1.5 overflow-x-auto scrollbar-none"
+        >
+          <button
+            type="button"
+            onClick={() => setActiveTag("all")}
+            className={cn(
+              "shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-md transition-colors",
+              activeTag === "all"
+                ? "bg-white text-black"
+                : "bg-black/45 text-white/85 border border-white/15",
+            )}
+          >
+            All
+          </button>
+          {CURATED_DOT_TAGS.slice(0, 8).map((tag) => (
+            <button
+              key={tag.slug}
+              type="button"
+              onClick={() => setActiveTag(tag.slug)}
+              className={cn(
+                "shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-md transition-colors",
+                activeTag === tag.slug
+                  ? "bg-lime text-lime-foreground"
+                  : "bg-black/45 text-white/85 border border-white/15",
+              )}
+            >
+              .{tag.slug}
+            </button>
+          ))}
+        </nav>
+      </div>
+
+      {/* Desktop & Tablet Clean Cinema Header */}
+      <header className="hidden md:block shrink-0 border-b border-border/60 bg-background/95 backdrop-blur-xl px-5 py-2.5 z-20">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary shrink-0">
               <Clapperboard className="size-3.5" /> Clips
             </span>
@@ -1221,14 +1325,43 @@ function PingClipsPage() {
               </span>
             )}
             <h1 className="sr-only">Ping Clips — Persistent Short-Form Video</h1>
-            <span className="hidden sm:inline text-xs text-muted-foreground truncate">
-              Persistent short-form videos · Swipe or scroll vertically
-            </span>
+            <nav
+              aria-label="Filter Clips by DOT Tag"
+              className="flex items-center gap-1.5 overflow-x-auto scrollbar-none min-w-0"
+            >
+              <button
+                type="button"
+                onClick={() => setActiveTag("all")}
+                className={cn(
+                  "shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors",
+                  activeTag === "all"
+                    ? "border-foreground bg-foreground text-background"
+                    : "border-border bg-card text-foreground hover:bg-secondary",
+                )}
+              >
+                All
+              </button>
+              {CURATED_DOT_TAGS.slice(0, 7).map((tag) => (
+                <button
+                  key={tag.slug}
+                  type="button"
+                  onClick={() => setActiveTag(tag.slug)}
+                  className={cn(
+                    "shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors",
+                    activeTag === tag.slug
+                      ? "border-primary bg-primary/15 text-primary"
+                      : "border-border bg-card text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  .{tag.slug}
+                </button>
+              ))}
+            </nav>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             <div
-              className="hidden sm:inline-flex items-center rounded-full border border-border bg-card p-0.5 text-[11px]"
+              className="inline-flex items-center rounded-full border border-border bg-card p-0.5 text-[11px]"
               role="group"
               aria-label="Sort Clips"
             >
@@ -1271,40 +1404,6 @@ function PingClipsPage() {
             </Button>
           </div>
         </div>
-
-        {/* DOT Tag Discovery Strip */}
-        <nav
-          aria-label="Filter Clips by DOT Tag"
-          className="mx-auto mt-2 flex max-w-5xl items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none"
-        >
-          <button
-            type="button"
-            onClick={() => setActiveTag("all")}
-            className={cn(
-              "shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors",
-              activeTag === "all"
-                ? "border-foreground bg-foreground text-background"
-                : "border-border bg-card text-foreground hover:bg-secondary",
-            )}
-          >
-            All Clips
-          </button>
-          {CURATED_DOT_TAGS.slice(0, 10).map((tag) => (
-            <button
-              key={tag.slug}
-              type="button"
-              onClick={() => setActiveTag(tag.slug)}
-              className={cn(
-                "shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors",
-                activeTag === tag.slug
-                  ? "border-primary bg-primary/15 text-primary"
-                  : "border-border bg-card text-muted-foreground hover:text-foreground",
-              )}
-            >
-              .{tag.slug}
-            </button>
-          ))}
-        </nav>
       </header>
 
       {/* Main Full-Screen Vertical Feed Stage */}
@@ -1412,11 +1511,12 @@ function PingClipsPage() {
                     slideRefs.current[idx] = node;
                   }}
                   data-clip-index={idx}
-                  className="flex h-full min-h-full w-full snap-start snap-always items-center justify-center p-2 sm:p-4"
+                  className="flex h-full min-h-full w-full snap-start snap-always items-center justify-center p-0 md:p-4"
                 >
                   <VerticalClipSlide
                     clip={clip}
                     isActive={idx === activeIndex}
+                    isAdjacent={Math.abs(idx - activeIndex) === 1}
                     muted={muted}
                     onToggleMute={() => setMuted((m) => !m)}
                     reducedMotion={reducedMotion}

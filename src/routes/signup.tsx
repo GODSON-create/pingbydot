@@ -200,7 +200,7 @@ function Signup() {
             <Button
               type="button"
               disabled={resending}
-              className="h-12 w-full rounded-full bg-[#101B17] text-white hover:bg-[#173C32] dark:bg-[#C7F36B] dark:text-[#0B221A]"
+              className="h-12 w-full rounded-full bg-[#101B17] text-white hover:bg-[#173C32] dark:bg-[#C7F36B] dark:text-[#0B221A] christmas:bg-[#7C1320] christmas:text-white christmas:hover:bg-[#5E0D17]"
               onClick={async () => {
                 const cleanEmail = f.email.trim();
                 if (!cleanEmail || resending) return;
@@ -244,7 +244,7 @@ function Signup() {
           <Link
             to="/login"
             search={{ next }}
-            className="font-semibold text-[#138A4B] hover:underline underline-offset-4 dark:text-[#C7F36B]"
+            className="font-semibold text-[#138A4B] hover:underline underline-offset-4 dark:text-[#C7F36B] christmas:text-[#8A1826]"
           >
             Sign in
           </Link>
@@ -360,7 +360,7 @@ function Signup() {
           type="submit"
           size="lg"
           disabled={pending}
-          className="h-12 w-full rounded-full bg-[#101B17] text-sm font-semibold text-white shadow-[0_12px_26px_-10px_rgba(16,27,23,0.55)] transition-all hover:bg-[#173C32] active:scale-[0.99] dark:bg-[#C7F36B] dark:text-[#0B221A] dark:hover:bg-[#d5f787]"
+          className="h-12 w-full rounded-full bg-[#101B17] text-sm font-semibold text-white shadow-[0_12px_26px_-10px_rgba(16,27,23,0.55)] transition-all hover:bg-[#173C32] active:scale-[0.99] dark:bg-[#C7F36B] dark:text-[#0B221A] dark:hover:bg-[#d5f787] christmas:bg-[#7C1320] christmas:text-white christmas:shadow-[0_14px_28px_-10px_rgba(107,14,26,0.52)] christmas:hover:bg-[#5E0D17]"
         >
           {pending ? "Creating account…" : "Create account"}
         </Button>

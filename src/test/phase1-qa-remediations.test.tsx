@@ -238,15 +238,15 @@ describe("Phase 1 QA Remediations", () => {
     });
     expect(screen.queryByTestId("moments-tray")).toBeNull();
 
-    // 3. Skipping welcome reveals Explore discovery home immediately
+    // 3. Skipping welcome reveals the restored Home feed immediately
     fireEvent.click(screen.getByRole("button", { name: /^Skip$/i }));
     await waitFor(() => {
       expect(screen.getByTestId("moments-tray")).toBeTruthy();
-      expect(screen.getByRole("heading", { name: /^Explore$/i })).toBeTruthy();
+      expect(screen.getByRole("heading", { name: /^Home$/i })).toBeTruthy();
     });
     view.unmount();
 
-    // 4. Returning authenticated user goes directly into Explore discovery home even with fresh storage
+    // 4. Returning authenticated user goes directly into Home feed even with fresh storage
     window.localStorage.clear();
     authState.user = { id: "user-123" };
     authState.profile = { id: "user-123", username: "alex", display_name: "Alex" };
@@ -258,7 +258,7 @@ describe("Phase 1 QA Remediations", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("moments-tray")).toBeTruthy();
-      expect(screen.getByRole("heading", { name: /^Explore$/i })).toBeTruthy();
+      expect(screen.getByRole("heading", { name: /^Home$/i })).toBeTruthy();
     });
     expect(screen.queryByText(/Slide 1 of 3/i)).toBeNull();
   }, 30000);

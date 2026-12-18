@@ -55,7 +55,7 @@ function Forgot() {
       footer={
         <Link
           to="/login"
-          className="font-semibold text-[#138A4B] hover:underline underline-offset-4 dark:text-[#C7F36B]"
+          className="font-semibold text-[#138A4B] hover:underline underline-offset-4 dark:text-[#C7F36B] christmas:text-[#8A1826]"
         >
           Back to sign in
         </Link>
@@ -63,13 +63,13 @@ function Forgot() {
     >
       {sent ? (
         <div className="space-y-4 text-center">
-          <p className="rounded-2xl border border-[#138A4B]/25 bg-[#138A4B]/10 p-4 text-sm text-foreground">
+          <p className="rounded-2xl border border-[#138A4B]/25 bg-[#138A4B]/10 p-4 text-sm text-foreground christmas:border-[#8A1826]/25 christmas:bg-[#8A1826]/8">
             If an account exists for <span className="font-semibold">{email}</span>, a reset link is
             on its way.
           </p>
           <Button
             asChild
-            className="h-12 w-full rounded-full bg-[#101B17] text-white hover:bg-[#173C32] dark:bg-[#C7F36B] dark:text-[#0B221A]"
+            className="h-12 w-full rounded-full bg-[#101B17] text-white hover:bg-[#173C32] dark:bg-[#C7F36B] dark:text-[#0B221A] christmas:bg-[#7C1320] christmas:text-white christmas:hover:bg-[#5E0D17]"
           >
             <Link to="/login">Return to sign in</Link>
           </Button>
@@ -103,7 +103,7 @@ function Forgot() {
             type="submit"
             size="lg"
             disabled={pending}
-            className="h-12 w-full rounded-full bg-[#101B17] text-sm font-semibold text-white hover:bg-[#173C32] dark:bg-[#C7F36B] dark:text-[#0B221A]"
+            className="h-12 w-full rounded-full bg-[#101B17] text-sm font-semibold text-white hover:bg-[#173C32] dark:bg-[#C7F36B] dark:text-[#0B221A] christmas:bg-[#7C1320] christmas:text-white christmas:hover:bg-[#5E0D17]"
           >
             {pending ? "Sending…" : "Send reset link"}
           </Button>

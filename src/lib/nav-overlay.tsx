@@ -4,6 +4,7 @@ import { useLocation } from "@tanstack/react-router";
 export type NavOverlayId =
   | "none"
   | "create"
+  | "more"
   | "notifications"
   | "header-account"
   | "sidebar-account"

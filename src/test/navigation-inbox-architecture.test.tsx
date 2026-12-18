@@ -179,6 +179,7 @@ import {
   BottomNav,
   isClipsPath,
   isExplorePath,
+  isHomePath,
   isInboxPath,
   shouldHideBottomNav,
 } from "@/components/layout/BottomNav";
@@ -215,8 +216,8 @@ describe("Ping Final Navigation & Communication Architecture Regression Suite", 
     };
   });
 
-  describe("1. Final Bottom Navigation & Desktop/Tablet Navigation", () => {
-    it("renders EXACTLY 5 primary bottom navigation destinations in order: Explore, Clips, Create, Inbox, Profile", () => {
+  describe("1. Refined Primary Navigation (Home, Explore, Clips, Inbox, Profile + Create & More)", () => {
+    it("renders EXACTLY 5 primary bottom navigation destinations in order: Home, Explore, Clips, Inbox, Profile", () => {
       renderWithQuery(<BottomNav />);
 
       const nav = screen.getByRole("navigation", { name: "Primary" });
@@ -229,25 +230,17 @@ describe("Ping Final Navigation & Communication Architecture Regression Suite", 
         const spans = Array.from(el.querySelectorAll("span"));
         return spans.at(-1)?.textContent?.trim() ?? el.textContent?.trim();
       });
-      expect(labels).toEqual(["Explore", "Clips", "Create", "Inbox", "Profile"]);
+      expect(labels).toEqual(["Home", "Explore", "Clips", "Inbox", "Profile"]);
 
-      expect(within(nav).queryByText("Home")).toBeNull();
       expect(within(nav).queryByText("Communities")).toBeNull();
       expect(within(nav).queryByText("Hubs")).toBeNull();
-      expect(within(nav).queryByText("Back")).toBeNull();
 
-      // Explore is active when landing on /
-      expect(items[0]).toHaveAttribute("href", "/explore");
+      // Home is active when landing on /
+      expect(items[0]).toHaveAttribute("href", "/");
       expect(items[0]).toHaveAttribute("aria-current", "page");
-      expect(items[1]).toHaveAttribute("href", "/clips");
-
-      // Create opens unified Create overlay and preserves prominent lime action styling
-      const createBtn = items[2] as HTMLButtonElement;
-      expect(createBtn.innerHTML).toContain("bg-lime");
-      fireEvent.click(createBtn);
-      expect(mockOpenOverlay).toHaveBeenCalledWith("create");
-
-      // Profile links to authenticated user's profile
+      expect(items[1]).toHaveAttribute("href", "/explore");
+      expect(items[2]).toHaveAttribute("href", "/clips");
+      expect(items[3]).toHaveAttribute("href", "/inbox");
       expect(items[4]).toHaveAttribute("href", "/@ada");
     });
 
@@ -292,7 +285,7 @@ describe("Ping Final Navigation & Communication Architecture Regression Suite", 
       expect(shouldHideBottomNav("/clips")).toBe(false);
     });
 
-    it("renders consistent 5-destination navigation on DesktopSidebar and SiteHeader without Home, Communities, or contextual community bars", () => {
+    it("renders consistent 5-destination primary nav plus Create and More controls on DesktopSidebar and SiteHeader", () => {
       mockPathname = "/signals/stanford";
       renderWithQuery(
         <>
@@ -304,6 +297,7 @@ describe("Ping Final Navigation & Communication Architecture Regression Suite", 
       const desktopNav = screen.getByRole("navigation", { name: "Desktop Main Navigation" });
       const desktopLinks = within(desktopNav).getAllByRole("link");
       expect(desktopLinks.map((a) => a.getAttribute("title"))).toEqual([
+        "Home",
         "Explore",
         "Clips",
         "Inbox",
@@ -312,9 +306,16 @@ describe("Ping Final Navigation & Communication Architecture Regression Suite", 
       expect(within(desktopNav).getByTitle("Inbox")).toHaveAttribute("aria-current", "page");
       expect(screen.queryByRole("navigation", { name: "Community Navigation" })).toBeNull();
 
+      fireEvent.click(screen.getByTestId("sidebar-create-button"));
+      expect(mockOpenOverlay).toHaveBeenCalledWith("create");
+
+      fireEvent.click(screen.getByTestId("sidebar-more-button"));
+      expect(mockOpenOverlay).toHaveBeenCalledWith("more");
+
       const tabletNav = screen.getByRole("navigation", { name: "Main" });
       const tabletLinks = within(tabletNav).getAllByRole("link");
       expect(tabletLinks.map((a) => a.textContent?.replace(/\d+/g, "").trim())).toEqual([
+        "Home",
         "Explore",
         "Clips",
         "Inbox",
@@ -326,8 +327,11 @@ describe("Ping Final Navigation & Communication Architecture Regression Suite", 
       );
     });
 
-    it("classifies Explore, Clips, and communication routes cleanly", () => {
-      expect(isExplorePath("/")).toBe(true);
+    it("classifies Home, Explore, Clips, and communication routes cleanly", () => {
+      expect(isHomePath("/")).toBe(true);
+      expect(isHomePath("/explore")).toBe(false);
+
+      expect(isExplorePath("/")).toBe(false);
       expect(isExplorePath("/explore")).toBe(true);
       expect(isExplorePath("/clips")).toBe(false);
 
@@ -348,28 +352,17 @@ describe("Ping Final Navigation & Communication Architecture Regression Suite", 
     });
   });
 
-  describe("2. Inbox Central Communication Centre (Chats, Hubs, Moments)", () => {
-    it("renders EXACTLY three primary sections in InboxSectionTabs: Chats, Hubs, Moments", () => {
+  describe("2. Inbox Central Communication Centre (Swipe-first Chats -> Hubs -> Moments)", () => {
+    it("removes the permanent 3-tab bar and renders accessible prev/next deck controls on Hubs", () => {
       renderWithQuery(<InboxSectionTabs activeSection="hubs" />);
 
-      const tabsNav = screen.getByRole("navigation", { name: "Inbox sections" });
-      const links = within(tabsNav).getAllByRole("link");
-      expect(links).toHaveLength(3);
-      expect(links.map((l) => l.getAttribute("data-inbox-section"))).toEqual([
-        "chats",
-        "hubs",
-        "moments",
-      ]);
-      expect(links.map((l) => l.textContent?.replace(/\d+/g, "").trim())).toEqual([
-        "Chats",
-        "Hubs",
-        "Moments",
-      ]);
+      expect(screen.queryByRole("navigation", { name: "Inbox sections" })).toBeNull();
+      const deckNav = screen.getByRole("navigation", { name: "Inbox deck navigation" });
+      const prevLink = within(deckNav).getByRole("link", { name: /Previous: Inbox/i });
+      const nextLink = within(deckNav).getByRole("link", { name: /Next: Moments/i });
 
-      expect(links[0]).toHaveAttribute("href", "/inbox");
-      expect(links[1]).toHaveAttribute("href", "/inbox?section=hubs");
-      expect(links[1]).toHaveAttribute("aria-current", "page");
-      expect(links[2]).toHaveAttribute("href", "/inbox?section=moments");
+      expect(prevLink).toHaveAttribute("href", "/inbox");
+      expect(nextLink).toHaveAttribute("href", "/inbox?section=moments");
     });
 
     it("registers /inbox alongside existing deep links (/messages, /hubs, /signals, /signals/channels, /signals/$slug)", () => {
@@ -457,15 +450,17 @@ describe("Ping Final Navigation & Communication Architecture Regression Suite", 
     });
   });
 
-  describe("4. Moments Preservation Across Explore (/) and Profile", () => {
-    it("preserves Moments access on Explore (/ and /explore) and Profile using authorized media resolution", () => {
+  describe("4. Home vs Explore Separation & Moments Preservation", () => {
+    it("keeps Home (/) distinct from Explore (/explore) while preserving Moments across Home, Explore, and Profile", () => {
       const homeSrc = readRel("src/routes/index.tsx");
+      const homeViewSrc = readRel("src/components/home/HomeFeedView.tsx");
       const exploreSrc = readRel("src/routes/explore.tsx");
       const exploreViewSrc = readRel("src/components/explore/ExploreDiscoveryView.tsx");
       const profileSrc = readRel("src/routes/@{$username}.tsx");
       const momentsLib = readRel("src/lib/moments.ts");
 
-      expect(homeSrc).toContain("ExploreDiscoveryView");
+      expect(homeSrc).toContain("HomeFeedView");
+      expect(homeViewSrc).toContain("<MomentsTray />");
       expect(exploreSrc).toContain("ExploreDiscoveryView");
       expect(exploreViewSrc).toContain("<MomentsTray />");
       expect(exploreViewSrc).toContain("<DiscoverableMomentsFeed />");

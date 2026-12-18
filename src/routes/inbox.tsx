@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Radio, Sparkles, ArrowUpRight } from "lucide-react";
 import {
@@ -89,6 +89,34 @@ function InboxPage() {
   const activeSection: InboxSection = section ?? "chats";
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
 
+  // Accessible desktop/keyboard deck stepping (Alt + Left/Right Arrow)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+      const el = document.activeElement;
+      if (
+        el instanceof HTMLInputElement ||
+        el instanceof HTMLTextAreaElement ||
+        el?.getAttribute("contenteditable") === "true"
+      ) {
+        return;
+      }
+      const next = resolveNextInboxSection(
+        activeSection,
+        e.key === "ArrowRight" ? -100 : 100,
+        0,
+      );
+      if (!next) return;
+      e.preventDefault();
+      void navigate({
+        to: "/inbox",
+        search: (next === "chats" ? {} : { section: next }) as any,
+      });
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeSection, navigate]);
+
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (activeSection === "chats" && Boolean(conversationId)) {
       swipeStartRef.current = null;
@@ -132,7 +160,9 @@ function InboxPage() {
   if (activeSection === "chats") {
     return (
       <div
-        className="w-full min-w-0 flex flex-col"
+        key="inbox-deck-chats"
+        data-inbox-active-section="chats"
+        className="w-full min-w-0 flex flex-col animate-page-in"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
@@ -156,7 +186,9 @@ function InboxPage() {
 
   return (
     <div
-      className="mx-auto max-w-6xl w-full min-w-0 px-4 sm:px-6 pt-4 pb-32 sm:pb-24 space-y-5 overflow-x-clip"
+      key={`inbox-deck-${activeSection}`}
+      data-inbox-active-section={activeSection}
+      className="mx-auto max-w-6xl w-full min-w-0 px-3.5 sm:px-6 pt-3.5 sm:pt-4 pb-24 space-y-5 overflow-x-clip animate-page-in"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >

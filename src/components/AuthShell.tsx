@@ -10,8 +10,7 @@ import {
 } from "@/components/first-impression/PingIllustrations";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
-import { buildAuthRedirectUri } from "@/lib/auth-return";
-import { isNative, NATIVE_APP_SCHEME } from "@/lib/native";
+import { getAuthRedirectUri, isNative } from "@/lib/native";
 import { isFirebaseGoogleAuthConfigured, signInWithGooglePopup } from "@/lib/firebase";
 import {
   formatGoogleAuthError,
@@ -20,6 +19,10 @@ import {
   resolveGoogleAuthStrategy,
 } from "@/lib/google-oauth-helpers";
 import { formatAppleAuthError } from "@/lib/first-impression";
+import {
+  parseSupabaseOAuthPreflight,
+  resolveAppleOAuthStrategy,
+} from "@/lib/product-refinement";
 import { trackEvent } from "@/lib/telemetry";
 import { cn } from "@/lib/utils";
 
@@ -44,9 +47,9 @@ export function AuthShell({
   mode?: AuthShellMode;
 }) {
   return (
-    <div className="min-h-dvh w-full bg-[#E5F6EC] text-foreground dark:bg-[#0C261E] lg:flex lg:items-center lg:justify-center lg:bg-[#EEF3F0] lg:dark:bg-[#060D0A] lg:p-6 xl:p-10">
+    <div className="min-h-dvh w-full bg-[#E5F6EC] text-foreground dark:bg-[#0C261E] christmas:bg-[#660C17] lg:flex lg:items-center lg:justify-center lg:bg-[#EEF3F0] lg:dark:bg-[#060D0A] lg:christmas:bg-[#F4E8E4] lg:p-6 xl:p-10">
       {/* Desktop: Spacious 50/50 Split-Screen Container | Mobile: Full-bleed Hero + Curved Sheet */}
-      <div className="flex min-h-dvh w-full flex-col lg:min-h-[680px] lg:max-w-[1060px] lg:grid lg:grid-cols-2 lg:items-stretch lg:gap-2 lg:overflow-hidden lg:rounded-[36px] lg:border lg:border-border/70 lg:bg-white lg:dark:bg-[#0D1713] lg:p-4 lg:shadow-[0_32px_90px_-34px_rgba(11,40,30,0.28)]">
+      <div className="flex min-h-dvh w-full flex-col lg:min-h-[680px] lg:max-w-[1060px] lg:grid lg:grid-cols-2 lg:items-stretch lg:gap-2 lg:overflow-hidden lg:rounded-[36px] lg:border lg:border-border/70 lg:bg-white lg:dark:bg-[#0D1713] lg:christmas:bg-[#FFFFFF] lg:christmas:border-[#E7D5D0] lg:p-4 lg:shadow-[0_32px_90px_-34px_rgba(11,40,30,0.28)] lg:christmas:shadow-[0_32px_90px_-34px_rgba(107,14,26,0.34)]">
         {/* LEFT PANEL — Desktop immersive Ping brand visual */}
         <div className="hidden lg:block">
           <DesktopAuthArtPanel mode={mode} />
@@ -57,15 +60,15 @@ export function AuthShell({
           <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4 pt-[max(0.875rem,env(safe-area-inset-top))]">
             <Link
               to="/explore"
-              className="pointer-events-auto inline-flex min-h-10 items-center gap-1.5 rounded-full bg-white/85 px-3 py-1.5 text-xs font-semibold text-[#10241D] shadow-sm backdrop-blur-md transition-colors hover:bg-white dark:bg-[#0D211A]/85 dark:text-white"
+              className="pointer-events-auto inline-flex min-h-10 items-center gap-1.5 rounded-full bg-white/85 px-3 py-1.5 text-xs font-semibold text-[#10241D] shadow-sm backdrop-blur-md transition-colors hover:bg-white dark:bg-[#0D211A]/85 dark:text-white christmas:border christmas:border-white/20 christmas:bg-[#49070F]/75 christmas:text-[#FFF8F2] christmas:hover:bg-[#5E0A15]"
               aria-label="Back to Explore"
             >
               <ArrowLeft className="size-3.5" />
               <span>Explore</span>
             </Link>
-            <div className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-white/85 px-2.5 py-1 shadow-sm backdrop-blur-md dark:bg-[#0D211A]/85">
+            <div className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-white/85 px-2.5 py-1 shadow-sm backdrop-blur-md dark:bg-[#0D211A]/85 christmas:border christmas:border-white/20 christmas:bg-[#49070F]/75">
               <PingMark variant="lime" size="xs" alt="Ping" className="shadow-none" />
-              <span className="font-display text-xs font-extrabold tracking-tight text-[#10241D] dark:text-white">
+              <span className="font-display text-xs font-extrabold tracking-tight text-[#10241D] dark:text-white christmas:text-[#FFF8F2]">
                 Ping
               </span>
             </div>
@@ -74,7 +77,7 @@ export function AuthShell({
         </div>
 
         {/* RIGHT PANEL (Desktop) / CURVED FORM SHEET (Mobile) */}
-        <div className="relative z-10 -mt-7 flex flex-1 flex-col justify-between rounded-t-[32px] bg-white px-6 pt-7 pb-[max(2rem,env(safe-area-inset-bottom))] shadow-[0_-14px_40px_-16px_rgba(10,36,27,0.16)] dark:bg-[#0B1411] sm:px-10 lg:mt-0 lg:rounded-none lg:bg-transparent lg:px-8 lg:py-8 lg:shadow-none xl:px-12 xl:py-10">
+        <div className="relative z-10 -mt-7 flex flex-1 flex-col justify-between rounded-t-[32px] bg-white px-6 pt-7 pb-[max(2rem,env(safe-area-inset-bottom))] shadow-[0_-14px_40px_-16px_rgba(10,36,27,0.16)] dark:bg-[#0B1411] christmas:bg-[#FFFFFF] christmas:shadow-[0_-16px_44px_-16px_rgba(78,8,16,0.34)] sm:px-10 lg:mt-0 lg:rounded-none lg:bg-transparent lg:christmas:bg-transparent lg:px-8 lg:py-8 lg:shadow-none xl:px-12 xl:py-10">
           {/* Desktop top brand lockup */}
           <div className="hidden items-center justify-between lg:flex">
             <Link to="/explore" className="inline-flex items-center" aria-label="Ping by DOT">
@@ -184,9 +187,7 @@ export function GoogleButton({
     onBeforeAuth?.();
     trackEvent("auth_started", { method: "google", next });
 
-    const redirectTo = isNative
-      ? `${NATIVE_APP_SCHEME}login`
-      : buildAuthRedirectUri(next, window.location.origin);
+    const redirectTo = getAuthRedirectUri(next);
 
     const hostname = window.location.hostname;
     const isLovableHost =
@@ -405,9 +406,11 @@ export function AppleButton({
     onBeforeAuth?.();
     trackEvent("auth_started", { method: "apple", next });
 
-    const redirectTo = isNative
-      ? `${NATIVE_APP_SCHEME}login`
-      : buildAuthRedirectUri(next, window.location.origin);
+    const redirectTo = getAuthRedirectUri(next);
+    const strategy = resolveAppleOAuthStrategy({
+      hostname: window.location.hostname,
+      isNative,
+    });
 
     const resetTimer = window.setTimeout(() => {
       setBusy(false);
@@ -422,10 +425,23 @@ export function AppleButton({
         }
       }
 
+      if (strategy === "lovable_broker") {
+        const result = await lovable.auth.signInWithOAuth("apple", {
+          redirect_uri: redirectTo,
+        });
+        if (!result.error) {
+          if (result.redirected) return;
+          window.clearTimeout(resetTimer);
+          setBusy(false);
+          return;
+        }
+      }
+
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "apple",
         options: {
           redirectTo,
+          scopes: "name email",
           skipBrowserRedirect: true,
         },
       });
@@ -434,9 +450,36 @@ export function AppleButton({
         window.clearTimeout(resetTimer);
         const friendly = formatAppleAuthError(error ?? new Error("Apple provider unavailable"));
         setAuthError(friendly);
+        onError?.(friendly);
         toast.error(friendly);
         setBusy(false);
         return;
+      }
+
+      // Preflight the authorize endpoint on web so a disabled provider never strands the user on raw 400 JSON
+      if (!isNative && typeof fetch === "function") {
+        try {
+          const probe = await fetch(data.url, { redirect: "manual" });
+          const bodyText = probe.type === "opaqueredirect" ? "" : await probe.text().catch(() => "");
+          const check = parseSupabaseOAuthPreflight({
+            status: probe.status,
+            type: probe.type,
+            bodyText,
+          });
+          if (!check.ready) {
+            window.clearTimeout(resetTimer);
+            const friendly = formatAppleAuthError(
+              new Error(check.rawMessage || "Unsupported provider: provider is not enabled"),
+            );
+            setAuthError(friendly);
+            onError?.(friendly);
+            toast.error(friendly);
+            setBusy(false);
+            return;
+          }
+        } catch {
+          // If network/CORS blocks preflight, continue with normal browser navigation
+        }
       }
 
       if (isNative) {
@@ -464,6 +507,7 @@ export function AppleButton({
       window.clearTimeout(resetTimer);
       const friendly = formatAppleAuthError(e);
       setAuthError(friendly);
+      onError?.(friendly);
       toast.error(friendly);
       setBusy(false);
     }

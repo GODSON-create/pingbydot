@@ -23,7 +23,7 @@ export const Route = createFileRoute("/explore")({
       .optional()
       .catch(undefined),
     filter: z
-      .enum(["all", "pings", "people", "moments", "communities", "signals", "opportunities"])
+      .enum(["all", "pings", "clips", "people", "moments", "communities", "signals", "opportunities"])
       .optional()
       .catch(undefined),
     q: z.string().trim().max(120).optional().catch(undefined),

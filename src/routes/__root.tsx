@@ -33,10 +33,12 @@ import { BottomNav, isClipsPath, shouldHideBottomNav } from "@/components/layout
 import { FloatingPingChat } from "@/components/chat/FloatingPingChat";
 import { MobileHubsSignalsDrawer } from "@/components/layout/MobileHubsSignalsDrawer";
 import { CreateStackModal } from "@/components/layout/CreateStackModal";
+import { MoreMenuSheet } from "@/components/layout/MoreMenuSheet";
 import { BootSplashScreen } from "@/components/layout/BootSplashScreen";
 import { GestureLayer } from "@/components/layout/GestureLayer";
 import { OfflineQueueBanner } from "@/components/layout/OfflineQueueBanner";
 import { PwaInstallAndUpdateBanner } from "@/components/pwa/PwaInstallAndUpdateBanner";
+import { ChristmasSnowfall } from "@/components/theme/ChristmasSnowfall";
 import { PingMark } from "@/components/BrandLogo";
 import { Toaster } from "@/components/ui/sonner";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
@@ -169,7 +171,7 @@ function RootShell({ children }: { children: ReactNode }) {
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "(function(){try{var t=localStorage.getItem('ping-theme');var d=t==='dark'||(!t||t==='system')&&window.matchMedia('(prefers-color-scheme: dark)').matches;if(d){document.documentElement.classList.add('dark');document.documentElement.style.colorScheme='dark';var m=document.querySelector('meta[name=\"theme-color\"]');if(m)m.setAttribute('content','#090b0a');}}catch(e){}})();",
+              "(function(){try{var t=localStorage.getItem('ping-theme');var a=null;try{var raw=localStorage.getItem('ping-appearance-v2');if(raw)a=JSON.parse(raw);}catch(e){}if(!t&&a&&a.theme)t=a.theme;var m=document.querySelector('meta[name=\"theme-color\"]');if(t==='christmas'){document.documentElement.classList.remove('dark');document.documentElement.classList.add('christmas');document.documentElement.style.colorScheme='light';document.documentElement.dataset.themePreset='christmas';document.documentElement.dataset.snowfall=a&&a.snowfall===false?'false':'true';if(m)m.setAttribute('content','#6B0E1A');return;}var d=t==='dark'||(!t||t==='system')&&window.matchMedia('(prefers-color-scheme: dark)').matches;if(d){document.documentElement.classList.remove('christmas');document.documentElement.classList.add('dark');document.documentElement.style.colorScheme='dark';if(m)m.setAttribute('content','#090b0a');}}catch(e){}})();",
           }}
         />
       </head>
@@ -285,7 +287,8 @@ function RootShellContent() {
   }, [helpOpen, closeOverlays]);
 
   const focusedWorkspace = useFocusedWorkspace();
-  const [welcomeSeen, setWelcomeSeen] = useState<boolean>(() => hasSeenWelcome());
+  // Initialize to `true` so SSR and initial client hydration always agree before syncing localStorage.
+  const [welcomeSeen, setWelcomeSeen] = useState<boolean>(true);
 
   useEffect(() => {
     const syncWelcomeSeen = () => setWelcomeSeen(hasSeenWelcome());
@@ -318,6 +321,7 @@ function RootShellContent() {
   return (
     <>
       <BootSplashScreen />
+      <ChristmasSnowfall />
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-full focus:bg-lime focus:px-4 focus:py-2"
@@ -338,7 +342,7 @@ function RootShellContent() {
         <div
           className={`flex-1 min-w-0 w-full flex flex-col ${
             hideFirstImpressionChrome ? "min-h-dvh" : "min-h-screen"
-          }${!hideBottomBar ? " pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0" : ""}`}
+          }${!hideBottomBar ? " pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0" : ""}`}
         >
           <main
             id="main"
@@ -353,6 +357,7 @@ function RootShellContent() {
       <FloatingPingChat />
       <MobileHubsSignalsDrawer />
       <CreateStackModal open={isOpen("create")} onOpenChange={onOpenChangeFor("create")} />
+      <MoreMenuSheet open={isOpen("more")} onOpenChange={onOpenChangeFor("more")} />
       <GestureLayer />
 
       {/* Keyboard Shortcuts Overlay */}
