@@ -241,6 +241,7 @@ export function markWelcomeSeen(): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(WELCOME_SEEN_KEY, "1");
+    window.dispatchEvent(new Event("ping:welcome-seen"));
   } catch {
     // Ignore storage quota or private browsing errors
   }

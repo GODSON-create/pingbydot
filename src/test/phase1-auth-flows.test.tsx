@@ -145,7 +145,7 @@ describe("Phase 1 Workstream 1 Interactive Auth, OAuth Callback & Welcome Routin
 
     const welcomeView = renderWithQuery(<WelcomeComp />);
     expect(screen.getByRole("status").textContent).toMatch(/Opening Ping/i);
-    expect(screen.queryByText(/Your world\./i)).toBeNull();
+    expect(screen.queryByText(/Find Your People\./i)).toBeNull();
     welcomeView.unmount();
   });
 
@@ -165,7 +165,7 @@ describe("Phase 1 Workstream 1 Interactive Auth, OAuth Callback & Welcome Routin
       target: { value: "taylor@example.com" },
     });
     fireEvent.change(screen.getByLabelText(/Password/i), { target: { value: "password123" } });
-    fireEvent.click(screen.getByRole("button", { name: /Continue with Email/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Create account/i }));
 
     await waitFor(() => {
       expect(screen.getByRole("alert").textContent).toMatch(/already exists/i);
@@ -188,7 +188,7 @@ describe("Phase 1 Workstream 1 Interactive Auth, OAuth Callback & Welcome Routin
       target: { value: "jordan@example.com" },
     });
     fireEvent.change(screen.getByLabelText(/Password/i), { target: { value: "password123" } });
-    fireEvent.click(screen.getByRole("button", { name: /Continue with Email/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Create account/i }));
 
     await waitFor(() => {
       expect(navigateMock).toHaveBeenCalledWith({
@@ -203,12 +203,12 @@ describe("Phase 1 Workstream 1 Interactive Auth, OAuth Callback & Welcome Routin
     const loginMod = await import("@/routes/login");
     const LoginComp = loginMod.Route.options.component as React.ComponentType;
     renderWithQuery(<LoginComp />);
-    expect(screen.queryByText(/Welcome back/i)).toBeNull();
+    expect(screen.getByText(/Welcome back!/i)).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/Email/i), {
       target: { value: "jordan@example.com" },
     });
     fireEvent.change(screen.getByLabelText(/Password/i), { target: { value: "password123" } });
-    fireEvent.click(screen.getByRole("button", { name: /Log in with Email/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Sign in$/i }));
 
     await waitFor(() => {
       expect(supabaseMock.auth.signInWithPassword).toHaveBeenCalledWith({

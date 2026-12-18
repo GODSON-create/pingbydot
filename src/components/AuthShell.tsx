@@ -1,342 +1,507 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { lovable } from "@/integrations/lovable";
+import { BrandLogo, PingMark } from "@/components/BrandLogo";
+import { Button } from "@/components/ui/button";
+import {
+  DesktopAuthArtPanel,
+  MobileAuthHeroVisual,
+} from "@/components/first-impression/PingIllustrations";
 import { supabase } from "@/integrations/supabase/client";
+import { lovable } from "@/integrations/lovable";
+import { buildAuthRedirectUri } from "@/lib/auth-return";
+import { isNative, NATIVE_APP_SCHEME } from "@/lib/native";
 import { isFirebaseGoogleAuthConfigured, signInWithGooglePopup } from "@/lib/firebase";
 import {
   formatGoogleAuthError,
   isFirebaseWebPreviewAuthAllowed,
   isSupabaseMissingOAuthSecretError,
   resolveGoogleAuthStrategy,
-  SUPABASE_GOOGLE_OAUTH_SETUP_GUIDANCE,
 } from "@/lib/google-oauth-helpers";
-import { fireHaptic } from "@/lib/haptics";
-import { getAuthRedirectUri, isNative, openNativeAuthBrowser } from "@/lib/native";
+import { formatAppleAuthError } from "@/lib/first-impression";
 import { trackEvent } from "@/lib/telemetry";
-import { Button } from "@/components/ui/button";
-import { PingMark } from "@/components/BrandLogo";
+import { cn } from "@/lib/utils";
+
+const NATIVE_OAUTH_RETURN_STORAGE_KEY = "ping_native_oauth_next";
+const OAUTH_REDIRECT_TIMEOUT_MS = 12_000;
+
+export type AuthShellMode = "login" | "signup" | "recovery";
 
 export function AuthShell({
   title,
   subtitle,
   children,
-  sticker,
+  footer,
   showWelcomeLink = true,
+  mode = "login",
 }: {
   title: string;
-  subtitle: string;
+  subtitle?: string;
   children: ReactNode;
-  sticker?: string;
+  footer?: ReactNode;
   showWelcomeLink?: boolean;
+  mode?: AuthShellMode;
 }) {
   return (
-    <div className="bg-hero relative overflow-hidden px-4 py-7 pb-24 sm:px-5 sm:py-16">
-      <div className="surface-card relative mx-auto max-w-md rounded-[2rem] p-6 sm:p-9">
-        {sticker && (
-          <span className="sticker absolute -top-3 right-6 rotate-3 bg-lime text-lime-foreground">
-            {sticker}
-          </span>
-        )}
-        <div className="mb-5 flex items-center gap-3">
-          <PingMark variant="lime" size="lg" alt="PING Official Lime Mark" />
-          <div>
-            <span className="font-display text-lg font-extrabold tracking-tight text-foreground">
-              Ping
-            </span>
-            <span className="ml-1.5 text-[10px] font-bold uppercase tracking-widest text-primary">
-              BY DOT
-            </span>
-            <p className="text-xs text-muted-foreground">
-              Social · Communication · Discovery · Economy
+    <div className="min-h-dvh w-full bg-[#E5F6EC] text-foreground dark:bg-[#0C261E] lg:flex lg:items-center lg:justify-center lg:bg-[#EEF3F0] lg:dark:bg-[#060D0A] lg:p-6 xl:p-10">
+      {/* Desktop: Spacious 50/50 Split-Screen Container | Mobile: Full-bleed Hero + Curved Sheet */}
+      <div className="flex min-h-dvh w-full flex-col lg:min-h-[680px] lg:max-w-[1060px] lg:grid lg:grid-cols-2 lg:items-stretch lg:gap-2 lg:overflow-hidden lg:rounded-[36px] lg:border lg:border-border/70 lg:bg-white lg:dark:bg-[#0D1713] lg:p-4 lg:shadow-[0_32px_90px_-34px_rgba(11,40,30,0.28)]">
+        {/* LEFT PANEL — Desktop immersive Ping brand visual */}
+        <div className="hidden lg:block">
+          <DesktopAuthArtPanel mode={mode} />
+        </div>
+
+        {/* TOP HERO — Mobile friendly illustrated Ping characters */}
+        <div className="relative lg:hidden">
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4 pt-[max(0.875rem,env(safe-area-inset-top))]">
+            <Link
+              to="/explore"
+              className="pointer-events-auto inline-flex min-h-10 items-center gap-1.5 rounded-full bg-white/85 px-3 py-1.5 text-xs font-semibold text-[#10241D] shadow-sm backdrop-blur-md transition-colors hover:bg-white dark:bg-[#0D211A]/85 dark:text-white"
+              aria-label="Back to Explore"
+            >
+              <ArrowLeft className="size-3.5" />
+              <span>Explore</span>
+            </Link>
+            <div className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-white/85 px-2.5 py-1 shadow-sm backdrop-blur-md dark:bg-[#0D211A]/85">
+              <PingMark variant="lime" size="xs" alt="Ping" className="shadow-none" />
+              <span className="font-display text-xs font-extrabold tracking-tight text-[#10241D] dark:text-white">
+                Ping
+              </span>
+            </div>
+          </div>
+          <MobileAuthHeroVisual mode={mode} />
+        </div>
+
+        {/* RIGHT PANEL (Desktop) / CURVED FORM SHEET (Mobile) */}
+        <div className="relative z-10 -mt-7 flex flex-1 flex-col justify-between rounded-t-[32px] bg-white px-6 pt-7 pb-[max(2rem,env(safe-area-inset-bottom))] shadow-[0_-14px_40px_-16px_rgba(10,36,27,0.16)] dark:bg-[#0B1411] sm:px-10 lg:mt-0 lg:rounded-none lg:bg-transparent lg:px-8 lg:py-8 lg:shadow-none xl:px-12 xl:py-10">
+          {/* Desktop top brand lockup */}
+          <div className="hidden items-center justify-between lg:flex">
+            <Link to="/explore" className="inline-flex items-center" aria-label="Ping by DOT">
+              <BrandLogo />
+            </Link>
+            {showWelcomeLink && (
+              <Link
+                to="/welcome"
+                className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+              >
+                Product tour
+              </Link>
+            )}
+          </div>
+
+          {/* Form Body */}
+          <div className="mx-auto w-full max-w-[400px] flex-1 flex flex-col justify-center lg:py-6">
+            <div className="text-center">
+              <h1 className="font-display text-[28px] sm:text-[32px] font-extrabold tracking-[-0.025em] text-foreground leading-[1.1]">
+                {title}
+              </h1>
+              {subtitle && (
+                <p className="mt-2 text-sm text-muted-foreground leading-relaxed">{subtitle}</p>
+              )}
+            </div>
+
+            <div className="mt-6">{children}</div>
+
+            {footer && (
+              <div className="mt-6 text-center text-sm text-muted-foreground">{footer}</div>
+            )}
+          </div>
+
+          {/* Clean legal & onboarding footer */}
+          <div className="mx-auto mt-6 w-full max-w-[400px] space-y-2 text-center">
+            {showWelcomeLink && (
+              <p className="text-xs text-muted-foreground lg:hidden">
+                New to Ping?{" "}
+                <Link
+                  to="/welcome"
+                  className="font-semibold text-foreground hover:underline underline-offset-4"
+                >
+                  See how Ping works
+                </Link>
+              </p>
+            )}
+            <p className="text-[11px] leading-relaxed text-muted-foreground/85">
+              By continuing, you agree to Ping&apos;s{" "}
+              <Link to="/terms" className="underline hover:text-foreground">
+                Terms
+              </Link>{" "}
+              and{" "}
+              <Link to="/privacy" className="underline hover:text-foreground">
+                Privacy Policy
+              </Link>
+              .
             </p>
           </div>
         </div>
-        <h1 className="font-display text-2xl sm:text-3xl font-extrabold">{title}</h1>
-        <p className="mt-2 text-sm text-muted-foreground">{subtitle}</p>
-        <div className="mt-7">{children}</div>
-        <p className="mt-5 text-center text-[11px] leading-relaxed text-muted-foreground">
-          By continuing, you agree to Ping&apos;s{" "}
-          <Link to="/terms" className="underline hover:text-foreground">
-            Terms of Service
-          </Link>{" "}
-          and{" "}
-          <Link to="/privacy" className="underline hover:text-foreground">
-            Privacy Policy
-          </Link>
-          .
-        </p>
-        {showWelcomeLink && (
-          <div className="mt-4 border-t border-border/50 pt-4 text-center">
-            <Link
-              to="/welcome"
-              className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-            >
-              See the 3-slide Ping welcome tour &rarr;
-            </Link>
-          </div>
-        )}
       </div>
     </div>
   );
 }
 
-export function GoogleButton({
-  label,
-  next = "/",
-  variant = "hero",
-  onError,
-}: {
-  label: string;
-  next?: string;
-  variant?: "hero" | "outline";
-  onError?: (message: string | null) => void;
-}) {
-  const [pending, setPending] = useState(false);
-  const [inlineError, setInlineError] = useState<string | null>(null);
-
-  const reportError = (message: string) => {
-    fireHaptic("error");
-    trackEvent("auth_failed", { method: "google" });
-    setInlineError(message);
-    onError?.(message);
-    toast.error(message);
-    setPending(false);
-  };
-
-  const launchExternalOrBrowser = (url: string) => {
-    void openNativeAuthBrowser(url);
-  };
-
+export function AuthDivider({ label = "or continue with" }: { label?: string }) {
   return (
-    <div className="space-y-2.5">
-      <Button
-        type="button"
-        variant={variant}
-        size="lg"
-        disabled={pending}
-        className="w-full"
-        onClick={async () => {
-          if (pending) return;
-          setPending(true);
-          setInlineError(null);
-          onError?.(null);
-          fireHaptic("light");
-          trackEvent("auth_started", { method: "google" });
-
-          const redirectUri = getAuthRedirectUri(next);
-          const hostname = window.location.hostname;
-          const isLovableHost = /(?:^|\.)lovable\.(?:app|dev)$|(?:^|\.)lovableproject\.com$/i.test(
-            hostname,
-          );
-          let isInIframe = false;
-          try {
-            isInIframe = window.self !== window.top;
-          } catch {
-            isInIframe = true;
-          }
-
-          try {
-            // 1. Probe Lovable OAuth broker strictly on Lovable-hosted domains (never on production web).
-            let canUseLovableBroker = !isNative && isInIframe && isLovableHost;
-            if (!isNative && !isInIframe && isLovableHost) {
-              try {
-                const probe = await fetch(
-                  `/~oauth/initiate?provider=google&redirect_uri=${encodeURIComponent(redirectUri)}`,
-                  { method: "GET", redirect: "manual" },
-                );
-                canUseLovableBroker =
-                  probe.type === "opaqueredirect" || (probe.status >= 300 && probe.status < 400);
-              } catch {
-                canUseLovableBroker = false;
-              }
-            }
-
-            const forceSupabaseOAuth =
-              String(
-                (import.meta.env as Record<string, string | undefined>)?.[
-                  "VITE_SUPABASE_GOOGLE_OAUTH_PRIMARY"
-                ] ?? "",
-              ).toLowerCase() === "true";
-
-            const allowFirebasePreviewAuth = isFirebaseWebPreviewAuthAllowed(hostname);
-
-            const strategy = resolveGoogleAuthStrategy({
-              hostname,
-              isNative,
-              isFirebaseConfigured: allowFirebasePreviewAuth && isFirebaseGoogleAuthConfigured(),
-              canUseLovableBroker,
-              forceSupabaseOAuth,
-              allowFirebasePreviewAuth,
-            });
-
-            if (strategy === "lovable_broker") {
-              const r = await lovable.auth.signInWithOAuth("google", {
-                redirect_uri: redirectUri,
-              });
-              if (r.error) {
-                reportError(
-                  r.error.message || "Google sign-in didn't work. Try email & password instead.",
-                );
-              }
-              return;
-            }
-
-            // 2. Explicitly opted-in non-production preview Firebase popup (never reached on production web).
-            if (strategy === "firebase_popup") {
-              try {
-                const result = await signInWithGooglePopup();
-
-                if (result.idToken && typeof supabase.auth.signInWithIdToken === "function") {
-                  try {
-                    await supabase.auth.signInWithIdToken({
-                      provider: "google",
-                      token: result.idToken,
-                    });
-                  } catch {
-                    // Continue seamlessly with preview session only when explicitly opted in.
-                  }
-                }
-
-                fireHaptic("success");
-                trackEvent("auth_completed", { method: "google", is_new_user: false });
-                const displayName =
-                  result.firebaseUser.displayName ||
-                  result.firebaseUser.email ||
-                  "your Google account";
-                toast.success(`Signed in with Google as ${displayName}`);
-                setPending(false);
-                return;
-              } catch (fbErr) {
-                const fbCode =
-                  typeof fbErr === "object" && fbErr !== null && "code" in fbErr
-                    ? String((fbErr as { code?: unknown }).code ?? "")
-                    : "";
-                const formatted = formatGoogleAuthError(fbErr);
-                if (formatted.isCancelled) {
-                  setPending(false);
-                  return;
-                }
-                if (fbCode !== "auth/unauthorized-domain") {
-                  reportError(formatted.message);
-                  return;
-                }
-              }
-            }
-
-            // 3. Authoritative production web (`www.justping.cv`) & native Capacitor (`pingbydot://login`) Supabase OAuth PKCE flow.
-            const { data, error } = await supabase.auth.signInWithOAuth({
-              provider: "google",
-              options: {
-                redirectTo: redirectUri,
-                skipBrowserRedirect: true,
-                queryParams: {
-                  prompt: "select_account",
-                },
-              },
-            });
-
-            if (error) {
-              const msg = error.message || "";
-              if (
-                isSupabaseMissingOAuthSecretError(msg) ||
-                /missing oauth secret|unsupported provider/i.test(msg)
-              ) {
-                reportError(SUPABASE_GOOGLE_OAUTH_SETUP_GUIDANCE);
-              } else {
-                reportError(msg || "Google sign-in didn't work. Try again.");
-              }
-              return;
-            }
-
-            if (data?.url) {
-              try {
-                const authProbe = await fetch(data.url, {
-                  method: "GET",
-                  redirect: "manual",
-                  credentials: "omit",
-                });
-                if (authProbe.status >= 400) {
-                  let serverMsg = "";
-                  try {
-                    const payload = (await authProbe.json()) as {
-                      msg?: string;
-                      error_description?: string;
-                      message?: string;
-                    };
-                    serverMsg = payload.msg || payload.error_description || payload.message || "";
-                  } catch {
-                    serverMsg = "";
-                  }
-                  if (
-                    isSupabaseMissingOAuthSecretError(serverMsg) ||
-                    /missing oauth secret|unsupported provider/i.test(serverMsg)
-                  ) {
-                    reportError(SUPABASE_GOOGLE_OAUTH_SETUP_GUIDANCE);
-                  } else {
-                    reportError(
-                      serverMsg || "Google sign-in is unavailable right now. Try email & password.",
-                    );
-                  }
-                  return;
-                }
-                // 3xx, opaque redirect, or non-error response -> proceed directly to Supabase OAuth PKCE redirect.
-                launchExternalOrBrowser(data.url);
-                if (isNative) setPending(false);
-                return;
-              } catch {
-                if (typeof navigator !== "undefined" && !navigator.onLine) {
-                  reportError("You appear to be offline. Reconnect and try again.");
-                  return;
-                }
-                launchExternalOrBrowser(data.url);
-                if (isNative) setPending(false);
-                return;
-              }
-            }
-
-            reportError("Could not start Google sign-in. Try email & password instead.");
-          } catch {
-            reportError("Couldn't connect to Google sign-in. Try again.");
-          }
-        }}
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true" className="size-4 shrink-0">
-          <path
-            fill="#EA4335"
-            d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-          />
-          <path
-            fill="#4285F4"
-            d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
-          />
-          <path
-            fill="#FBBC05"
-            d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"
-          />
-          <path
-            fill="#34A853"
-            d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.86-3c-.98.66-2.23 1.06-3.42 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-          />
-        </svg>
-        {pending ? "Connecting to Google…" : label}
-      </Button>
-      {!onError && inlineError ? (
-        <p
-          role="alert"
-          className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive"
-        >
-          {inlineError}
-        </p>
-      ) : null}
+    <div className="relative my-5 flex items-center gap-3">
+      <div className="h-px flex-1 bg-border/80" />
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      <div className="h-px flex-1 bg-border/80" />
     </div>
   );
 }
 
-export function OrDivider() {
+export function OrDivider({ label = "or continue with" }: { label?: string }) {
+  return <AuthDivider label={label} />;
+}
+
+export function GoogleButton({
+  next = "/",
+  label = "Continue with Google",
+  variant = "hero",
+  onBeforeAuth,
+  onError,
+}: {
+  next?: string;
+  label?: string;
+  variant?: "hero" | "outline";
+  onBeforeAuth?: () => void;
+  onError?: (message: string | null) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    const clearBusy = () => setBusy(false);
+    window.addEventListener("pageshow", clearBusy);
+    return () => window.removeEventListener("pageshow", clearBusy);
+  }, []);
+
+  const go = async () => {
+    setBusy(true);
+    setAuthError(null);
+    onError?.(null);
+    setFallbackUrl(null);
+    onBeforeAuth?.();
+    trackEvent("auth_started", { method: "google", next });
+
+    const redirectTo = isNative
+      ? `${NATIVE_APP_SCHEME}login`
+      : buildAuthRedirectUri(next, window.location.origin);
+
+    const hostname = window.location.hostname;
+    const isLovableHost =
+      hostname.endsWith(".lovable.app") ||
+      hostname.endsWith(".lovable.dev") ||
+      hostname.endsWith(".lovableproject.com");
+    const allowFirebasePreviewAuth = isFirebaseWebPreviewAuthAllowed(hostname);
+    const strategy = resolveGoogleAuthStrategy({
+      hostname,
+      isNative,
+      isFirebaseConfigured: isFirebaseGoogleAuthConfigured(),
+      canUseLovableBroker: !isNative && isLovableHost,
+      allowFirebasePreviewAuth,
+    });
+
+    const resetTimer = window.setTimeout(() => {
+      setBusy(false);
+    }, OAUTH_REDIRECT_TIMEOUT_MS);
+
+    try {
+      if (isNative) {
+        try {
+          window.sessionStorage.setItem(NATIVE_OAUTH_RETURN_STORAGE_KEY, next);
+        } catch {
+          // Ignore storage restrictions
+        }
+      }
+
+      if (strategy === "lovable_broker") {
+        const result = await lovable.auth.signInWithOAuth("google", {
+          redirect_uri: redirectTo,
+        });
+        if (!result.error) {
+          if (result.redirected) return;
+          window.clearTimeout(resetTimer);
+          setBusy(false);
+          return;
+        }
+      }
+
+      if (strategy === "firebase_popup") {
+        try {
+          const result = await signInWithGooglePopup();
+          window.clearTimeout(resetTimer);
+          setBusy(false);
+          if (result.firebaseUser) {
+            trackEvent("auth_completed", { method: "google", provider: "firebase" });
+          }
+          return;
+        } catch (fbErr) {
+          const formatted = formatGoogleAuthError(fbErr);
+          window.clearTimeout(resetTimer);
+          setBusy(false);
+          if (formatted.isCancelled) {
+            toast.error(formatted.message);
+            return;
+          }
+          setAuthError(formatted.message);
+          onError?.(formatted.message);
+          toast.error(formatted.message);
+          return;
+        }
+      }
+
+      // Authoritative Supabase OAuth PKCE flow (production justping.cv, native Capacitor, standard web)
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo,
+          skipBrowserRedirect: true,
+          queryParams: {
+            prompt: "select_account",
+            access_type: "offline",
+          },
+        },
+      });
+      if (error || !data?.url) {
+        window.clearTimeout(resetTimer);
+        const rawErr = error?.message || "Couldn't start Google sign-in. Please try again.";
+        const friendlyErr = isSupabaseMissingOAuthSecretError(rawErr)
+          ? "Google sign-in is not enabled on this environment yet. Try email & password instead."
+          : rawErr;
+        setAuthError(friendlyErr);
+        onError?.(friendlyErr);
+        toast.error(friendlyErr);
+        setBusy(false);
+        return;
+      }
+
+      setFallbackUrl(data.url);
+      if (isNative) {
+        try {
+          const { Browser } = await import("@capacitor/browser");
+          await Browser.open({ url: data.url, presentationStyle: "popover" });
+          return;
+        } catch {
+          window.location.assign(data.url);
+          return;
+        }
+      }
+
+      if (window.top && window.top !== window) {
+        try {
+          window.top.location.href = data.url;
+          return;
+        } catch {
+          window.location.assign(data.url);
+          return;
+        }
+      }
+      window.location.assign(data.url);
+    } catch (e) {
+      window.clearTimeout(resetTimer);
+      const formatted = formatGoogleAuthError(e);
+      setAuthError(formatted.message);
+      onError?.(formatted.message);
+      toast.error(formatted.message);
+      setBusy(false);
+    }
+  };
+
   return (
-    <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
-      <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
+    <div className="space-y-2">
+      <Button
+        type="button"
+        variant={variant}
+        size="lg"
+        className={cn(
+          "h-12 w-full rounded-full font-semibold text-sm transition-all",
+          variant === "outline" &&
+            "border-border/80 bg-secondary/45 text-foreground hover:bg-secondary/85 dark:bg-secondary/50",
+        )}
+        onClick={go}
+        disabled={busy}
+      >
+        {busy ? (
+          <Loader2 className="size-4 animate-spin" />
+        ) : (
+          <svg
+            viewBox="0 0 24 24"
+            className="size-4 shrink-0"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path
+              fill="#EA4335"
+              d="M12 5.04c1.66 0 3.15.57 4.32 1.69l3.24-3.24C17.6 1.66 15.04.6 12 .6 7.31.6 3.26 3.29 1.29 7.21l3.77 2.93C5.95 7.45 8.73 5.04 12 5.04Z"
+            />
+            <path
+              fill="#4285F4"
+              d="M23.49 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.44a5.51 5.51 0 0 1-2.39 3.61l3.67 2.85c2.14-1.98 3.77-4.89 3.77-8.65Z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M5.06 14.86A7.18 7.18 0 0 1 4.68 12c0-.99.17-1.95.38-2.86L1.29 6.21A11.97 11.97 0 0 0 0 12c0 1.94.46 3.77 1.29 5.39l3.77-2.53Z"
+            />
+            <path
+              fill="#34A853"
+              d="M12 23.4c3.24 0 5.96-1.07 7.95-2.91l-3.67-2.85c-1.07.72-2.45 1.15-4.28 1.15-3.27 0-6.05-2.21-7.04-5.18l-3.77 2.93C3.26 20.71 7.31 23.4 12 23.4Z"
+            />
+          </svg>
+        )}
+        <span>{busy ? "Connecting to Google…" : label}</span>
+      </Button>
+
+      {fallbackUrl && !busy && (
+        <p className="text-center text-xs text-muted-foreground">
+          Redirect didn&apos;t start?{" "}
+          <a
+            href={fallbackUrl}
+            target="_top"
+            rel="noopener noreferrer"
+            className="font-semibold text-foreground underline"
+          >
+            Continue to Google
+          </a>
+        </p>
+      )}
+
+      {authError && (
+        <p
+          role="alert"
+          className="rounded-2xl border border-destructive/25 bg-destructive/10 px-3.5 py-2.5 text-xs leading-relaxed text-destructive"
+        >
+          {authError}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function AppleButton({
+  next = "/",
+  label = "Continue with Apple",
+  onBeforeAuth,
+  onError,
+}: {
+  next?: string;
+  label?: string;
+  onBeforeAuth?: () => void;
+  onError?: (message: string | null) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const clearBusy = () => setBusy(false);
+    window.addEventListener("pageshow", clearBusy);
+    return () => window.removeEventListener("pageshow", clearBusy);
+  }, []);
+
+  const go = async () => {
+    setBusy(true);
+    setAuthError(null);
+    onError?.(null);
+    onBeforeAuth?.();
+    trackEvent("auth_started", { method: "apple", next });
+
+    const redirectTo = isNative
+      ? `${NATIVE_APP_SCHEME}login`
+      : buildAuthRedirectUri(next, window.location.origin);
+
+    const resetTimer = window.setTimeout(() => {
+      setBusy(false);
+    }, OAUTH_REDIRECT_TIMEOUT_MS);
+
+    try {
+      if (isNative) {
+        try {
+          window.sessionStorage.setItem(NATIVE_OAUTH_RETURN_STORAGE_KEY, next);
+        } catch {
+          // Ignore storage restrictions
+        }
+      }
+
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: "apple",
+        options: {
+          redirectTo,
+          skipBrowserRedirect: true,
+        },
+      });
+
+      if (error || !data?.url) {
+        window.clearTimeout(resetTimer);
+        const friendly = formatAppleAuthError(error ?? new Error("Apple provider unavailable"));
+        setAuthError(friendly);
+        toast.error(friendly);
+        setBusy(false);
+        return;
+      }
+
+      if (isNative) {
+        try {
+          const { Browser } = await import("@capacitor/browser");
+          await Browser.open({ url: data.url, presentationStyle: "popover" });
+          return;
+        } catch {
+          window.location.assign(data.url);
+          return;
+        }
+      }
+
+      if (window.top && window.top !== window) {
+        try {
+          window.top.location.href = data.url;
+          return;
+        } catch {
+          window.location.assign(data.url);
+          return;
+        }
+      }
+      window.location.assign(data.url);
+    } catch (e) {
+      window.clearTimeout(resetTimer);
+      const friendly = formatAppleAuthError(e);
+      setAuthError(friendly);
+      toast.error(friendly);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="lg"
+        className="h-12 w-full rounded-full border-border/80 bg-secondary/45 font-semibold text-sm text-foreground transition-all hover:bg-secondary/85 dark:bg-secondary/50"
+        onClick={go}
+        disabled={busy}
+      >
+        {busy ? (
+          <Loader2 className="size-4 animate-spin" />
+        ) : (
+          <svg
+            viewBox="0 0 24 24"
+            className="size-4 shrink-0 fill-current"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M16.37 12.66c-.02-2.1 1.72-3.12 1.8-3.17-1-1.45-2.54-1.64-3.08-1.67-1.3-.14-2.55.77-3.22.77-.67 0-1.69-.75-2.79-.73-1.43.02-2.75.84-3.48 2.12-1.5 2.59-.38 6.42 1.07 8.52.71 1.03 1.56 2.18 2.68 2.14 1.08-.04 1.49-.69 2.79-.69 1.3 0 1.67.69 2.8.67 1.16-.02 1.89-1.04 2.59-2.08.82-1.2 1.16-2.36 1.18-2.42-.03-.01-2.32-.89-2.34-3.49ZM14.25 6.46c.59-.72.99-1.71.88-2.71-.85.04-1.89.57-2.5 1.28-.54.63-1.02 1.65-.89 2.62.95.07 1.92-.48 2.51-1.19Z" />
+          </svg>
+        )}
+        <span>{busy ? "Connecting to Apple…" : label}</span>
+      </Button>
+
+      {authError && (
+        <p
+          role="alert"
+          className="rounded-2xl border border-destructive/25 bg-destructive/10 px-3.5 py-2.5 text-xs leading-relaxed text-destructive"
+        >
+          {authError}
+        </p>
+      )}
     </div>
   );
 }

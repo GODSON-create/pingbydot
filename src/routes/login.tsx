@@ -1,11 +1,12 @@
 import { createFileRoute, Link, useNavigate, type SearchSchemaInput } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AuthShell, GoogleButton, OrDivider } from "@/components/AuthShell";
+import { AppleButton, AuthDivider, AuthShell, GoogleButton } from "@/components/AuthShell";
 import { PingMark } from "@/components/BrandLogo";
 import { markIntentionalSignOut, useAuth } from "@/lib/auth";
 import {
@@ -15,6 +16,10 @@ import {
   formatAuthCallbackError,
   unwrapOnboardingDestination,
 } from "@/lib/auth-return";
+import {
+  readRememberMePreference,
+  writeRememberMePreference,
+} from "@/lib/first-impression";
 import { getSignupConfirmationRedirectUri } from "@/lib/native";
 import { markWelcomeSeen, needsOnboarding } from "@/lib/pathways";
 import { buildInternalNavigateOptions } from "@/lib/site";
@@ -250,10 +255,14 @@ function Login() {
     }
   }, [ready, user, profile, profileLoading, profileError, callbackPending, next, navigate]);
 
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState<boolean>(() => readRememberMePreference());
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr(null);
     setNeedsEmailConfirm(false);
+    writeRememberMePreference(rememberMe);
     setPending(true);
     trackEvent("auth_started", { method: "email" });
     try {
@@ -359,13 +368,26 @@ function Login() {
 
   return (
     <AuthShell
-      title="Sign in to Ping"
-      subtitle="Continue with Google or use your email and password."
+      mode="login"
+      title="Welcome back!"
+      subtitle="Sign in to continue"
+      footer={
+        <>
+          Don&apos;t have an account?{" "}
+          <Link
+            to="/signup"
+            search={{ next }}
+            className="font-semibold text-[#138A4B] hover:underline underline-offset-4 dark:text-[#C7F36B]"
+          >
+            Sign up
+          </Link>
+        </>
+      }
     >
       {isExpiredNotice && !err ? (
         <div
           role="alert"
-          className="mb-5 rounded-2xl border border-gold/40 bg-gold/10 px-4 py-3 text-sm text-foreground"
+          className="mb-4 rounded-2xl border border-gold/40 bg-gold/10 px-4 py-3 text-xs font-medium text-foreground"
         >
           Your session expired. Sign in again to continue.
         </div>
@@ -373,47 +395,91 @@ function Login() {
       {callbackPending ? (
         <div
           role="status"
-          className="mb-5 rounded-2xl border border-primary/25 bg-primary/10 px-4 py-3 text-center text-sm font-medium text-foreground"
+          className="mb-4 rounded-2xl border border-primary/25 bg-primary/10 px-4 py-3 text-center text-xs font-medium text-foreground"
         >
           Completing sign-in…
         </div>
       ) : null}
-      <GoogleButton label="Continue with Google" next={next} onError={setErr} />
-      <OrDivider />
-      <form onSubmit={submit} className="grid gap-4">
-        <div>
-          <Label htmlFor="email">Email</Label>
-          <Input
-            id="email"
-            type="email"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="mt-1.5 rounded-xl"
-          />
-        </div>
-        <div>
-          <div className="flex items-center justify-between">
-            <Label htmlFor="password">Password</Label>
-            <Link to="/forgot-password" className="text-xs text-muted-foreground underline">
-              Forgot?
-            </Link>
+
+      <form onSubmit={submit} className="space-y-4">
+        <div className="space-y-1.5">
+          <Label htmlFor="email" className="text-xs font-semibold text-foreground/80">
+            Email address
+          </Label>
+          <div className="relative">
+            <Mail
+              aria-hidden="true"
+              className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              id="email"
+              type="email"
+              autoComplete="email"
+              placeholder="Email address"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="h-12 rounded-2xl border-border/80 bg-secondary/35 pl-11 pr-4 text-sm focus-visible:bg-background"
+            />
           </div>
-          <Input
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="mt-1.5 rounded-xl"
-          />
         </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="password" className="text-xs font-semibold text-foreground/80">
+            Password
+          </Label>
+          <div className="relative">
+            <Lock
+              aria-hidden="true"
+              className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              id="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              placeholder="Password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="h-12 rounded-2xl border-border/80 bg-secondary/35 pl-11 pr-12 text-sm focus-visible:bg-background"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? "Hide characters" : "Reveal characters"}
+              aria-pressed={showPassword}
+              className="absolute right-2 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 pt-0.5 text-xs">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-muted-foreground select-none">
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => {
+                setRememberMe(e.target.checked);
+                writeRememberMePreference(e.target.checked);
+              }}
+              className="size-4 rounded border-border accent-[#138A4B]"
+            />
+            <span>Remember me</span>
+          </label>
+          <Link
+            to="/forgot-password"
+            className="font-semibold text-[#138A4B] hover:underline underline-offset-4 dark:text-[#C7F36B]"
+          >
+            Forgot password?
+          </Link>
+        </div>
+
         {err && (
           <div
             role="alert"
-            className="space-y-2 rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive"
+            className="space-y-2 rounded-2xl border border-destructive/25 bg-destructive/10 px-3.5 py-2.5 text-xs leading-relaxed text-destructive"
           >
             <p>{err}</p>
             {needsEmailConfirm && email.trim() ? (
@@ -423,23 +489,30 @@ function Login() {
                 size="sm"
                 disabled={resendingConfirm}
                 onClick={() => void resendConfirmation()}
-                className="w-full"
+                className="h-8 w-full rounded-full text-xs"
               >
                 {resendingConfirm ? "Resending…" : "Resend confirmation email"}
               </Button>
             ) : null}
           </div>
         )}
-        <Button type="submit" variant="outline" size="lg" disabled={pending || callbackPending}>
-          {pending ? "Signing in…" : "Log in with Email"}
+
+        <Button
+          type="submit"
+          size="lg"
+          disabled={pending || callbackPending}
+          className="h-12 w-full rounded-full bg-[#101B17] text-sm font-semibold text-white shadow-[0_12px_26px_-10px_rgba(16,27,23,0.55)] transition-all hover:bg-[#173C32] active:scale-[0.99] dark:bg-[#C7F36B] dark:text-[#0B221A] dark:hover:bg-[#d5f787]"
+        >
+          {pending ? "Signing in…" : "Sign in"}
         </Button>
       </form>
-      <p className="mt-6 text-center text-sm text-muted-foreground">
-        New to Ping?{" "}
-        <Link to="/signup" search={{ next }} className="font-semibold text-foreground underline">
-          Create an account
-        </Link>
-      </p>
+
+      <AuthDivider label="or continue with" />
+
+      <div className="space-y-2.5">
+        <GoogleButton label="Continue with Google" variant="outline" next={next} onError={setErr} />
+        <AppleButton label="Continue with Apple" next={next} onError={setErr} />
+      </div>
     </AuthShell>
   );
 }

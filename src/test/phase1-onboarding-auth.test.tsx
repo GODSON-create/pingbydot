@@ -92,28 +92,29 @@ describe("Phase 1 Onboarding, Welcome Experience & Primary Google Auth", () => {
     const onSkip = vi.fn();
     render(<WelcomeCarousel nextPath="/" onCompleteOrSkip={onSkip} />);
 
-    // Auth options are immediately visible on Slide 1 without forcing all 3 slides
+    // Auth options and slide 1 are immediately available
     expect(screen.getByText(/Slide 1 of 3/i)).toBeTruthy();
-    expect(screen.getByText(/Your world\. Your people\. Your possibilities\./i)).toBeTruthy();
+    expect(screen.getByText(/Find Your People\./i)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Continue with Google/i })).toBeTruthy();
     expect(screen.getByRole("link", { name: /Continue with email/i })).toBeTruthy();
-    expect(screen.getByRole("link", { name: /^Sign in$/i })).toBeTruthy();
-    expect(screen.getByRole("link", { name: /^Terms$/i })).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Privacy Policy/i })).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /^Sign in$/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: /^Terms$/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: /Privacy Policy/i }).length).toBeGreaterThan(0);
 
-    // Advance via Next button to Slide 2
-    fireEvent.click(screen.getByRole("button", { name: /^Next/i }));
+    // Advance via Continue button to Slide 2
+    fireEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
     expect(screen.getByText(/Slide 2 of 3/i)).toBeTruthy();
-    expect(screen.getByText(/Discover what matters\./i)).toBeTruthy();
+    expect(screen.getByText(/Conversations That Move You\./i)).toBeTruthy();
 
     // Advance via keyboard ArrowRight to Slide 3
     const carousel = screen.getByRole("region", { name: /Ping welcome slides/i });
     fireEvent.keyDown(carousel, { key: "ArrowRight" });
     expect(screen.getByText(/Slide 3 of 3/i)).toBeTruthy();
-    expect(screen.getByText(/Make something happen\./i)).toBeTruthy();
+    expect(screen.getByText(/Welcome to Ping\./i)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Get Started/i })).toBeTruthy();
 
-    // Navigate back via Previous button and swipe forward via touch
-    fireEvent.click(screen.getByRole("button", { name: /^Previous/i }));
+    // Navigate back via Previous slide button and swipe forward via touch
+    fireEvent.click(screen.getByRole("button", { name: /Previous slide/i }));
     expect(screen.getByText(/Slide 2 of 3/i)).toBeTruthy();
 
     fireEvent.touchStart(carousel, { touches: [{ clientX: 260, clientY: 120 }] });
@@ -261,7 +262,7 @@ describe("Phase 1 Onboarding, Welcome Experience & Primary Google Auth", () => {
     delete window.__lovableEvents;
   });
 
-  it("removes Welcome back copy and surfaces responsive layout + /welcome across desktop and mobile", () => {
+  it("surfaces redesigned Welcome back auth and responsive /welcome layout across desktop and mobile", () => {
     const rootSrc = readSrc("src/routes/__root.tsx");
     const footerSrc = readSrc("src/components/layout/SiteFooter.tsx");
     const headerSrc = readSrc("src/components/layout/SiteHeader.tsx");
@@ -270,7 +271,7 @@ describe("Phase 1 Onboarding, Welcome Experience & Primary Google Auth", () => {
     const authShellSrc = readSrc("src/components/AuthShell.tsx");
 
     expect(rootSrc).not.toContain("Ping is where founders share progress");
-    expect(loginSrc).not.toContain("Welcome back");
+    expect(loginSrc).toContain("Welcome back!");
     expect(footerSrc).toContain('to="/welcome"');
     expect(headerSrc).toContain('to="/login"');
     expect(headerSrc).toContain("md:hidden");

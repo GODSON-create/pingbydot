@@ -234,7 +234,7 @@ describe("Phase 1 QA Remediations", () => {
 
     await waitFor(() => {
       expect(screen.getByText(/Slide 1 of 3/i)).toBeTruthy();
-      expect(screen.getByText(/Your world\. Your people\. Your possibilities\./i)).toBeTruthy();
+      expect(screen.getByText(/Find Your People\./i)).toBeTruthy();
     });
     expect(screen.queryByTestId("moments-tray")).toBeNull();
 

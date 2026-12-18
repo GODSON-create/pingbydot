@@ -1,12 +1,12 @@
 import { createFileRoute, Link, useNavigate, type SearchSchemaInput } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { MailCheck } from "lucide-react";
+import { AtSign, Eye, EyeOff, Lock, Mail, MailCheck, User as UserIcon } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AuthShell, GoogleButton, OrDivider } from "@/components/AuthShell";
+import { AppleButton, AuthDivider, AuthShell, GoogleButton } from "@/components/AuthShell";
 import { PingMark } from "@/components/BrandLogo";
 import { markIntentionalSignOut, useAuth } from "@/lib/auth";
 import { authDestination, unwrapOnboardingDestination } from "@/lib/auth-return";
@@ -49,6 +49,7 @@ function Signup() {
   const next = rawNext ?? "/";
   const { ready, user, profile, profileLoading, profileError, refreshProfile } = useAuth();
   const [f, setF] = useState({ name: "", username: "", email: "", password: "" });
+  const [showPassword, setShowPassword] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
@@ -181,20 +182,25 @@ function Signup() {
 
   if (sent)
     return (
-      <AuthShell title="Check your inbox" subtitle={`We sent a confirmation link to ${f.email}.`}>
+      <AuthShell
+        mode="signup"
+        title="Check your inbox"
+        subtitle={`We sent a confirmation link to ${f.email}.`}
+        showWelcomeLink={false}
+      >
         <div className="flex flex-col items-center text-center">
           <div className="flex size-16 items-center justify-center rounded-full bg-lime text-lime-foreground animate-float-a">
             <MailCheck className="size-7" />
           </div>
           <p className="mt-5 text-sm text-muted-foreground">
-            Click the link to verify your email, then continue straight into Ping. Can't find it?
+            Click the link to verify your email, then continue straight into Ping. Can&apos;t find it?
             Check spam.
           </p>
           <div className="mt-6 flex w-full flex-col gap-2.5">
             <Button
               type="button"
-              variant="hero"
               disabled={resending}
+              className="h-12 w-full rounded-full bg-[#101B17] text-white hover:bg-[#173C32] dark:bg-[#C7F36B] dark:text-[#0B221A]"
               onClick={async () => {
                 const cleanEmail = f.email.trim();
                 if (!cleanEmail || resending) return;
@@ -219,8 +225,8 @@ function Signup() {
             >
               {resending ? "Resending…" : "Resend confirmation email"}
             </Button>
-            <Button asChild variant="outline">
-              <Link to="/login">Back to log in</Link>
+            <Button asChild variant="outline" className="h-12 w-full rounded-full">
+              <Link to="/login">Back to sign in</Link>
             </Button>
           </div>
         </div>
@@ -229,77 +235,143 @@ function Signup() {
 
   return (
     <AuthShell
-      title="Create your Ping account"
-      subtitle="Continue with Google or set up your account with email."
+      mode="signup"
+      title="Create your account"
+      subtitle="Join communities and connect with your people"
+      footer={
+        <>
+          Already have an account?{" "}
+          <Link
+            to="/login"
+            search={{ next }}
+            className="font-semibold text-[#138A4B] hover:underline underline-offset-4 dark:text-[#C7F36B]"
+          >
+            Sign in
+          </Link>
+        </>
+      }
     >
-      <GoogleButton label="Continue with Google" next={next} onError={setErr} />
-      <OrDivider />
-      <form onSubmit={submit} className="grid gap-4">
-        <div>
-          <Label htmlFor="name">Your name</Label>
-          <Input
-            id="name"
-            autoComplete="name"
-            value={f.name}
-            onChange={(e) => setF({ ...f, name: e.target.value })}
-            className="mt-1.5 rounded-xl"
-          />
+      <form onSubmit={submit} className="space-y-3.5">
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          <div className="space-y-1">
+            <Label htmlFor="name" className="text-xs font-semibold text-foreground/80">
+              Your name
+            </Label>
+            <div className="relative">
+              <UserIcon
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                id="name"
+                autoComplete="name"
+                placeholder="Ada Okafor"
+                value={f.name}
+                onChange={(e) => setF({ ...f, name: e.target.value })}
+                className="h-11 rounded-2xl border-border/80 bg-secondary/35 pl-10 pr-3 text-sm focus-visible:bg-background"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <Label htmlFor="username" className="text-xs font-semibold text-foreground/80">
+              Username
+            </Label>
+            <div className="relative">
+              <AtSign
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                id="username"
+                autoComplete="username"
+                placeholder="ada_okafor"
+                value={f.username}
+                onChange={(e) => setF({ ...f, username: e.target.value.toLowerCase() })}
+                className="h-11 rounded-2xl border-border/80 bg-secondary/35 pl-10 pr-3 text-sm focus-visible:bg-background"
+              />
+            </div>
+          </div>
         </div>
-        <div>
-          <Label htmlFor="username">Username</Label>
-          <div className="mt-1.5 flex items-center rounded-xl border border-input bg-card pl-3 focus-within:ring-2 focus-within:ring-ring">
-            <span className="text-muted-foreground">@</span>
-            <input
-              id="username"
-              autoComplete="username"
-              value={f.username}
-              onChange={(e) => setF({ ...f, username: e.target.value.toLowerCase() })}
-              className="h-9 w-full bg-transparent px-1 text-sm outline-none"
+
+        <div className="space-y-1">
+          <Label htmlFor="email" className="text-xs font-semibold text-foreground/80">
+            Email address
+          </Label>
+          <div className="relative">
+            <Mail
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              id="email"
+              type="email"
+              autoComplete="email"
+              placeholder="Email address"
+              required
+              value={f.email}
+              onChange={(e) => setF({ ...f, email: e.target.value })}
+              className="h-11 rounded-2xl border-border/80 bg-secondary/35 pl-10 pr-3 text-sm focus-visible:bg-background"
             />
           </div>
         </div>
-        <div>
-          <Label htmlFor="email">Email</Label>
-          <Input
-            id="email"
-            type="email"
-            autoComplete="email"
-            required
-            value={f.email}
-            onChange={(e) => setF({ ...f, email: e.target.value })}
-            className="mt-1.5 rounded-xl"
-          />
+
+        <div className="space-y-1">
+          <Label htmlFor="password" className="text-xs font-semibold text-foreground/80">
+            Password
+          </Label>
+          <div className="relative">
+            <Lock
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              id="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              placeholder="At least 8 characters"
+              required
+              value={f.password}
+              onChange={(e) => setF({ ...f, password: e.target.value })}
+              className="h-11 rounded-2xl border-border/80 bg-secondary/35 pl-10 pr-12 text-sm focus-visible:bg-background"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? "Hide characters" : "Reveal characters"}
+              aria-pressed={showPassword}
+              className="absolute right-2 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          </div>
         </div>
-        <div>
-          <Label htmlFor="password">Password</Label>
-          <Input
-            id="password"
-            type="password"
-            autoComplete="new-password"
-            required
-            value={f.password}
-            onChange={(e) => setF({ ...f, password: e.target.value })}
-            className="mt-1.5 rounded-xl"
-          />
-        </div>
+
         {err && (
           <p
             role="alert"
-            className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive"
+            className="rounded-2xl border border-destructive/25 bg-destructive/10 px-3.5 py-2.5 text-xs leading-relaxed text-destructive"
           >
             {err}
           </p>
         )}
-        <Button type="submit" variant="outline" size="lg" disabled={pending}>
-          {pending ? "Creating account…" : "Continue with Email"}
+
+        <Button
+          type="submit"
+          size="lg"
+          disabled={pending}
+          className="h-12 w-full rounded-full bg-[#101B17] text-sm font-semibold text-white shadow-[0_12px_26px_-10px_rgba(16,27,23,0.55)] transition-all hover:bg-[#173C32] active:scale-[0.99] dark:bg-[#C7F36B] dark:text-[#0B221A] dark:hover:bg-[#d5f787]"
+        >
+          {pending ? "Creating account…" : "Create account"}
         </Button>
       </form>
-      <p className="mt-6 text-center text-sm text-muted-foreground">
-        Already have an account?{" "}
-        <Link to="/login" search={{ next }} className="font-semibold text-foreground underline">
-          Sign in
-        </Link>
-      </p>
+
+      <AuthDivider label="or continue with" />
+
+      <div className="space-y-2.5">
+        <GoogleButton label="Continue with Google" variant="outline" next={next} onError={setErr} />
+        <AppleButton label="Continue with Apple" next={next} onError={setErr} />
+      </div>
     </AuthShell>
   );
 }

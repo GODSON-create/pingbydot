@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -31,6 +32,7 @@ export const Route = createFileRoute("/reset-password")({
 function Reset() {
   const navigate = useNavigate();
   const [pw, setPw] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [verifying, setVerifying] = useState(true);
@@ -144,50 +146,76 @@ function Reset() {
 
   return (
     <AuthShell
+      mode="recovery"
       title="Set a new password"
       subtitle="Pick something you haven't used before."
       showWelcomeLink={false}
     >
       {verifying ? (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p role="status" className="text-center text-sm text-muted-foreground">
           Checking your reset link…
         </p>
       ) : !hasSession ? (
         <div className="space-y-4">
           <p
             role="alert"
-            className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive"
+            className="rounded-2xl border border-destructive/25 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
           >
             {err || "This reset link is missing or expired. Request a fresh password reset email."}
           </p>
-          <Button asChild variant="hero" className="w-full">
+          <Button
+            asChild
+            className="h-12 w-full rounded-full bg-[#101B17] text-white hover:bg-[#173C32] dark:bg-[#C7F36B] dark:text-[#0B221A]"
+          >
             <Link to="/forgot-password">Request a new reset link</Link>
           </Button>
           <p className="text-center text-sm text-muted-foreground">
-            <Link to="/login" className="underline">
-              Back to log in
+            <Link to="/login" className="font-semibold text-foreground hover:underline">
+              Back to sign in
             </Link>
           </p>
         </div>
       ) : (
-        <form onSubmit={submit} className="grid gap-4">
-          <div>
-            <Label htmlFor="pw">New password</Label>
-            <Input
-              id="pw"
-              type="password"
-              autoComplete="new-password"
-              value={pw}
-              onChange={(e) => setPw(e.target.value)}
-              className="mt-1.5 rounded-xl"
-            />
+        <form onSubmit={submit} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="pw" className="text-xs font-semibold text-foreground/80">
+              New password
+            </Label>
+            <div className="relative">
+              <Input
+                id="pw"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                placeholder="At least 8 characters"
+                value={pw}
+                onChange={(e) => setPw(e.target.value)}
+                className="h-12 rounded-2xl border-border/80 bg-secondary/35 pl-4 pr-12 text-sm focus-visible:bg-background"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide characters" : "Reveal characters"}
+                aria-pressed={showPassword}
+                className="absolute right-2 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground"
+              >
+                {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
+            </div>
           </div>
           {err && (
-            <p role="alert" className="text-sm text-destructive">
+            <p
+              role="alert"
+              className="rounded-2xl border border-destructive/25 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive"
+            >
               {err}
             </p>
           )}
-          <Button type="submit" variant="hero" disabled={pending}>
+          <Button
+            type="submit"
+            size="lg"
+            disabled={pending}
+            className="h-12 w-full rounded-full bg-[#101B17] text-sm font-semibold text-white hover:bg-[#173C32] dark:bg-[#C7F36B] dark:text-[#0B221A]"
+          >
             {pending ? "Saving…" : "Save password"}
           </Button>
         </form>

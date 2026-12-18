@@ -82,16 +82,12 @@ function WelcomePage() {
   }
 
   return (
-    <div className="bg-hero min-h-[calc(100dvh-5rem)] px-3.5 sm:px-6 py-5 pb-24 sm:py-12">
-      <div className="mx-auto max-w-5xl">
-        <WelcomeCarousel
-          nextPath={next}
-          onCompleteOrSkip={() => {
-            markWelcomeSeen();
-            navigate({ to: "/" });
-          }}
-        />
-      </div>
-    </div>
+    <WelcomeCarousel
+      nextPath={next}
+      onCompleteOrSkip={() => {
+        markWelcomeSeen();
+        navigate({ to: "/" });
+      }}
+    />
   );
 }

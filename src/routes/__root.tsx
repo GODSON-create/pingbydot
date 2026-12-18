@@ -9,7 +9,7 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -21,6 +21,8 @@ import { claimPendingAffiliateAttribution } from "@/lib/affiliates";
 import { useNavigate } from "@tanstack/react-router";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { shouldHideSiteFooter } from "@/lib/entitlements";
+import { shouldHideAppChromeForFirstImpression } from "@/lib/first-impression";
+import { hasSeenWelcome } from "@/lib/pathways";
 import { useFocusedWorkspace } from "@/lib/draft-store";
 import { NavOverlayProvider, useNavOverlay } from "@/lib/nav-overlay";
 import { ThemeProvider } from "@/lib/theme";
@@ -283,14 +285,35 @@ function RootShellContent() {
   }, [helpOpen, closeOverlays]);
 
   const focusedWorkspace = useFocusedWorkspace();
-  const hideBottomBar = shouldHideBottomNav(pathname) || focusedWorkspace;
-  const hideFooter = shouldHideSiteFooter({
+  const [welcomeSeen, setWelcomeSeen] = useState<boolean>(() => hasSeenWelcome());
+
+  useEffect(() => {
+    const syncWelcomeSeen = () => setWelcomeSeen(hasSeenWelcome());
+    syncWelcomeSeen();
+    window.addEventListener("ping:welcome-seen", syncWelcomeSeen);
+    window.addEventListener("storage", syncWelcomeSeen);
+    return () => {
+      window.removeEventListener("ping:welcome-seen", syncWelcomeSeen);
+      window.removeEventListener("storage", syncWelcomeSeen);
+    };
+  }, [pathname]);
+
+  const hideFirstImpressionChrome = shouldHideAppChromeForFirstImpression({
     pathname,
-    searchStr,
     isAuthenticated: Boolean(user),
-    hideBottomNav: shouldHideBottomNav(pathname),
-    isClips: isClipsPath(pathname),
+    hasSeenWelcome: welcomeSeen,
   });
+  const hideBottomBar =
+    shouldHideBottomNav(pathname) || focusedWorkspace || hideFirstImpressionChrome;
+  const hideFooter =
+    hideFirstImpressionChrome ||
+    shouldHideSiteFooter({
+      pathname,
+      searchStr,
+      isAuthenticated: Boolean(user),
+      hideBottomNav: shouldHideBottomNav(pathname),
+      isClips: isClipsPath(pathname),
+    });
 
   return (
     <>
@@ -301,15 +324,21 @@ function RootShellContent() {
       >
         Skip to content
       </a>
-      <SiteHeader />
+      {!hideFirstImpressionChrome && <SiteHeader />}
       <PwaInstallAndUpdateBanner />
       <OfflineQueueBanner />
-      <div className="mx-auto w-full max-w-[1440px] flex flex-col lg:flex-row items-start min-h-screen overflow-x-clip">
-        <DesktopSidebar />
+      <div
+        className={
+          hideFirstImpressionChrome
+            ? "w-full min-h-dvh flex flex-col overflow-x-clip"
+            : "mx-auto w-full max-w-[1440px] flex flex-col lg:flex-row items-start min-h-screen overflow-x-clip"
+        }
+      >
+        {!hideFirstImpressionChrome && <DesktopSidebar />}
         <div
-          className={`flex-1 min-w-0 w-full flex flex-col min-h-screen${
-            !hideBottomBar ? " pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0" : ""
-          }`}
+          className={`flex-1 min-w-0 w-full flex flex-col ${
+            hideFirstImpressionChrome ? "min-h-dvh" : "min-h-screen"
+          }${!hideBottomBar ? " pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0" : ""}`}
         >
           <main
             id="main"
@@ -320,7 +349,7 @@ function RootShellContent() {
           {!hideFooter && <SiteFooter />}
         </div>
       </div>
-      <BottomNav />
+      {!hideFirstImpressionChrome && <BottomNav />}
       <FloatingPingChat />
       <MobileHubsSignalsDrawer />
       <CreateStackModal open={isOpen("create")} onOpenChange={onOpenChangeFor("create")} />

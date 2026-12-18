@@ -47,39 +47,68 @@ function Forgot() {
     }
   };
   return (
-    <AuthShell title="Forgot your password?" subtitle="We'll email you a link to set a new one.">
+    <AuthShell
+      mode="recovery"
+      title="Forgot your password?"
+      subtitle="We'll email you a link to set a new one."
+      showWelcomeLink={false}
+      footer={
+        <Link
+          to="/login"
+          className="font-semibold text-[#138A4B] hover:underline underline-offset-4 dark:text-[#C7F36B]"
+        >
+          Back to sign in
+        </Link>
+      }
+    >
       {sent ? (
-        <p className="rounded-2xl bg-accent p-4 text-sm">
-          If an account exists for {email}, a reset link is on its way.
-        </p>
+        <div className="space-y-4 text-center">
+          <p className="rounded-2xl border border-[#138A4B]/25 bg-[#138A4B]/10 p-4 text-sm text-foreground">
+            If an account exists for <span className="font-semibold">{email}</span>, a reset link is
+            on its way.
+          </p>
+          <Button
+            asChild
+            className="h-12 w-full rounded-full bg-[#101B17] text-white hover:bg-[#173C32] dark:bg-[#C7F36B] dark:text-[#0B221A]"
+          >
+            <Link to="/login">Return to sign in</Link>
+          </Button>
+        </div>
       ) : (
-        <form onSubmit={submit} className="grid gap-4">
-          <div>
-            <Label htmlFor="email">Email</Label>
+        <form onSubmit={submit} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="email" className="text-xs font-semibold text-foreground/80">
+              Email address
+            </Label>
             <Input
               id="email"
               type="email"
               required
+              autoComplete="email"
+              placeholder="Email address"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1.5 rounded-xl"
+              className="h-12 rounded-2xl border-border/80 bg-secondary/35 px-4 text-sm focus-visible:bg-background"
             />
           </div>
           {err && (
-            <p role="alert" className="text-sm text-destructive">
+            <p
+              role="alert"
+              className="rounded-2xl border border-destructive/25 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive"
+            >
               {err}
             </p>
           )}
-          <Button type="submit" variant="hero" disabled={pending}>
+          <Button
+            type="submit"
+            size="lg"
+            disabled={pending}
+            className="h-12 w-full rounded-full bg-[#101B17] text-sm font-semibold text-white hover:bg-[#173C32] dark:bg-[#C7F36B] dark:text-[#0B221A]"
+          >
             {pending ? "Sending…" : "Send reset link"}
           </Button>
         </form>
       )}
-      <p className="mt-6 text-center text-sm">
-        <Link to="/login" className="underline">
-          Back to log in
-        </Link>
-      </p>
     </AuthShell>
   );
 }
