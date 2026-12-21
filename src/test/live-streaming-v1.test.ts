@@ -4,8 +4,10 @@ import { canTransitionLiveStatus } from "@/lib/live/types";
 import { createLiveKitProviderAdapter, getLiveKitStatus } from "@/lib/live/provider.server";
 import {
   handleCreateLiveStreamRequest,
+  handleListLiveStreamsRequest,
   handleMintLiveTokenRequest,
   handleTransitionLiveStreamRequest,
+  resolveLiveSupabaseUrl,
   type LiveServerDeps,
 } from "@/lib/live/live-server";
 
@@ -318,5 +320,72 @@ describe("Ping Live V1 — Lifecycle, LiveKit Token Security & Authorization", (
     const body = (await res.json()) as { stream: { status: string; room_name: string } };
     expect(body.stream.status).toBe("idle");
     expect(body.stream.room_name).toMatch(/^ping-live-/);
+  });
+
+  it("prefers SUPABASE_URL over VITE_SUPABASE_URL for server database clients", () => {
+    expect(
+      resolveLiveSupabaseUrl({
+        SUPABASE_URL: "https://xyytlamiqsyrbvrjsloz.supabase.co",
+        VITE_SUPABASE_URL: "https://exlttyafomvqfwgzzjrm.supabase.co",
+      }),
+    ).toBe("https://xyytlamiqsyrbvrjsloz.supabase.co");
+
+    expect(
+      resolveLiveSupabaseUrl({
+        VITE_SUPABASE_URL: "https://xyytlamiqsyrbvrjsloz.supabase.co",
+      }),
+    ).toBe("https://xyytlamiqsyrbvrjsloz.supabase.co");
+
+    expect(resolveLiveSupabaseUrl({})).toBeUndefined();
+  });
+
+  it("logs sanitized server-side diagnostics for plain PostgREST errors without leaking them publicly", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const failingDb = {
+        rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
+        from: () => {
+          const chain: Record<string, any> = {
+            select: () => chain,
+            order: () => chain,
+            limit: () => chain,
+            in: async () => ({
+              data: null,
+              error: {
+                code: "42P01",
+                message: 'relation "public.live_streams" does not exist',
+              },
+            }),
+          };
+          return chain;
+        },
+      };
+
+      const res = await handleListLiveStreamsRequest(
+        new Request("https://justping.cv/api/live/streams"),
+        {
+          getServiceSupabase: () => failingDb as any,
+          authenticateRequest: async () => null,
+          getEnv: () => ({
+            SUPABASE_URL: "https://xyytlamiqsyrbvrjsloz.supabase.co",
+            VITE_SUPABASE_URL: "https://exlttyafomvqfwgzzjrm.supabase.co",
+          }),
+        },
+      );
+
+      expect(res.status).toBe(500);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(body).toEqual({ error: "Could not load live streams." });
+      expect(body["diagnostic"]).toBeUndefined();
+
+      expect(errSpy).toHaveBeenCalledWith("[api/live/streams]", {
+        operation: "select:live_streams",
+        host: "xyytlamiqsyrbvrjsloz.supabase.co",
+        code: "42P01",
+        message: 'relation "public.live_streams" does not exist',
+      });
+    } finally {
+      errSpy.mockRestore();
+    }
   });
 });

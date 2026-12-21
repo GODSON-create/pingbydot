@@ -50,10 +50,51 @@ function getEnvMap(deps?: LiveServerDeps): Record<string, string | undefined> {
   return deps?.getEnv ? deps.getEnv() : typeof process !== "undefined" ? process.env : {};
 }
 
+export function resolveLiveSupabaseUrl(
+  env: Record<string, string | undefined>,
+): string | undefined {
+  return env["SUPABASE_URL"]?.trim() || env["VITE_SUPABASE_URL"]?.trim() || undefined;
+}
+
+function getSafeSupabaseHost(deps?: LiveServerDeps): string {
+  try {
+    const raw = resolveLiveSupabaseUrl(getEnvMap(deps));
+    return raw ? new URL(raw).hostname : "missing";
+  } catch {
+    return "invalid-url";
+  }
+}
+
+function sanitizeDiagnosticMessage(raw: string): string {
+  return raw
+    .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, "[REDACTED_JWT]")
+    .replace(/(sbp|sb_secret|sk_live|sk_test)_[A-Za-z0-9_-]+/gi, "[REDACTED_KEY]")
+    .slice(0, 240);
+}
+
+function extractSafeDbError(err: unknown): { code: string | null; message: string } {
+  if (err instanceof Error) {
+    return {
+      code: typeof (err as { code?: unknown }).code === "string" ? (err as { code: string }).code : null,
+      message: sanitizeDiagnosticMessage(err.message),
+    };
+  }
+  if (err && typeof err === "object") {
+    const rec = err as { code?: unknown; message?: unknown };
+    return {
+      code: typeof rec.code === "string" ? rec.code : null,
+      message: sanitizeDiagnosticMessage(
+        typeof rec.message === "string" ? rec.message : "Database error",
+      ),
+    };
+  }
+  return { code: null, message: "Unknown database error" };
+}
+
 function defaultServiceSupabase(deps?: LiveServerDeps): SupabaseClient {
   if (deps?.getServiceSupabase) return deps.getServiceSupabase();
   const env = getEnvMap(deps);
-  const url = env["VITE_SUPABASE_URL"] ?? env["SUPABASE_URL"];
+  const url = resolveLiveSupabaseUrl(env);
   const serviceKey = env["SUPABASE_SERVICE_ROLE_KEY"];
   if (!url || !serviceKey) {
     throw new Error("Server database credentials are not configured (SUPABASE_SERVICE_ROLE_KEY).");
@@ -74,7 +115,7 @@ async function defaultAuthenticate(
   if (!accessToken) return null;
 
   const env = getEnvMap(deps);
-  const url = env["VITE_SUPABASE_URL"] ?? env["SUPABASE_URL"];
+  const url = resolveLiveSupabaseUrl(env);
   const anonKey =
     env["VITE_SUPABASE_PUBLISHABLE_KEY"] ??
     env["VITE_SUPABASE_ANON_KEY"] ??
@@ -222,14 +263,24 @@ export async function handleListLiveStreamsRequest(
   request: Request,
   deps?: LiveServerDeps,
 ): Promise<Response> {
+  const host = getSafeSupabaseHost(deps);
   try {
     const db = defaultServiceSupabase(deps);
     const auth = await defaultAuthenticate(request, deps);
 
     // Opportunistically clean up abandoned streams (safe no-op if none)
-    await db.rpc("cleanup_abandoned_live_streams", {
+    const { error: cleanupError } = await db.rpc("cleanup_abandoned_live_streams", {
       p_idle_seconds: LIVE_ABANDONED_TIMEOUT_SECONDS,
     });
+    if (cleanupError) {
+      const safe = extractSafeDbError(cleanupError);
+      console.error("[api/live/streams]", {
+        operation: "rpc:cleanup_abandoned_live_streams",
+        host,
+        code: safe.code,
+        message: safe.message,
+      });
+    }
 
     const url = new URL(request.url);
     const statusParam = url.searchParams.get("status");
@@ -247,7 +298,16 @@ export async function handleListLiveStreamsRequest(
     }
 
     const { data, error } = await query;
-    if (error) throw error;
+    if (error) {
+      const safe = extractSafeDbError(error);
+      console.error("[api/live/streams]", {
+        operation: "select:live_streams",
+        host,
+        code: safe.code,
+        message: safe.message,
+      });
+      return json({ error: "Could not load live streams." }, 500);
+    }
 
     const rows = (data ?? []) as LiveStream[];
     const visible: LiveStream[] = [];
@@ -259,10 +319,14 @@ export async function handleListLiveStreamsRequest(
 
     return json({ streams: visible }, 200);
   } catch (err) {
-    return json(
-      { error: err instanceof Error ? err.message : "Could not load live streams." },
-      500,
-    );
+    const safe = extractSafeDbError(err);
+    console.error("[api/live/streams]", {
+      operation: "handleListLiveStreamsRequest",
+      host,
+      code: safe.code,
+      message: safe.message,
+    });
+    return json({ error: "Could not load live streams." }, 500);
   }
 }
 
