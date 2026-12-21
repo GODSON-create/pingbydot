@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AtChar123usernameChar125RouteImport } from './routes/@{$username}'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as AffiliatesRouteImport } from './routes/affiliates'
 import { Route as BusinessesRouteImport } from './routes/businesses'
 import { Route as ChatsRouteImport } from './routes/chats'
 import { Route as ClipsRouteImport } from './routes/clips'
@@ -48,6 +49,8 @@ import { Route as AuthenticatedUpgradesRouteImport } from './routes/_authenticat
 import { Route as BSlugRouteImport } from './routes/b.$slug'
 import { Route as HubsSlugRouteImport } from './routes/hubs.$slug'
 import { Route as HubsCreateRouteImport } from './routes/hubs.create'
+import { Route as LiveIndexRouteImport } from './routes/live.index'
+import { Route as LiveIdRouteImport } from './routes/live.$id'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as PIdRouteImport } from './routes/p.$id'
 import { Route as SignalsSlugRouteImport } from './routes/signals.$slug'
@@ -61,15 +64,26 @@ import { Route as AuthenticatedSpotlightEditorialRouteImport } from './routes/_a
 import { Route as ApiAccountDeleteRouteImport } from './routes/api/account/delete'
 import { Route as ApiCronChatRetentionRouteImport } from './routes/api/cron/chat-retention'
 import { Route as ApiGriotAssistRouteImport } from './routes/api/griot/assist'
+import { Route as ApiLiveStatusRouteImport } from './routes/api/live/status'
+import { Route as ApiLiveStreamsRouteImport } from './routes/api/live/streams'
+import { Route as ApiLiveWebhookRouteImport } from './routes/api/live/webhook'
 import { Route as ApiMediaDeleteRouteImport } from './routes/api/media/delete'
 import { Route as ApiMediaPresignUploadRouteImport } from './routes/api/media/presign-upload'
 import { Route as ApiMediaSignReadRouteImport } from './routes/api/media/sign-read'
+import { Route as ApiPushDispatchRouteImport } from './routes/api/push/dispatch'
+import { Route as ApiPushTokensRouteImport } from './routes/api/push/tokens'
 import { Route as ApiV1HealthRouteImport } from './routes/api/v1/health'
 import { Route as ApiV1OpenapiDotjsonRouteImport } from './routes/api/v1/openapi[.]json'
 import { Route as ApiV1PingsRouteImport } from './routes/api/v1/pings'
 import { Route as ApiWebhooksPaystackRouteImport } from './routes/api/webhooks/paystack'
+import { Route as RCreatorCodeCampaignCodeRouteImport } from './routes/r.$creatorCode.$campaignCode'
+import { Route as ApiLiveStreamsIdRouteImport } from './routes/api/live/streams.$id'
 import { Route as ApiPublicPingCardIdRouteImport } from './routes/api/public/ping-card/$id'
 import { Route as ApiV1BusinessMessagesRouteImport } from './routes/api/v1/business/messages'
+import { Route as ApiLiveStreamsIdCommentsRouteImport } from './routes/api/live/streams.$id.comments'
+import { Route as ApiLiveStreamsIdHeartbeatRouteImport } from './routes/api/live/streams.$id.heartbeat'
+import { Route as ApiLiveStreamsIdParticipantsRouteImport } from './routes/api/live/streams.$id.participants'
+import { Route as ApiLiveStreamsIdTokenRouteImport } from './routes/api/live/streams.$id.token'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -89,6 +103,11 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AffiliatesRoute = AffiliatesRouteImport.update({
+  id: '/affiliates',
+  path: '/affiliates',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BusinessesRoute = BusinessesRouteImport.update({
@@ -266,6 +285,16 @@ const HubsCreateRoute = HubsCreateRouteImport.update({
   path: '/create',
   getParentRoute: () => HubsRoute,
 } as any)
+const LiveIndexRoute = LiveIndexRouteImport.update({
+  id: '/live/',
+  path: '/live/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LiveIdRoute = LiveIdRouteImport.update({
+  id: '/live/$id',
+  path: '/live/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
   id: '/oauth/authorize',
   path: '/oauth/authorize',
@@ -332,6 +361,21 @@ const ApiGriotAssistRoute = ApiGriotAssistRouteImport.update({
   path: '/api/griot/assist',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiLiveStatusRoute = ApiLiveStatusRouteImport.update({
+  id: '/api/live/status',
+  path: '/api/live/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiLiveStreamsRoute = ApiLiveStreamsRouteImport.update({
+  id: '/api/live/streams',
+  path: '/api/live/streams',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiLiveWebhookRoute = ApiLiveWebhookRouteImport.update({
+  id: '/api/live/webhook',
+  path: '/api/live/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMediaDeleteRoute = ApiMediaDeleteRouteImport.update({
   id: '/api/media/delete',
   path: '/api/media/delete',
@@ -345,6 +389,16 @@ const ApiMediaPresignUploadRoute = ApiMediaPresignUploadRouteImport.update({
 const ApiMediaSignReadRoute = ApiMediaSignReadRouteImport.update({
   id: '/api/media/sign-read',
   path: '/api/media/sign-read',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPushDispatchRoute = ApiPushDispatchRouteImport.update({
+  id: '/api/push/dispatch',
+  path: '/api/push/dispatch',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPushTokensRoute = ApiPushTokensRouteImport.update({
+  id: '/api/push/tokens',
+  path: '/api/push/tokens',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiV1HealthRoute = ApiV1HealthRouteImport.update({
@@ -367,6 +421,17 @@ const ApiWebhooksPaystackRoute = ApiWebhooksPaystackRouteImport.update({
   path: '/api/webhooks/paystack',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RCreatorCodeCampaignCodeRoute =
+  RCreatorCodeCampaignCodeRouteImport.update({
+    id: '/r/$creatorCode/$campaignCode',
+    path: '/r/$creatorCode/$campaignCode',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiLiveStreamsIdRoute = ApiLiveStreamsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiLiveStreamsRoute,
+} as any)
 const ApiPublicPingCardIdRoute = ApiPublicPingCardIdRouteImport.update({
   id: '/api/public/ping-card/$id',
   path: '/api/public/ping-card/$id',
@@ -377,11 +442,35 @@ const ApiV1BusinessMessagesRoute = ApiV1BusinessMessagesRouteImport.update({
   path: '/api/v1/business/messages',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiLiveStreamsIdCommentsRoute =
+  ApiLiveStreamsIdCommentsRouteImport.update({
+    id: '/comments',
+    path: '/comments',
+    getParentRoute: () => ApiLiveStreamsIdRoute,
+  } as any)
+const ApiLiveStreamsIdHeartbeatRoute =
+  ApiLiveStreamsIdHeartbeatRouteImport.update({
+    id: '/heartbeat',
+    path: '/heartbeat',
+    getParentRoute: () => ApiLiveStreamsIdRoute,
+  } as any)
+const ApiLiveStreamsIdParticipantsRoute =
+  ApiLiveStreamsIdParticipantsRouteImport.update({
+    id: '/participants',
+    path: '/participants',
+    getParentRoute: () => ApiLiveStreamsIdRoute,
+  } as any)
+const ApiLiveStreamsIdTokenRoute = ApiLiveStreamsIdTokenRouteImport.update({
+  id: '/token',
+  path: '/token',
+  getParentRoute: () => ApiLiveStreamsIdRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/@{$username}': typeof AtChar123usernameChar125Route
   '/admin': typeof AdminRoute
+  '/affiliates': typeof AffiliatesRoute
   '/businesses': typeof BusinessesRoute
   '/chats': typeof ChatsRoute
   '/clips': typeof ClipsRoute
@@ -417,6 +506,7 @@ export interface FileRoutesByFullPath {
   '/b/$slug': typeof BSlugRoute
   '/hubs/$slug': typeof HubsSlugRoute
   '/hubs/create': typeof HubsCreateRoute
+  '/live/$id': typeof LiveIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/p/$id': typeof PIdRoute
   '/signals/$slug': typeof SignalsSlugRoute
@@ -425,25 +515,38 @@ export interface FileRoutesByFullPath {
   '/signals/opportunities': typeof SignalsOpportunitiesRoute
   '/spotlight/$slug': typeof SpotlightSlugRoute
   '/tag/$slug': typeof TagSlugRoute
+  '/live/': typeof LiveIndexRoute
   '/edit/$id': typeof AuthenticatedEditIdRoute
   '/spotlight/editorial': typeof AuthenticatedSpotlightEditorialRoute
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/cron/chat-retention': typeof ApiCronChatRetentionRoute
   '/api/griot/assist': typeof ApiGriotAssistRoute
+  '/api/live/status': typeof ApiLiveStatusRoute
+  '/api/live/streams': typeof ApiLiveStreamsRouteWithChildren
+  '/api/live/webhook': typeof ApiLiveWebhookRoute
   '/api/media/delete': typeof ApiMediaDeleteRoute
   '/api/media/presign-upload': typeof ApiMediaPresignUploadRoute
   '/api/media/sign-read': typeof ApiMediaSignReadRoute
+  '/api/push/dispatch': typeof ApiPushDispatchRoute
+  '/api/push/tokens': typeof ApiPushTokensRoute
   '/api/v1/health': typeof ApiV1HealthRoute
   '/api/v1/openapi.json': typeof ApiV1OpenapiDotjsonRoute
   '/api/v1/pings': typeof ApiV1PingsRoute
   '/api/webhooks/paystack': typeof ApiWebhooksPaystackRoute
+  '/r/$creatorCode/$campaignCode': typeof RCreatorCodeCampaignCodeRoute
+  '/api/live/streams/$id': typeof ApiLiveStreamsIdRouteWithChildren
   '/api/public/ping-card/$id': typeof ApiPublicPingCardIdRoute
   '/api/v1/business/messages': typeof ApiV1BusinessMessagesRoute
+  '/api/live/streams/$id/comments': typeof ApiLiveStreamsIdCommentsRoute
+  '/api/live/streams/$id/heartbeat': typeof ApiLiveStreamsIdHeartbeatRoute
+  '/api/live/streams/$id/participants': typeof ApiLiveStreamsIdParticipantsRoute
+  '/api/live/streams/$id/token': typeof ApiLiveStreamsIdTokenRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/@{$username}': typeof AtChar123usernameChar125Route
   '/admin': typeof AdminRoute
+  '/affiliates': typeof AffiliatesRoute
   '/businesses': typeof BusinessesRoute
   '/chats': typeof ChatsRoute
   '/clips': typeof ClipsRoute
@@ -479,6 +582,7 @@ export interface FileRoutesByTo {
   '/b/$slug': typeof BSlugRoute
   '/hubs/$slug': typeof HubsSlugRoute
   '/hubs/create': typeof HubsCreateRoute
+  '/live/$id': typeof LiveIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/p/$id': typeof PIdRoute
   '/signals/$slug': typeof SignalsSlugRoute
@@ -487,20 +591,32 @@ export interface FileRoutesByTo {
   '/signals/opportunities': typeof SignalsOpportunitiesRoute
   '/spotlight/$slug': typeof SpotlightSlugRoute
   '/tag/$slug': typeof TagSlugRoute
+  '/live': typeof LiveIndexRoute
   '/edit/$id': typeof AuthenticatedEditIdRoute
   '/spotlight/editorial': typeof AuthenticatedSpotlightEditorialRoute
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/cron/chat-retention': typeof ApiCronChatRetentionRoute
   '/api/griot/assist': typeof ApiGriotAssistRoute
+  '/api/live/status': typeof ApiLiveStatusRoute
+  '/api/live/streams': typeof ApiLiveStreamsRouteWithChildren
+  '/api/live/webhook': typeof ApiLiveWebhookRoute
   '/api/media/delete': typeof ApiMediaDeleteRoute
   '/api/media/presign-upload': typeof ApiMediaPresignUploadRoute
   '/api/media/sign-read': typeof ApiMediaSignReadRoute
+  '/api/push/dispatch': typeof ApiPushDispatchRoute
+  '/api/push/tokens': typeof ApiPushTokensRoute
   '/api/v1/health': typeof ApiV1HealthRoute
   '/api/v1/openapi.json': typeof ApiV1OpenapiDotjsonRoute
   '/api/v1/pings': typeof ApiV1PingsRoute
   '/api/webhooks/paystack': typeof ApiWebhooksPaystackRoute
+  '/r/$creatorCode/$campaignCode': typeof RCreatorCodeCampaignCodeRoute
+  '/api/live/streams/$id': typeof ApiLiveStreamsIdRouteWithChildren
   '/api/public/ping-card/$id': typeof ApiPublicPingCardIdRoute
   '/api/v1/business/messages': typeof ApiV1BusinessMessagesRoute
+  '/api/live/streams/$id/comments': typeof ApiLiveStreamsIdCommentsRoute
+  '/api/live/streams/$id/heartbeat': typeof ApiLiveStreamsIdHeartbeatRoute
+  '/api/live/streams/$id/participants': typeof ApiLiveStreamsIdParticipantsRoute
+  '/api/live/streams/$id/token': typeof ApiLiveStreamsIdTokenRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -508,6 +624,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/@{$username}': typeof AtChar123usernameChar125Route
   '/admin': typeof AdminRoute
+  '/affiliates': typeof AffiliatesRoute
   '/businesses': typeof BusinessesRoute
   '/chats': typeof ChatsRoute
   '/clips': typeof ClipsRoute
@@ -543,6 +660,7 @@ export interface FileRoutesById {
   '/b/$slug': typeof BSlugRoute
   '/hubs/$slug': typeof HubsSlugRoute
   '/hubs/create': typeof HubsCreateRoute
+  '/live/$id': typeof LiveIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/p/$id': typeof PIdRoute
   '/signals/$slug': typeof SignalsSlugRoute
@@ -551,20 +669,32 @@ export interface FileRoutesById {
   '/signals/opportunities': typeof SignalsOpportunitiesRoute
   '/spotlight/$slug': typeof SpotlightSlugRoute
   '/tag/$slug': typeof TagSlugRoute
+  '/live/': typeof LiveIndexRoute
   '/_authenticated/edit/$id': typeof AuthenticatedEditIdRoute
   '/_authenticated/spotlight/editorial': typeof AuthenticatedSpotlightEditorialRoute
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/cron/chat-retention': typeof ApiCronChatRetentionRoute
   '/api/griot/assist': typeof ApiGriotAssistRoute
+  '/api/live/status': typeof ApiLiveStatusRoute
+  '/api/live/streams': typeof ApiLiveStreamsRouteWithChildren
+  '/api/live/webhook': typeof ApiLiveWebhookRoute
   '/api/media/delete': typeof ApiMediaDeleteRoute
   '/api/media/presign-upload': typeof ApiMediaPresignUploadRoute
   '/api/media/sign-read': typeof ApiMediaSignReadRoute
+  '/api/push/dispatch': typeof ApiPushDispatchRoute
+  '/api/push/tokens': typeof ApiPushTokensRoute
   '/api/v1/health': typeof ApiV1HealthRoute
   '/api/v1/openapi.json': typeof ApiV1OpenapiDotjsonRoute
   '/api/v1/pings': typeof ApiV1PingsRoute
   '/api/webhooks/paystack': typeof ApiWebhooksPaystackRoute
+  '/r/$creatorCode/$campaignCode': typeof RCreatorCodeCampaignCodeRoute
+  '/api/live/streams/$id': typeof ApiLiveStreamsIdRouteWithChildren
   '/api/public/ping-card/$id': typeof ApiPublicPingCardIdRoute
   '/api/v1/business/messages': typeof ApiV1BusinessMessagesRoute
+  '/api/live/streams/$id/comments': typeof ApiLiveStreamsIdCommentsRoute
+  '/api/live/streams/$id/heartbeat': typeof ApiLiveStreamsIdHeartbeatRoute
+  '/api/live/streams/$id/participants': typeof ApiLiveStreamsIdParticipantsRoute
+  '/api/live/streams/$id/token': typeof ApiLiveStreamsIdTokenRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -572,6 +702,7 @@ export interface FileRouteTypes {
     | '/'
     | '/@{$username}'
     | '/admin'
+    | '/affiliates'
     | '/businesses'
     | '/chats'
     | '/clips'
@@ -607,6 +738,7 @@ export interface FileRouteTypes {
     | '/b/$slug'
     | '/hubs/$slug'
     | '/hubs/create'
+    | '/live/$id'
     | '/oauth/authorize'
     | '/p/$id'
     | '/signals/$slug'
@@ -615,25 +747,38 @@ export interface FileRouteTypes {
     | '/signals/opportunities'
     | '/spotlight/$slug'
     | '/tag/$slug'
+    | '/live/'
     | '/edit/$id'
     | '/spotlight/editorial'
     | '/api/account/delete'
     | '/api/cron/chat-retention'
     | '/api/griot/assist'
+    | '/api/live/status'
+    | '/api/live/streams'
+    | '/api/live/webhook'
     | '/api/media/delete'
     | '/api/media/presign-upload'
     | '/api/media/sign-read'
+    | '/api/push/dispatch'
+    | '/api/push/tokens'
     | '/api/v1/health'
     | '/api/v1/openapi.json'
     | '/api/v1/pings'
     | '/api/webhooks/paystack'
+    | '/r/$creatorCode/$campaignCode'
+    | '/api/live/streams/$id'
     | '/api/public/ping-card/$id'
     | '/api/v1/business/messages'
+    | '/api/live/streams/$id/comments'
+    | '/api/live/streams/$id/heartbeat'
+    | '/api/live/streams/$id/participants'
+    | '/api/live/streams/$id/token'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/@{$username}'
     | '/admin'
+    | '/affiliates'
     | '/businesses'
     | '/chats'
     | '/clips'
@@ -669,6 +814,7 @@ export interface FileRouteTypes {
     | '/b/$slug'
     | '/hubs/$slug'
     | '/hubs/create'
+    | '/live/$id'
     | '/oauth/authorize'
     | '/p/$id'
     | '/signals/$slug'
@@ -677,26 +823,39 @@ export interface FileRouteTypes {
     | '/signals/opportunities'
     | '/spotlight/$slug'
     | '/tag/$slug'
+    | '/live'
     | '/edit/$id'
     | '/spotlight/editorial'
     | '/api/account/delete'
     | '/api/cron/chat-retention'
     | '/api/griot/assist'
+    | '/api/live/status'
+    | '/api/live/streams'
+    | '/api/live/webhook'
     | '/api/media/delete'
     | '/api/media/presign-upload'
     | '/api/media/sign-read'
+    | '/api/push/dispatch'
+    | '/api/push/tokens'
     | '/api/v1/health'
     | '/api/v1/openapi.json'
     | '/api/v1/pings'
     | '/api/webhooks/paystack'
+    | '/r/$creatorCode/$campaignCode'
+    | '/api/live/streams/$id'
     | '/api/public/ping-card/$id'
     | '/api/v1/business/messages'
+    | '/api/live/streams/$id/comments'
+    | '/api/live/streams/$id/heartbeat'
+    | '/api/live/streams/$id/participants'
+    | '/api/live/streams/$id/token'
   id:
     | '__root__'
     | '/'
     | '/_authenticated'
     | '/@{$username}'
     | '/admin'
+    | '/affiliates'
     | '/businesses'
     | '/chats'
     | '/clips'
@@ -732,6 +891,7 @@ export interface FileRouteTypes {
     | '/b/$slug'
     | '/hubs/$slug'
     | '/hubs/create'
+    | '/live/$id'
     | '/oauth/authorize'
     | '/p/$id'
     | '/signals/$slug'
@@ -740,20 +900,32 @@ export interface FileRouteTypes {
     | '/signals/opportunities'
     | '/spotlight/$slug'
     | '/tag/$slug'
+    | '/live/'
     | '/_authenticated/edit/$id'
     | '/_authenticated/spotlight/editorial'
     | '/api/account/delete'
     | '/api/cron/chat-retention'
     | '/api/griot/assist'
+    | '/api/live/status'
+    | '/api/live/streams'
+    | '/api/live/webhook'
     | '/api/media/delete'
     | '/api/media/presign-upload'
     | '/api/media/sign-read'
+    | '/api/push/dispatch'
+    | '/api/push/tokens'
     | '/api/v1/health'
     | '/api/v1/openapi.json'
     | '/api/v1/pings'
     | '/api/webhooks/paystack'
+    | '/r/$creatorCode/$campaignCode'
+    | '/api/live/streams/$id'
     | '/api/public/ping-card/$id'
     | '/api/v1/business/messages'
+    | '/api/live/streams/$id/comments'
+    | '/api/live/streams/$id/heartbeat'
+    | '/api/live/streams/$id/participants'
+    | '/api/live/streams/$id/token'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -761,6 +933,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AtChar123usernameChar125Route: typeof AtChar123usernameChar125Route
   AdminRoute: typeof AdminRoute
+  AffiliatesRoute: typeof AffiliatesRoute
   BusinessesRoute: typeof BusinessesRoute
   ChatsRoute: typeof ChatsRoute
   ClipsRoute: typeof ClipsRoute
@@ -784,19 +957,27 @@ export interface RootRouteChildren {
   TermsRoute: typeof TermsRoute
   WelcomeRoute: typeof WelcomeRoute
   BSlugRoute: typeof BSlugRoute
+  LiveIdRoute: typeof LiveIdRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   PIdRoute: typeof PIdRoute
   TagSlugRoute: typeof TagSlugRoute
+  LiveIndexRoute: typeof LiveIndexRoute
   ApiAccountDeleteRoute: typeof ApiAccountDeleteRoute
   ApiCronChatRetentionRoute: typeof ApiCronChatRetentionRoute
   ApiGriotAssistRoute: typeof ApiGriotAssistRoute
+  ApiLiveStatusRoute: typeof ApiLiveStatusRoute
+  ApiLiveStreamsRoute: typeof ApiLiveStreamsRouteWithChildren
+  ApiLiveWebhookRoute: typeof ApiLiveWebhookRoute
   ApiMediaDeleteRoute: typeof ApiMediaDeleteRoute
   ApiMediaPresignUploadRoute: typeof ApiMediaPresignUploadRoute
   ApiMediaSignReadRoute: typeof ApiMediaSignReadRoute
+  ApiPushDispatchRoute: typeof ApiPushDispatchRoute
+  ApiPushTokensRoute: typeof ApiPushTokensRoute
   ApiV1HealthRoute: typeof ApiV1HealthRoute
   ApiV1OpenapiDotjsonRoute: typeof ApiV1OpenapiDotjsonRoute
   ApiV1PingsRoute: typeof ApiV1PingsRoute
   ApiWebhooksPaystackRoute: typeof ApiWebhooksPaystackRoute
+  RCreatorCodeCampaignCodeRoute: typeof RCreatorCodeCampaignCodeRoute
   ApiPublicPingCardIdRoute: typeof ApiPublicPingCardIdRoute
   ApiV1BusinessMessagesRoute: typeof ApiV1BusinessMessagesRoute
 }
@@ -829,6 +1010,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/affiliates': {
+      id: '/affiliates'
+      path: '/affiliates'
+      fullPath: '/affiliates'
+      preLoaderRoute: typeof AffiliatesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/businesses': {
@@ -1076,6 +1264,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HubsCreateRouteImport
       parentRoute: typeof HubsRoute
     }
+    '/live/': {
+      id: '/live/'
+      path: '/live'
+      fullPath: '/live/'
+      preLoaderRoute: typeof LiveIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/live/$id': {
+      id: '/live/$id'
+      path: '/live/$id'
+      fullPath: '/live/$id'
+      preLoaderRoute: typeof LiveIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/oauth/authorize': {
       id: '/oauth/authorize'
       path: '/oauth/authorize'
@@ -1167,6 +1369,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiGriotAssistRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/live/status': {
+      id: '/api/live/status'
+      path: '/api/live/status'
+      fullPath: '/api/live/status'
+      preLoaderRoute: typeof ApiLiveStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/live/streams': {
+      id: '/api/live/streams'
+      path: '/api/live/streams'
+      fullPath: '/api/live/streams'
+      preLoaderRoute: typeof ApiLiveStreamsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/live/webhook': {
+      id: '/api/live/webhook'
+      path: '/api/live/webhook'
+      fullPath: '/api/live/webhook'
+      preLoaderRoute: typeof ApiLiveWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/media/delete': {
       id: '/api/media/delete'
       path: '/api/media/delete'
@@ -1186,6 +1409,20 @@ declare module '@tanstack/react-router' {
       path: '/api/media/sign-read'
       fullPath: '/api/media/sign-read'
       preLoaderRoute: typeof ApiMediaSignReadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/push/dispatch': {
+      id: '/api/push/dispatch'
+      path: '/api/push/dispatch'
+      fullPath: '/api/push/dispatch'
+      preLoaderRoute: typeof ApiPushDispatchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/push/tokens': {
+      id: '/api/push/tokens'
+      path: '/api/push/tokens'
+      fullPath: '/api/push/tokens'
+      preLoaderRoute: typeof ApiPushTokensRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/health': {
@@ -1216,6 +1453,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWebhooksPaystackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/r/$creatorCode/$campaignCode': {
+      id: '/r/$creatorCode/$campaignCode'
+      path: '/r/$creatorCode/$campaignCode'
+      fullPath: '/r/$creatorCode/$campaignCode'
+      preLoaderRoute: typeof RCreatorCodeCampaignCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/live/streams/$id': {
+      id: '/api/live/streams/$id'
+      path: '/$id'
+      fullPath: '/api/live/streams/$id'
+      preLoaderRoute: typeof ApiLiveStreamsIdRouteImport
+      parentRoute: typeof ApiLiveStreamsRoute
+    }
     '/api/public/ping-card/$id': {
       id: '/api/public/ping-card/$id'
       path: '/api/public/ping-card/$id'
@@ -1229,6 +1480,34 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/v1/business/messages'
       preLoaderRoute: typeof ApiV1BusinessMessagesRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/live/streams/$id/comments': {
+      id: '/api/live/streams/$id/comments'
+      path: '/comments'
+      fullPath: '/api/live/streams/$id/comments'
+      preLoaderRoute: typeof ApiLiveStreamsIdCommentsRouteImport
+      parentRoute: typeof ApiLiveStreamsIdRoute
+    }
+    '/api/live/streams/$id/heartbeat': {
+      id: '/api/live/streams/$id/heartbeat'
+      path: '/heartbeat'
+      fullPath: '/api/live/streams/$id/heartbeat'
+      preLoaderRoute: typeof ApiLiveStreamsIdHeartbeatRouteImport
+      parentRoute: typeof ApiLiveStreamsIdRoute
+    }
+    '/api/live/streams/$id/participants': {
+      id: '/api/live/streams/$id/participants'
+      path: '/participants'
+      fullPath: '/api/live/streams/$id/participants'
+      preLoaderRoute: typeof ApiLiveStreamsIdParticipantsRouteImport
+      parentRoute: typeof ApiLiveStreamsIdRoute
+    }
+    '/api/live/streams/$id/token': {
+      id: '/api/live/streams/$id/token'
+      path: '/token'
+      fullPath: '/api/live/streams/$id/token'
+      preLoaderRoute: typeof ApiLiveStreamsIdTokenRouteImport
+      parentRoute: typeof ApiLiveStreamsIdRoute
     }
   }
 }
@@ -1307,11 +1586,41 @@ const SpotlightRouteWithChildren = SpotlightRoute._addFileChildren(
   SpotlightRouteChildren,
 )
 
+interface ApiLiveStreamsIdRouteChildren {
+  ApiLiveStreamsIdCommentsRoute: typeof ApiLiveStreamsIdCommentsRoute
+  ApiLiveStreamsIdHeartbeatRoute: typeof ApiLiveStreamsIdHeartbeatRoute
+  ApiLiveStreamsIdParticipantsRoute: typeof ApiLiveStreamsIdParticipantsRoute
+  ApiLiveStreamsIdTokenRoute: typeof ApiLiveStreamsIdTokenRoute
+}
+
+const ApiLiveStreamsIdRouteChildren: ApiLiveStreamsIdRouteChildren = {
+  ApiLiveStreamsIdCommentsRoute: ApiLiveStreamsIdCommentsRoute,
+  ApiLiveStreamsIdHeartbeatRoute: ApiLiveStreamsIdHeartbeatRoute,
+  ApiLiveStreamsIdParticipantsRoute: ApiLiveStreamsIdParticipantsRoute,
+  ApiLiveStreamsIdTokenRoute: ApiLiveStreamsIdTokenRoute,
+}
+
+const ApiLiveStreamsIdRouteWithChildren =
+  ApiLiveStreamsIdRoute._addFileChildren(ApiLiveStreamsIdRouteChildren)
+
+interface ApiLiveStreamsRouteChildren {
+  ApiLiveStreamsIdRoute: typeof ApiLiveStreamsIdRouteWithChildren
+}
+
+const ApiLiveStreamsRouteChildren: ApiLiveStreamsRouteChildren = {
+  ApiLiveStreamsIdRoute: ApiLiveStreamsIdRouteWithChildren,
+}
+
+const ApiLiveStreamsRouteWithChildren = ApiLiveStreamsRoute._addFileChildren(
+  ApiLiveStreamsRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AtChar123usernameChar125Route: AtChar123usernameChar125Route,
   AdminRoute: AdminRoute,
+  AffiliatesRoute: AffiliatesRoute,
   BusinessesRoute: BusinessesRoute,
   ChatsRoute: ChatsRoute,
   ClipsRoute: ClipsRoute,
@@ -1335,19 +1644,27 @@ const rootRouteChildren: RootRouteChildren = {
   TermsRoute: TermsRoute,
   WelcomeRoute: WelcomeRoute,
   BSlugRoute: BSlugRoute,
+  LiveIdRoute: LiveIdRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   PIdRoute: PIdRoute,
   TagSlugRoute: TagSlugRoute,
+  LiveIndexRoute: LiveIndexRoute,
   ApiAccountDeleteRoute: ApiAccountDeleteRoute,
   ApiCronChatRetentionRoute: ApiCronChatRetentionRoute,
   ApiGriotAssistRoute: ApiGriotAssistRoute,
+  ApiLiveStatusRoute: ApiLiveStatusRoute,
+  ApiLiveStreamsRoute: ApiLiveStreamsRouteWithChildren,
+  ApiLiveWebhookRoute: ApiLiveWebhookRoute,
   ApiMediaDeleteRoute: ApiMediaDeleteRoute,
   ApiMediaPresignUploadRoute: ApiMediaPresignUploadRoute,
   ApiMediaSignReadRoute: ApiMediaSignReadRoute,
+  ApiPushDispatchRoute: ApiPushDispatchRoute,
+  ApiPushTokensRoute: ApiPushTokensRoute,
   ApiV1HealthRoute: ApiV1HealthRoute,
   ApiV1OpenapiDotjsonRoute: ApiV1OpenapiDotjsonRoute,
   ApiV1PingsRoute: ApiV1PingsRoute,
   ApiWebhooksPaystackRoute: ApiWebhooksPaystackRoute,
+  RCreatorCodeCampaignCodeRoute: RCreatorCodeCampaignCodeRoute,
   ApiPublicPingCardIdRoute: ApiPublicPingCardIdRoute,
   ApiV1BusinessMessagesRoute: ApiV1BusinessMessagesRoute,
 }

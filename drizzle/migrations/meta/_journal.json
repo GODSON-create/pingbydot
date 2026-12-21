@@ -393,6 +393,13 @@
       "when": 1798000000007,
       "tag": "0055_ping_affiliates_and_creator_army",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1798000000008,
+      "tag": "0056_ping_live_v1_foundation",
+      "breakpoints": true
     }
   ]
 }
