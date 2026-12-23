@@ -96,6 +96,7 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
   <meta property="og:title" content="Ping by DOT — Your Dreams. Your World. Your Possibilities." />
   <meta property="og:description" content="The world is full of possibilities. Sometimes, all you need is the right connection to discover them." />
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
+  <meta property="og:image" content="${escapeHtml(siteUrl("/icons/icon-512.png"))}" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Ping by DOT — Your Dreams. Your World. Your Possibilities." />
   <meta name="twitter:description" content="Your Dreams. Your World. Your Possibilities. Join Ping today." />
@@ -1406,6 +1407,137 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
       .hero-snow { display: none !important; }
       *, *::before, *::after { transition: none !important; animation: none !important; }
     }
+    /* Repositioned Welcome Sections & Balanced 3+2 Storytelling Grid */
+    .dream-form {
+      max-width: 560px;
+      margin: 24px auto 0;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 24px;
+      padding: 18px;
+      backdrop-filter: blur(10px);
+      text-align: left;
+    }
+    .dream-form-label {
+      display: block;
+      font-family: var(--display);
+      font-weight: 700;
+      font-size: 1.05rem;
+      color: #fff;
+      margin-bottom: 4px;
+    }
+    .dream-form-copy {
+      font-size: 0.86rem;
+      line-height: 1.5;
+      color: rgba(255, 255, 255, 0.82);
+      margin: 0 0 12px;
+    }
+    .dream-form-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .dream-input {
+      flex: 1 1 220px;
+      min-height: 44px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(8, 35, 27, 0.55);
+      color: #fff;
+      padding: 0 18px;
+      font-family: var(--sans);
+      font-size: 0.95rem;
+    }
+    .dream-input:focus-visible {
+      outline: 3px solid var(--lime);
+      outline-offset: 2px;
+      border-color: var(--lime);
+    }
+    .dream-microcopy {
+      font-size: 0.78rem;
+      color: rgba(255, 255, 255, 0.72);
+      margin: 8px 0 0;
+    }
+    .dream-echo {
+      margin-bottom: 28px;
+      border-radius: 20px;
+      background: var(--soft);
+      border: 1px solid var(--line);
+      padding: 20px 24px;
+      text-align: center;
+    }
+    .dream-echo-label {
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--emerald-600);
+      margin: 0 0 6px;
+    }
+    .dream-echo-text {
+      font-family: var(--display);
+      font-size: 1.25rem;
+      font-weight: 700;
+      margin: 0;
+      color: var(--ink);
+    }
+    .story-eyebrow {
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--emerald-600);
+      margin: 0 0 8px;
+    }
+    .story-grid-5 {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+    @media (min-width: 720px) {
+      .story-grid-5 { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (min-width: 1024px) {
+      .story-grid-5 { grid-template-columns: repeat(6, 1fr); }
+      .story-grid-5 > .pillar-card:nth-child(-n+3) { grid-column: span 2; }
+      .story-grid-5 > .pillar-card:nth-child(n+4) { grid-column: span 3; }
+    }
+    .belongs-section {
+      margin-top: 48px;
+      border-radius: 28px;
+      background: var(--soft);
+      border: 1px solid rgba(15, 27, 22, 0.08);
+      padding: 44px 32px;
+      text-align: center;
+    }
+    .belongs-closing {
+      font-family: var(--display);
+      font-weight: 700;
+      font-size: 1.15rem;
+      margin: 0 0 22px;
+      color: var(--ink);
+    }
+    .final-invitation {
+      margin-top: 48px;
+      border-radius: 28px;
+      background: linear-gradient(155deg, #0d3428 0%, #124837 60%, #0b2c22 100%);
+      color: #fff;
+      padding: 56px 32px;
+      text-align: center;
+    }
+    .final-tagline {
+      font-size: 0.86rem;
+      letter-spacing: 0.06em;
+      color: rgba(255, 255, 255, 0.75);
+      margin: 20px 0 0;
+      font-weight: 600;
+    }
+    html[data-site-theme="dark"] .dream-echo,
+    html[data-site-theme="dark"] .belongs-section {
+      background: #121a17;
+      border-color: rgba(255, 255, 255, 0.12);
+    }
+    html[data-site-theme="dark"] .dream-echo-text,
+    html[data-site-theme="dark"] .belongs-closing { color: #f1f5f3; }
+    html[data-site-theme="christmas"] .final-invitation {
+      background: linear-gradient(155deg, #6b0e1a 0%, #8a1622 60%, #480911 100%);
+    }
   </style>
 </head>
 <body>
@@ -1567,22 +1699,22 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
         </p>
 
         <!-- Non-mandatory "What's your dream?" invitation -->
-        <form id="dream-form" aria-label="What is your dream?" style="max-width:560px;margin:24px auto 0;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);border-radius:24px;padding:18px;backdrop-filter:blur(10px);text-align:left;">
-          <label for="dream-input" style="display:block;font-family:var(--display);font-weight:700;font-size:1.05rem;color:#fff;margin-bottom:4px;">What&apos;s your dream?</label>
-          <p style="font-size:0.86rem;line-height:1.5;color:rgba(255,255,255,0.82);margin:0 0 12px;">
+        <form id="dream-form" class="dream-form" aria-label="What is your dream?">
+          <label for="dream-input" class="dream-form-label">What&apos;s your dream?</label>
+          <p class="dream-form-copy">
             Maybe it&apos;s a business you want to build. A talent you want the world to see. A career you want to pursue. A community you want to create. Tell us what you&apos;re dreaming about.
           </p>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <div class="dream-form-row">
             <input
               id="dream-input"
+              class="dream-input"
               type="text"
               placeholder="I dream of..."
               maxlength="180"
-              style="flex:1 1 220px;min-height:44px;border-radius:999px;border:1px solid rgba(255,255,255,0.28);background:rgba(8,35,27,0.55);color:#fff;padding:0 18px;font-family:var(--sans);font-size:0.95rem;outline:none;"
             />
             <button type="submit" class="btn btn-lime" style="min-height:44px;">Let&apos;s make it possible.</button>
           </div>
-          <p style="font-size:0.78rem;color:rgba(255,255,255,0.72);margin:8px 0 0;">You don&apos;t need to have everything figured out.</p>
+          <p class="dream-microcopy">You don&apos;t need to have everything figured out.</p>
         </form>
 
         <div class="hero-cta-row">
@@ -1624,15 +1756,15 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
       <div class="sheet-inner">
         <!-- SECTION THREE: EMOTIONAL STORYTELLING (5 DIMENSIONS) -->
         <section id="story" aria-label="The world of Ping">
-          <div id="dream-echo" hidden style="margin-bottom:28px;border-radius:20px;background:#f3f6f4;border:1px solid rgba(15,27,22,0.1);padding:20px 24px;text-align:center;">
-            <p style="font-size:0.75rem;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#169956;margin:0 0 6px;">Your dream deserves a chance</p>
-            <p id="dream-echo-text" style="font-family:var(--display);font-size:1.25rem;font-weight:700;margin:0;color:#0f1b16;"></p>
+          <div id="dream-echo" class="dream-echo" hidden>
+            <p class="dream-echo-label">Your dream deserves a chance</p>
+            <p id="dream-echo-text" class="dream-echo-text"></p>
           </div>
 
-          <div id="features" class="pillars-grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));">
+          <div id="features" class="story-grid-5">
             <article class="pillar-card">
               <div>
-                <p style="font-size:0.72rem;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#169956;margin:0 0 8px;">Expression</p>
+                <p class="story-eyebrow">Expression</p>
                 <h3>For everything you want to share.</h3>
                 <p>Your thoughts, ideas, experiences, ambitions and stories deserve a place. Share what matters to you and let the world discover what you have to offer.</p>
               </div>
@@ -1693,14 +1825,14 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
         </section>
 
         <!-- SECTION FOUR: EVERYONE BELONGS -->
-        <section class="section" aria-label="Everyone belongs on Ping" style="margin-top:48px;border-radius:28px;background:#f3f6f4;border:1px solid rgba(15,27,22,0.08);padding:44px 32px;text-align:center;">
+        <section class="section belongs-section" aria-label="Everyone belongs on Ping">
           <p class="section-eyebrow">Everyone Belongs</p>
           <h2 class="section-title" style="max-width:720px;margin-left:auto;margin-right:auto;">Whatever your dream, there&apos;s room for you here.</h2>
           <p class="section-lead" style="max-width:680px;margin-left:auto;margin-right:auto;">
             Whether you&apos;re a student, creator, entrepreneur, professional, business owner, artist, organisation or someone still figuring things out, you belong in a world built around possibilities.
             You don&apos;t have to be successful to be here. You don&apos;t have to have everything figured out. You just have to be open to what could be possible.
           </p>
-          <p style="font-family:var(--display);font-weight:700;font-size:1.15rem;margin:0 0 22px;color:#0f1b16;">Come as you are. Discover what you can become.</p>
+          <p class="belongs-closing">Come as you are. Discover what you can become.</p>
           <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:12px;">
             <a href="${escapeHtml(signupHref)}" class="btn btn-dark">Join the Ping community.</a>
             <a href="/founder" class="btn btn-outline-dark">Meet Dum Victor →</a>
@@ -1976,7 +2108,7 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
         </section>
 
         <!-- FINAL INVITATION -->
-        <section class="section" aria-label="Final invitation" style="margin-top:48px;border-radius:28px;background:linear-gradient(155deg,#0d3428 0%,#124837 60%,#0b2c22 100%);color:#fff;padding:56px 32px;text-align:center;">
+        <section class="section final-invitation" aria-label="Final invitation">
           <p class="section-eyebrow" style="color:#c7f36b;">The World Has More Possibilities When We&apos;re Connected</p>
           <h2 class="section-title" style="color:#fff;max-width:680px;margin-left:auto;margin-right:auto;">Your next chapter could start here.</h2>
           <p class="section-lead" style="color:rgba(255,255,255,0.85);max-width:620px;margin-left:auto;margin-right:auto;">
@@ -1986,7 +2118,7 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
             <a href="${escapeHtml(signupHref)}" class="btn btn-lime">Join Ping.</a>
             <a href="/founder" class="btn btn-outline-light">Read the Founder&apos;s Story</a>
           </div>
-          <p style="font-size:0.86rem;letter-spacing:0.06em;color:rgba(255,255,255,0.75);margin:20px 0 0;font-weight:600;">Your Dreams. Your World. Your Possibilities.</p>
+          <p class="final-tagline">Your Dreams. Your World. Your Possibilities.</p>
         </section>
 
         <!-- FOOTER -->

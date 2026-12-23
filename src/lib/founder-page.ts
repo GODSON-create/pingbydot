@@ -293,8 +293,81 @@ export function renderFounderPage(options: FounderPageOptions = {}): string {
     .footer-links { display: flex; flex-wrap: wrap; gap: 16px; font-size: 0.88rem; color: var(--muted); }
     .footer-links a:hover { color: var(--ink); }
 
+    .menu-toggle {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 40px; height: 40px; border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.08); color: #fff; cursor: pointer;
+    }
+    .mobile-drawer {
+      display: none; flex-direction: column; gap: 6px;
+      margin: 14px auto 0; max-width: 1180px; padding: 14px;
+      border-radius: 20px; background: rgba(8, 35, 27, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.16); backdrop-filter: blur(12px);
+      position: relative; z-index: 20;
+    }
+    .mobile-drawer.open { display: flex; }
+    .mobile-drawer a {
+      padding: 10px 14px; border-radius: 12px; font-weight: 600;
+      font-size: 0.95rem; color: rgba(255, 255, 255, 0.92);
+    }
+    .mobile-drawer a:hover, .mobile-drawer a[aria-current="page"] {
+      background: rgba(255, 255, 255, 0.12);
+    }
+    .site-theme-switcher {
+      display: none; align-items: center; gap: 2px; padding: 3px;
+      border-radius: 999px; background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    .site-theme-btn {
+      border: 0; border-radius: 999px; background: transparent;
+      color: rgba(255, 255, 255, 0.8); padding: 6px 10px;
+      font-size: 0.74rem; font-weight: 600; cursor: pointer;
+    }
+    .site-theme-btn[aria-pressed="true"] {
+      background: rgba(255, 255, 255, 0.18); color: #fff;
+    }
+    .mobile-theme-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 10px 14px 4px; border-top: 1px solid rgba(255, 255, 255, 0.12);
+      margin-top: 4px;
+    }
+    .mobile-theme-label { font-size: 0.82rem; color: rgba(255, 255, 255, 0.78); }
+    .mobile-theme-pills { display: flex; gap: 4px; }
+
+    /* Dark theme parity */
+    html[data-site-theme="dark"] body { background: #050706; color: #f1f5f3; }
+    html[data-site-theme="dark"] .hero-stage {
+      background:
+        radial-gradient(circle at 82% 16%, rgba(199, 243, 107, 0.14), transparent 36%),
+        linear-gradient(155deg, #090c0a 0%, #0e1713 55%, #070a09 100%);
+    }
+    html[data-site-theme="dark"] .white-sheet { background: #0c110f; color: #f1f5f3; }
+    html[data-site-theme="dark"] .story-section p,
+    html[data-site-theme="dark"] .vision-grid p,
+    html[data-site-theme="dark"] .connect-card p,
+    html[data-site-theme="dark"] .footer-links { color: #a7b6b0; }
+    html[data-site-theme="dark"] .story-signature { color: #f1f5f3; border-top-color: rgba(255,255,255,0.12); }
+    html[data-site-theme="dark"] .vision-grid { background: #121a17; border-color: rgba(255,255,255,0.12); }
+    html[data-site-theme="dark"] .connect-card { background: #111815; border-color: rgba(255,255,255,0.12); }
+    html[data-site-theme="dark"] .connect-card a[href^="mailto:founder@aurion.live"]:not(.btn) { color: #c7f36b !important; }
+    html[data-site-theme="dark"] .site-footer { border-top-color: rgba(255,255,255,0.12); }
+
+    /* Christmas theme parity */
+    html[data-site-theme="christmas"] body { background: #2d060a; }
+    html[data-site-theme="christmas"] .hero-stage {
+      background:
+        radial-gradient(circle at 82% 16%, rgba(231, 181, 107, 0.24), transparent 36%),
+        linear-gradient(155deg, #6b0e1a 0%, #8a1622 52%, #480911 100%);
+    }
+    html[data-site-theme="christmas"] .philosophy-band {
+      background: linear-gradient(155deg, #6b0e1a 0%, #8a1622 60%, #480911 100%);
+    }
+
     @media (min-width: 860px) {
       .nav-links { display: inline-flex; }
+      .site-theme-switcher { display: inline-flex; }
+      .menu-toggle, .mobile-drawer { display: none !important; }
       .founder-hero { grid-template-columns: 1.15fr 0.85fr; gap: 56px; }
       .founder-photo-wrap { justify-self: end; }
       .vision-grid { grid-template-columns: 1.2fr 0.8fr; padding: 48px 44px; }
@@ -331,10 +404,55 @@ export function renderFounderPage(options: FounderPageOptions = {}): string {
           <a href="${escapeHtml(downloadHref)}">Download</a>
         </nav>
         <div class="nav-actions">
+          <div class="site-theme-switcher" role="group" aria-label="Choose theme">
+            <button type="button" class="site-theme-btn" data-set-site-theme="light" aria-pressed="true">Light</button>
+            <button type="button" class="site-theme-btn" data-set-site-theme="dark" aria-pressed="false">Dark</button>${
+              CHRISTMAS_THEME_ENABLED
+                ? `
+            <button type="button" class="site-theme-btn" data-set-site-theme="christmas" aria-pressed="false">❄ Christmas</button>`
+                : ""
+            }
+          </div>
           <a href="${escapeHtml(loginHref)}" class="btn btn-outline-light" style="padding:9px 16px;font-size:0.86rem;">Sign in</a>
           <a href="${escapeHtml(signupHref)}" class="btn btn-lime" style="padding:9px 18px;font-size:0.86rem;">Join Ping</a>
+          <button
+            type="button"
+            class="menu-toggle"
+            id="mobile-menu-btn"
+            aria-expanded="false"
+            aria-controls="mobile-drawer"
+            aria-label="Toggle navigation menu"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <line x1="4" y1="7" x2="20" y2="7" />
+              <line x1="4" y1="12" x2="20" y2="12" />
+              <line x1="4" y1="17" x2="20" y2="17" />
+            </svg>
+          </button>
         </div>
       </header>
+
+      <nav id="mobile-drawer" class="mobile-drawer" aria-label="Mobile navigation">
+        <a href="${escapeHtml(homeUrl)}">Home</a>
+        <a href="${escapeHtml(homeUrl)}#story">Why Ping</a>
+        <a href="${escapeHtml(canonicalUrl)}" aria-current="page">The Founder</a>
+        <a href="${escapeHtml(exploreHref)}">Explore</a>
+        <a href="${escapeHtml(downloadHref)}">Download</a>
+        <a href="${escapeHtml(loginHref)}">Sign in</a>
+        <a href="${escapeHtml(signupHref)}">Join Ping</a>
+        <div class="mobile-theme-row" role="group" aria-label="Choose theme">
+          <span class="mobile-theme-label">Theme</span>
+          <div class="mobile-theme-pills">
+            <button type="button" class="site-theme-btn" data-set-site-theme="light" aria-pressed="true">Light</button>
+            <button type="button" class="site-theme-btn" data-set-site-theme="dark" aria-pressed="false">Dark</button>${
+              CHRISTMAS_THEME_ENABLED
+                ? `
+            <button type="button" class="site-theme-btn" data-set-site-theme="christmas" aria-pressed="false">❄ Christmas</button>`
+                : ""
+            }
+          </div>
+        </div>
+      </nav>
 
       <div class="founder-hero fade-up">
         <div>
@@ -444,6 +562,78 @@ export function renderFounderPage(options: FounderPageOptions = {}): string {
       </div>
     </main>
   </div>
+  <script>
+    (function () {
+      var menuBtn = document.getElementById("mobile-menu-btn");
+      var drawer = document.getElementById("mobile-drawer");
+      function closeDrawer() {
+        if (!drawer || !menuBtn) return;
+        drawer.classList.remove("open");
+        menuBtn.setAttribute("aria-expanded", "false");
+      }
+      if (menuBtn && drawer) {
+        menuBtn.addEventListener("click", function () {
+          var isOpen = drawer.classList.toggle("open");
+          menuBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+        });
+        drawer.querySelectorAll("a").forEach(function (link) {
+          link.addEventListener("click", closeDrawer);
+        });
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape") closeDrawer();
+        });
+      }
+
+      var christmasEnabled = ${CHRISTMAS_THEME_ENABLED ? "true" : "false"};
+      var themeBtns = document.querySelectorAll("[data-set-site-theme]");
+      function applyTheme(next, persist) {
+        var resolved =
+          next === "christmas" && christmasEnabled
+            ? "christmas"
+            : next === "dark"
+              ? "dark"
+              : "light";
+        document.documentElement.dataset.siteTheme = resolved;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) {
+          meta.setAttribute(
+            "content",
+            resolved === "christmas" ? "#6B0E1A" : resolved === "dark" ? "#090C0A" : "#0D3428"
+          );
+        }
+        themeBtns.forEach(function (b) {
+          b.setAttribute("aria-pressed", b.getAttribute("data-set-site-theme") === resolved ? "true" : "false");
+        });
+        if (persist) {
+          try {
+            localStorage.setItem("ping-theme", resolved);
+            var existing = {};
+            var raw = localStorage.getItem("ping-appearance-v2");
+            if (raw) {
+              var parsed = JSON.parse(raw);
+              if (parsed && typeof parsed === "object") existing = parsed;
+            }
+            existing.theme = resolved;
+            existing.preset =
+              resolved === "christmas"
+                ? "christmas"
+                : resolved === "light"
+                  ? "light"
+                  : existing.preset && existing.preset !== "christmas" && existing.preset !== "light"
+                    ? existing.preset
+                    : "obsidian";
+            localStorage.setItem("ping-appearance-v2", JSON.stringify(existing));
+          } catch (e) {}
+        }
+      }
+      applyTheme(document.documentElement.dataset.siteTheme || "light", false);
+      themeBtns.forEach(function (b) {
+        b.addEventListener("click", function () {
+          applyTheme(b.getAttribute("data-set-site-theme") || "light", true);
+        });
+      });
+    })();
+  </script>
 </body>
 </html>`;
 }

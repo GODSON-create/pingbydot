@@ -11,7 +11,10 @@ import {
   getSettingsSectionMeta,
   parseSettingsSection,
 } from "@/lib/settings-navigation";
+import { CHRISTMAS_THEME_ENABLED } from "@/lib/christmas-theme";
+import { renderFounderPage } from "@/lib/founder-page";
 import { renderPublicLandingPage } from "@/lib/public-landing";
+import { applySecurityHeaders } from "@/server";
 import {
   GROWTH_METRIC_DEFINITIONS,
   trackAppDownloadClicked,
@@ -38,7 +41,10 @@ vi.mock("@tanstack/react-router", () => ({
 const rootDir = process.cwd();
 const readRel = (relPath: string) => readFileSync(resolve(rootDir, relPath), "utf8");
 
-function makeTestAlert(index: number, overrides: Partial<IncomingPushAlert> = {}): IncomingPushAlert {
+function makeTestAlert(
+  index: number,
+  overrides: Partial<IncomingPushAlert> = {},
+): IncomingPushAlert {
   return {
     id: `v1-alert-${index}`,
     title: `Alert item #${index}`,
@@ -206,28 +212,98 @@ describe("Ping V1 — Settings Redesign, No-Scroll Discipline, Public Campaign &
     });
   });
 
-  describe("Phase 6 — Public Website Campaign & Authentic Mobile Showcase", () => {
-    it("communicates 'Anything worth saying is worth sharing. PING IT.' with real use-case cadence and interactive mobile screens", () => {
+  describe("Phase 6 — Public Website Repositioning & Founder Page", () => {
+    it("communicates 'Your Dreams. Your World. Your Possibilities.' with the dream invitation, 5 storytelling dimensions, and founder link", () => {
       const html = renderPublicLandingPage();
-      expect(html).toContain("Anything worth saying is worth sharing.");
-      expect(html).toContain("PING IT.");
-      expect(html).toContain("Have an idea?");
-      expect(html).toContain("Have a joke?");
-      expect(html).toContain("Have a pitch?");
-      expect(html).toContain("Have a business?");
-      expect(html).toContain("Have an announcement?");
-      expect(html).toContain("Have something to say?");
-      expect(html).toContain('data-testid="landing-mobile-showcase"');
+      expect(html).toContain("YOUR DREAMS.");
+      expect(html).toContain("YOUR WORLD.");
+      expect(html).toContain("YOUR POSSIBILITIES.");
+      expect(html).toContain('id="dream-form"');
+      expect(html).toContain("I dream of...");
+      expect(html).toContain("Expression");
+      expect(html).toContain("Visibility");
+      expect(html).toContain("Community");
+      expect(html).toContain("Opportunity");
+      expect(html).toContain("Progress");
+      expect(html).toContain("Whatever your dream");
+      expect(html).toContain('href="/founder"');
+      expect(html).toContain("og:image");
+    });
 
-      for (const screenName of ["explore", "clips", "inbox", "profile", "create", "share"]) {
-        expect(html).toContain(`data-screen="${screenName}"`);
-        expect(html).toContain(`data-panel="${screenName}"`);
-      }
+    it("renders the founder page with accessible mobile navigation, valid routes, and theme-parity controls", () => {
+      const html = renderFounderPage({ origin: "https://justping.cv" });
+      const doc = new DOMParser().parseFromString(html, "text/html");
 
-      // Authentic phone frame uses native mobile UI layouts, never a desktop 1440px screenshot inside .phone-frame
-      const phoneBlock = html.split('<div class="phone-frame"')[1]?.split("</section>")[0] ?? "";
-      expect(phoneBlock.length).toBeGreaterThan(200);
-      expect(phoneBlock).not.toContain('width="1440"');
+      const menuBtn = doc.getElementById("mobile-menu-btn");
+      expect(menuBtn).not.toBeNull();
+      expect(menuBtn?.getAttribute("aria-expanded")).toBe("false");
+      expect(menuBtn?.getAttribute("aria-controls")).toBe("mobile-drawer");
+
+      const drawer = doc.getElementById("mobile-drawer");
+      expect(drawer).not.toBeNull();
+      const drawerHrefs = Array.from(drawer?.querySelectorAll("a") ?? []).map((a) =>
+        a.getAttribute("href"),
+      );
+      expect(drawerHrefs).toEqual([
+        "https://justping.cv/",
+        "https://justping.cv/#story",
+        "https://justping.cv/founder",
+        "/app/explore",
+        "/app/download",
+        "/app/login",
+        "/app/signup",
+      ]);
+      const currentLink = drawer?.querySelector('a[aria-current="page"]');
+      expect(currentLink?.getAttribute("href")).toBe("https://justping.cv/founder");
+
+      const themeBtns = Array.from(doc.querySelectorAll("[data-set-site-theme]"));
+      const themeValues = new Set(themeBtns.map((b) => b.getAttribute("data-set-site-theme")));
+      expect(themeValues.has("light")).toBe(true);
+      expect(themeValues.has("dark")).toBe(true);
+      expect(themeValues.has("christmas")).toBe(CHRISTMAS_THEME_ENABLED);
+
+      // Theme persistence and theme-color metadata parity with welcome page
+      expect(html).toContain("ping-appearance-v2");
+      expect(html).toContain("ping-theme");
+      expect(doc.querySelector('meta[name="theme-color"]')?.getAttribute("content")).toBe(
+        "#0D3428",
+      );
+    });
+
+    it("applies hardened Content-Security-Policy and X-Frame-Options headers without clobbering existing headers", () => {
+      const base = new Response("ok", { status: 200, headers: { "Content-Type": "text/html" } });
+      const secured = applySecurityHeaders(
+        base,
+        new Request("https://justping.cv/", { headers: { "x-forwarded-proto": "https" } }),
+      );
+
+      expect(secured.headers.get("X-Frame-Options")).toBe("DENY");
+      expect(secured.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(secured.headers.get("Strict-Transport-Security")).toBe(
+        "max-age=31536000; includeSubDomains",
+      );
+
+      const csp = secured.headers.get("Content-Security-Policy") ?? "";
+      const directives = csp.split(";").map((d) => d.trim());
+      expect(directives).toContain("default-src 'self'");
+      expect(directives).toContain("script-src 'self' 'unsafe-inline'");
+      expect(directives).not.toContain("script-src 'self' 'unsafe-inline' https:");
+      expect(directives).toContain("object-src 'none'");
+      expect(directives).toContain("form-action 'self'");
+      expect(directives).toContain("frame-ancestors 'none'");
+      expect(directives).toContain("base-uri 'self'");
+
+      // Does not overwrite an already-set CSP or X-Frame-Options header
+      const preconfigured = applySecurityHeaders(
+        new Response("ok", {
+          headers: {
+            "X-Frame-Options": "SAMEORIGIN",
+            "Content-Security-Policy": "default-src 'none'",
+          },
+        }),
+      );
+      expect(preconfigured.headers.get("X-Frame-Options")).toBe("SAMEORIGIN");
+      expect(preconfigured.headers.get("Content-Security-Policy")).toBe("default-src 'none'");
     });
   });
 
@@ -252,12 +328,15 @@ describe("Ping V1 — Settings Redesign, No-Scroll Discipline, Public Campaign &
 
     it("emits honest separated lifecycle events for first Ping, scheduled/offline drafts, returning creators, views, shares, and downloads", () => {
       const recorded: Array<{ event: string; props: Record<string, unknown> }> = [];
-      (window as unknown as { __lovableEvents: { track: (e: string, p: Record<string, unknown>) => void } }).__lovableEvents =
-        {
-          track: (event, props) => {
-            recorded.push({ event, props });
-          },
-        };
+      (
+        window as unknown as {
+          __lovableEvents: { track: (e: string, p: Record<string, unknown>) => void };
+        }
+      ).__lovableEvents = {
+        track: (event, props) => {
+          recorded.push({ event, props });
+        },
+      };
 
       // 1. Scheduled Ping creates without falsely counting as published immediately
       trackPingLifecycle({ scheduled: true, queuedOffline: false, hasHub: false });

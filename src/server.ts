@@ -64,6 +64,27 @@ export function applySecurityHeaders(response: Response, request?: Request): Res
   if (!headers.has("X-DNS-Prefetch-Control")) {
     headers.set("X-DNS-Prefetch-Control", "off");
   }
+  if (!headers.has("X-Frame-Options")) {
+    headers.set("X-Frame-Options", "DENY");
+  }
+  if (!headers.has("Content-Security-Policy")) {
+    headers.set(
+      "Content-Security-Policy",
+      [
+        "default-src 'self'",
+        "script-src 'self' 'unsafe-inline'",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' https://fonts.gstatic.com data:",
+        "img-src 'self' data: blob: https:",
+        "media-src 'self' blob: https:",
+        "connect-src 'self' https: wss:",
+        "object-src 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+        "base-uri 'self'",
+      ].join("; "),
+    );
+  }
   const forwardedProto = request?.headers.get("x-forwarded-proto") ?? "";
   const isHttps =
     forwardedProto.split(",")[0]?.trim().toLowerCase() === "https" ||
