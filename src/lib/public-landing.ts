@@ -87,18 +87,18 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Ping by DOT — Your People. Your Ideas. Your Next Move.</title>
-  <meta name="description" content="Discover active communities, share Pings, message in real time, and build meaningful connections on Ping by DOT." />
+  <title>Ping by DOT — Your Dreams. Your World. Your Possibilities.</title>
+  <meta name="description" content="The world has more possibilities when we're connected. Express yourself, find your community, discover opportunities, and move forward on Ping." />
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
   <meta name="theme-color" content="#0D3428" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="${escapeHtml(SITE_NAME)}" />
-  <meta property="og:title" content="Ping by DOT — Your People. Your Ideas. Your Next Move." />
-  <meta property="og:description" content="Find your communities, publish Pings, and connect directly across Chats, Hubs, and Moments." />
+  <meta property="og:title" content="Ping by DOT — Your Dreams. Your World. Your Possibilities." />
+  <meta property="og:description" content="The world is full of possibilities. Sometimes, all you need is the right connection to discover them." />
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Ping by DOT — Your People. Your Ideas. Your Next Move." />
-  <meta name="twitter:description" content="Your people, your ideas, your next move. Join Ping today." />
+  <meta name="twitter:title" content="Ping by DOT — Your Dreams. Your World. Your Possibilities." />
+  <meta name="twitter:description" content="Your Dreams. Your World. Your Possibilities. Join Ping today." />
   <link rel="icon" type="image/svg+xml" href="/brand/ping-icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -1435,9 +1435,10 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
         </a>
 
         <nav class="nav-links" aria-label="Primary navigation">
-          <a href="#features">Features</a>
+          <a href="#story">Why Ping</a>
           <a href="#preview">App Preview</a>
-          <a href="${escapeHtml(exploreHref)}">Communities</a>
+          <a href="/founder">The Founder</a>
+          <a href="${escapeHtml(exploreHref)}">Explore</a>
           <a href="#download">Download</a>
         </nav>
 
@@ -1471,8 +1472,9 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
       </header>
 
       <nav id="mobile-drawer" class="mobile-drawer" aria-label="Mobile navigation">
-        <a href="#features">Features</a>
+        <a href="#story">Why Ping</a>
         <a href="#preview">App Preview</a>
+        <a href="/founder">The Founder</a>
         <a href="${escapeHtml(exploreHref)}">Explore Ping</a>
         <a href="#download">Download Ping</a>
         <a href="${escapeHtml(loginHref)}">Sign in</a>
@@ -1540,9 +1542,9 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
           </div>
 
           <h1 class="hero-title">
-            <span class="accent-hash">#</span>YOUR PEOPLE.<br />
-            YOUR IDEAS.<br />
-            YOUR NEXT MOVE.
+            YOUR DREAMS.<br />
+            YOUR WORLD.<br />
+            YOUR POSSIBILITIES.
           </h1>
 
           <!-- Circular Lime Stamp CTA -->
@@ -1561,13 +1563,32 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
         </div>
 
         <p class="hero-sub">
-          Ping is where communities gather, builders share progress, and everyday conversations turn into real connections across Pings, Hubs, Chats, and Moments.
+          The world is full of possibilities. Sometimes, all you need is the right connection to discover them. Meet people, find your community, share what you&apos;re building, and explore what&apos;s next.
         </p>
 
+        <!-- Non-mandatory "What's your dream?" invitation -->
+        <form id="dream-form" aria-label="What is your dream?" style="max-width:560px;margin:24px auto 0;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);border-radius:24px;padding:18px;backdrop-filter:blur(10px);text-align:left;">
+          <label for="dream-input" style="display:block;font-family:var(--display);font-weight:700;font-size:1.05rem;color:#fff;margin-bottom:4px;">What&apos;s your dream?</label>
+          <p style="font-size:0.86rem;line-height:1.5;color:rgba(255,255,255,0.82);margin:0 0 12px;">
+            Maybe it&apos;s a business you want to build. A talent you want the world to see. A career you want to pursue. A community you want to create. Tell us what you&apos;re dreaming about.
+          </p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <input
+              id="dream-input"
+              type="text"
+              placeholder="I dream of..."
+              maxlength="180"
+              style="flex:1 1 220px;min-height:44px;border-radius:999px;border:1px solid rgba(255,255,255,0.28);background:rgba(8,35,27,0.55);color:#fff;padding:0 18px;font-family:var(--sans);font-size:0.95rem;outline:none;"
+            />
+            <button type="submit" class="btn btn-lime" style="min-height:44px;">Let&apos;s make it possible.</button>
+          </div>
+          <p style="font-size:0.78rem;color:rgba(255,255,255,0.72);margin:8px 0 0;">You don&apos;t need to have everything figured out.</p>
+        </form>
+
         <div class="hero-cta-row">
-          <a href="${escapeHtml(signupHref)}" class="btn btn-lime">Join Ping</a>
-          <a href="${escapeHtml(exploreHref)}" class="btn btn-outline-light">Explore Ping</a>
-          <a href="${escapeHtml(appHomeHref)}" class="btn btn-outline-light">Launch Ping Web App</a>
+          <a href="${escapeHtml(signupHref)}" class="btn btn-lime">Find your place on Ping.</a>
+          <a href="${escapeHtml(exploreHref)}" class="btn btn-outline-light">Discover Ping.</a>
+          <a href="/founder" class="btn btn-outline-light">The Founder</a>
         </div>
 
         <!-- Mobile-only compact social preview chips -->
@@ -1601,41 +1622,88 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
     <!-- ROUNDED CRISP WHITE EDITORIAL SHOWCASE -->
     <main class="white-sheet">
       <div class="sheet-inner">
-        <!-- 3-PILLAR BAND -->
-        <section id="features" aria-label="Core Ping experiences">
-          <div class="pillars-grid">
+        <!-- SECTION THREE: EMOTIONAL STORYTELLING (5 DIMENSIONS) -->
+        <section id="story" aria-label="The world of Ping">
+          <div id="dream-echo" hidden style="margin-bottom:28px;border-radius:20px;background:#f3f6f4;border:1px solid rgba(15,27,22,0.1);padding:20px 24px;text-align:center;">
+            <p style="font-size:0.75rem;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#169956;margin:0 0 6px;">Your dream deserves a chance</p>
+            <p id="dream-echo-text" style="font-family:var(--display);font-size:1.25rem;font-weight:700;margin:0;color:#0f1b16;"></p>
+          </div>
+
+          <div id="features" class="pillars-grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));">
             <article class="pillar-card">
               <div>
-                <h3>Find Your Communities</h3>
-                <p>Join focused Hubs for builders, creators, students, and local circles — discover people who care about what you are making.</p>
+                <p style="font-size:0.72rem;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#169956;margin:0 0 8px;">Expression</p>
+                <h3>For everything you want to share.</h3>
+                <p>Your thoughts, ideas, experiences, ambitions and stories deserve a place. Share what matters to you and let the world discover what you have to offer.</p>
+              </div>
+              <a href="${escapeHtml(signupHref)}" class="pillar-demo emerald">
+                <span>Share your story</span>
+                <span aria-hidden="true">→</span>
+              </a>
+            </article>
+
+            <article class="pillar-card">
+              <div>
+                <p style="font-size:0.72rem;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#169956;margin:0 0 8px;">Visibility</p>
+                <h3>For the things you want the world to see.</h3>
+                <p>Your talent deserves an audience. Your ideas deserve to be heard. Your journey deserves room to grow.</p>
+              </div>
+              <a href="${escapeHtml(exploreHref)}" class="pillar-demo lime">
+                <span>Discover Ping</span>
+                <span aria-hidden="true">→</span>
+              </a>
+            </article>
+
+            <article class="pillar-card">
+              <div>
+                <p style="font-size:0.72rem;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#169956;margin:0 0 8px;">Community</p>
+                <h3>For the people you haven&apos;t met yet.</h3>
+                <p>Find people who understand your interests, share your ambitions and open your world to new perspectives.</p>
+              </div>
+              <a href="${escapeHtml(exploreHref)}" class="pillar-demo gold">
+                <span>Find your people</span>
+                <span aria-hidden="true">→</span>
+              </a>
+            </article>
+
+            <article class="pillar-card">
+              <div>
+                <p style="font-size:0.72rem;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#169956;margin:0 0 8px;">Opportunity</p>
+                <h3>For the possibilities waiting to be discovered.</h3>
+                <p>Discover people, resources, partnerships, customers, mentorship and opportunities that could take you somewhere new.</p>
               </div>
               <a href="${escapeHtml(exploreHref)}" class="pillar-demo emerald">
-                <span>Explore Hubs</span>
+                <span>Discover what&apos;s possible</span>
                 <span aria-hidden="true">→</span>
               </a>
             </article>
 
             <article class="pillar-card">
               <div>
-                <h3>Share Pings That Land</h3>
-                <p>Post ideas, launches, offers, open collaborations, and milestones in a clean feed built for signal over noise.</p>
+                <p style="font-size:0.72rem;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#169956;margin:0 0 8px;">Progress</p>
+                <h3>For everything you hope to become.</h3>
+                <p>Sometimes one conversation changes everything. One connection opens a door. One opportunity starts a new chapter. Keep moving. Keep discovering. Keep becoming.</p>
               </div>
               <a href="${escapeHtml(signupHref)}" class="pillar-demo lime">
-                <span>Publish a Ping</span>
+                <span>Join Ping</span>
                 <span aria-hidden="true">→</span>
               </a>
             </article>
+          </div>
+        </section>
 
-            <article class="pillar-card">
-              <div>
-                <h3>Chats, Moments &amp; Clips</h3>
-                <p>Move effortlessly from discovery into direct Chats, 24-hour Moments, and short-form Clips inside one unified Inbox.</p>
-              </div>
-              <a href="${escapeHtml(chatsHref)}" class="pillar-demo gold">
-                <span>Open Inbox</span>
-                <span aria-hidden="true">→</span>
-              </a>
-            </article>
+        <!-- SECTION FOUR: EVERYONE BELONGS -->
+        <section class="section" aria-label="Everyone belongs on Ping" style="margin-top:48px;border-radius:28px;background:#f3f6f4;border:1px solid rgba(15,27,22,0.08);padding:44px 32px;text-align:center;">
+          <p class="section-eyebrow">Everyone Belongs</p>
+          <h2 class="section-title" style="max-width:720px;margin-left:auto;margin-right:auto;">Whatever your dream, there&apos;s room for you here.</h2>
+          <p class="section-lead" style="max-width:680px;margin-left:auto;margin-right:auto;">
+            Whether you&apos;re a student, creator, entrepreneur, professional, business owner, artist, organisation or someone still figuring things out, you belong in a world built around possibilities.
+            You don&apos;t have to be successful to be here. You don&apos;t have to have everything figured out. You just have to be open to what could be possible.
+          </p>
+          <p style="font-family:var(--display);font-weight:700;font-size:1.15rem;margin:0 0 22px;color:#0f1b16;">Come as you are. Discover what you can become.</p>
+          <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:12px;">
+            <a href="${escapeHtml(signupHref)}" class="btn btn-dark">Join the Ping community.</a>
+            <a href="/founder" class="btn btn-outline-dark">Meet Dum Victor →</a>
           </div>
         </section>
 
@@ -1907,6 +1975,20 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
           </div>
         </section>
 
+        <!-- FINAL INVITATION -->
+        <section class="section" aria-label="Final invitation" style="margin-top:48px;border-radius:28px;background:linear-gradient(155deg,#0d3428 0%,#124837 60%,#0b2c22 100%);color:#fff;padding:56px 32px;text-align:center;">
+          <p class="section-eyebrow" style="color:#c7f36b;">The World Has More Possibilities When We&apos;re Connected</p>
+          <h2 class="section-title" style="color:#fff;max-width:680px;margin-left:auto;margin-right:auto;">Your next chapter could start here.</h2>
+          <p class="section-lead" style="color:rgba(255,255,255,0.85);max-width:620px;margin-left:auto;margin-right:auto;">
+            The people you need to meet. The community you haven&apos;t found. The opportunity you haven&apos;t discovered. The dream you haven&apos;t started pursuing. There&apos;s a whole world of possibilities waiting.
+          </p>
+          <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:24px;">
+            <a href="${escapeHtml(signupHref)}" class="btn btn-lime">Join Ping.</a>
+            <a href="/founder" class="btn btn-outline-light">Read the Founder&apos;s Story</a>
+          </div>
+          <p style="font-size:0.86rem;letter-spacing:0.06em;color:rgba(255,255,255,0.75);margin:20px 0 0;font-weight:600;">Your Dreams. Your World. Your Possibilities.</p>
+        </section>
+
         <!-- FOOTER -->
         <footer class="site-footer">
           <div style="display:flex;align-items:center;gap:10px;">
@@ -1915,6 +1997,7 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
           </div>
 
           <nav class="footer-links" aria-label="Footer navigation">
+            <a href="/founder">The Founder</a>
             <a href="${escapeHtml(appHomeHref)}">App</a>
             <a href="${escapeHtml(exploreHref)}">Explore</a>
             <a href="${escapeHtml(chatsHref)}">Chats</a>
@@ -1939,6 +2022,23 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
         menuBtn.addEventListener("click", function () {
           var isOpen = drawer.classList.toggle("open");
           menuBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+        });
+      }
+
+      var dreamForm = document.getElementById("dream-form");
+      var dreamInput = document.getElementById("dream-input");
+      var dreamEcho = document.getElementById("dream-echo");
+      var dreamEchoText = document.getElementById("dream-echo-text");
+      var storyEl = document.getElementById("story");
+      if (dreamForm && storyEl) {
+        dreamForm.addEventListener("submit", function (e) {
+          e.preventDefault();
+          var val = dreamInput ? dreamInput.value.trim() : "";
+          if (val && dreamEcho && dreamEchoText) {
+            dreamEchoText.textContent = "\u201C" + val + "\u201D";
+            dreamEcho.hidden = false;
+          }
+          storyEl.scrollIntoView({ behavior: "smooth", block: "start" });
         });
       }
 
