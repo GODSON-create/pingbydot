@@ -4,6 +4,7 @@ import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { renderPublicLandingPage } from "./lib/public-landing";
 import { renderFounderPage } from "./lib/founder-page";
+import { renderPingProductPage } from "./lib/ping-product-page";
 import { classifyServerRequest, rewriteRequestPathname } from "./lib/server-routing";
 
 type ServerEntry = {
@@ -146,6 +147,20 @@ export default {
         const isHead = request.method.toUpperCase() === "HEAD";
         return applySecurityHeaders(
           new Response(isHead ? null : renderFounderPage(), {
+            status: 200,
+            headers: {
+              "content-type": "text/html; charset=utf-8",
+              "cache-control": "public, max-age=300, s-maxage=600",
+            },
+          }),
+          request,
+        );
+      }
+
+      if (url.pathname === "/ping" || url.pathname === "/ping/") {
+        const isHead = request.method.toUpperCase() === "HEAD";
+        return applySecurityHeaders(
+          new Response(isHead ? null : renderPingProductPage(), {
             status: 200,
             headers: {
               "content-type": "text/html; charset=utf-8",

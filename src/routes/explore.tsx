@@ -23,15 +23,29 @@ export const Route = createFileRoute("/explore")({
       .optional()
       .catch(undefined),
     filter: z
-      .enum(["all", "pings", "clips", "people", "moments", "communities", "signals", "opportunities"])
+      .enum([
+        "all",
+        "pings",
+        "clips",
+        "people",
+        "moments",
+        "communities",
+        "signals",
+        "opportunities",
+      ])
       .optional()
       .catch(undefined),
     q: z.string().trim().max(120).optional().catch(undefined),
     page: z.coerce.number().int().min(0).max(10000).optional().catch(undefined),
   }),
   loaderDeps: ({ search: { c, page } }) => ({ cat: c ?? null, page: page ?? 0 }),
-  loader: ({ context, deps }) =>
-    context.queryClient.ensureQueryData(feedQuery(deps.cat, deps.page)),
+  loader: async ({ context, deps }) => {
+    try {
+      return await context.queryClient.ensureQueryData(feedQuery(deps.cat, deps.page));
+    } catch {
+      return undefined;
+    }
+  },
   head: () =>
     pageHead({
       title: "Explore — PING Network Discovery",

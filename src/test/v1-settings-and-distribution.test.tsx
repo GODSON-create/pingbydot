@@ -11,10 +11,13 @@ import {
   getSettingsSectionMeta,
   parseSettingsSection,
 } from "@/lib/settings-navigation";
+import { QueryClient } from "@tanstack/react-query";
 import { CHRISTMAS_THEME_ENABLED } from "@/lib/christmas-theme";
 import { renderFounderPage } from "@/lib/founder-page";
 import { renderPublicLandingPage } from "@/lib/public-landing";
 import { applySecurityHeaders } from "@/server";
+import { QueryErrorCard } from "@/components/QueryErrorCard";
+import { Route as ExploreRoute } from "@/routes/explore";
 import {
   GROWTH_METRIC_DEFINITIONS,
   trackAppDownloadClicked,
@@ -36,6 +39,7 @@ const mockNavigate = vi.fn();
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mockNavigate,
+  createFileRoute: () => (options: unknown) => ({ options }),
 }));
 
 const rootDir = process.cwd();
@@ -245,16 +249,16 @@ describe("Ping V1 — Settings Redesign, No-Scroll Discipline, Public Campaign &
         a.getAttribute("href"),
       );
       expect(drawerHrefs).toEqual([
-        "https://justping.cv/",
-        "https://justping.cv/#story",
-        "https://justping.cv/founder",
+        "/",
+        "/#story",
+        "/founder",
         "/app/explore",
         "/app/download",
         "/app/login",
         "/app/signup",
       ]);
       const currentLink = drawer?.querySelector('a[aria-current="page"]');
-      expect(currentLink?.getAttribute("href")).toBe("https://justping.cv/founder");
+      expect(currentLink?.getAttribute("href")).toBe("/founder");
 
       const themeBtns = Array.from(doc.querySelectorAll("[data-set-site-theme]"));
       const themeValues = new Set(themeBtns.map((b) => b.getAttribute("data-set-site-theme")));
@@ -304,6 +308,50 @@ describe("Ping V1 — Settings Redesign, No-Scroll Discipline, Public Campaign &
       );
       expect(preconfigured.headers.get("X-Frame-Options")).toBe("SAMEORIGIN");
       expect(preconfigured.headers.get("Content-Security-Policy")).toBe("default-src 'none'");
+    });
+
+    it("handles Explore loader success, genuine empty feed, failed 401 response, and retry action distinctly", async () => {
+      const loader = ExploreRoute.options.loader as unknown as (args: {
+        context: { queryClient: QueryClient };
+        deps: { cat: null; page: number };
+      }) => Promise<unknown>;
+
+      // 1. Successful non-empty response
+      const successClient = new QueryClient();
+      const fakePing = { id: "p-1", content: "Hello Ping" };
+      vi.spyOn(successClient, "ensureQueryData").mockResolvedValueOnce([fakePing]);
+      await expect(
+        loader({ context: { queryClient: successClient }, deps: { cat: null, page: 0 } }),
+      ).resolves.toEqual([fakePing]);
+
+      // 2. Genuine empty feed returns []
+      const emptyClient = new QueryClient();
+      vi.spyOn(emptyClient, "ensureQueryData").mockResolvedValueOnce([]);
+      await expect(
+        loader({ context: { queryClient: emptyClient }, deps: { cat: null, page: 0 } }),
+      ).resolves.toEqual([]);
+
+      // 3. Failed 401 response returns undefined (never falsely masquerading as empty [])
+      const errorClient = new QueryClient();
+      vi.spyOn(errorClient, "ensureQueryData").mockRejectedValueOnce(new Error("HTTP 401"));
+      await expect(
+        loader({ context: { queryClient: errorClient }, deps: { cat: null, page: 0 } }),
+      ).resolves.toBeUndefined();
+
+      // 4. Error UI renders clearly and Retry button invokes refetch
+      const onRetry = vi.fn();
+      render(
+        <QueryErrorCard
+          title="Couldn't load Explore"
+          description="Check your connection and retry loading Explore."
+          error={new Error("HTTP 401 Unauthorized")}
+          onRetry={onRetry}
+        />,
+      );
+      expect(screen.getByText("Couldn't load Explore")).toBeTruthy();
+      const retryBtn = screen.getByRole("button", { name: /try again|retry/i });
+      fireEvent.click(retryBtn);
+      expect(onRetry).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -142,6 +142,8 @@ export function renderFounderPage(options: FounderPageOptions = {}): string {
       font-weight: 800;
       font-size: 1.25rem;
       letter-spacing: -0.02em;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .brand-mark {
       width: 36px; height: 36px; border-radius: 11px;
@@ -166,7 +168,17 @@ export function renderFounderPage(options: FounderPageOptions = {}): string {
     .nav-links a:hover, .nav-links a[aria-current="page"] {
       background: rgba(255, 255, 255, 0.14); color: #fff;
     }
-    .nav-actions { display: flex; align-items: center; gap: 10px; }
+    .nav-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    .nav-signin {
+      display: none;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.88);
+      padding: 8px 12px;
+      white-space: nowrap;
+    }
+    .nav-signin:hover { color: #fff; }
+    .nav-join-desktop { display: none; }
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 8px;
       border-radius: 999px; font-weight: 700; font-size: 0.92rem; padding: 12px 22px;
@@ -220,7 +232,7 @@ export function renderFounderPage(options: FounderPageOptions = {}): string {
       background: var(--paper); border-radius: 0 0 36px 36px;
       padding: 56px 24px 40px;
     }
-    .sheet-inner { max-width: 1040px; margin: 0 auto; }
+    .sheet-inner { max-width: 1180px; margin: 0 auto; }
 
     .story-section {
       max-width: 740px; margin: 0 auto;
@@ -325,7 +337,7 @@ export function renderFounderPage(options: FounderPageOptions = {}): string {
       font-size: 0.74rem; font-weight: 600; cursor: pointer;
     }
     .site-theme-btn[aria-pressed="true"] {
-      background: rgba(255, 255, 255, 0.18); color: #fff;
+      background: #fff; color: var(--emerald-900);
     }
     .mobile-theme-row {
       display: flex; align-items: center; justify-content: space-between;
@@ -363,9 +375,19 @@ export function renderFounderPage(options: FounderPageOptions = {}): string {
     html[data-site-theme="christmas"] .philosophy-band {
       background: linear-gradient(155deg, #6b0e1a 0%, #8a1622 60%, #480911 100%);
     }
+    html[data-site-theme="christmas"] .btn-lime {
+      background: #fff7ea; color: #6b0e1a;
+    }
+    html[data-site-theme="christmas"] .btn-lime:hover {
+      background: #ffffff;
+    }
+    html[data-site-theme="christmas"] .site-theme-btn[aria-pressed="true"] {
+      background: #fff7ea; color: #6b0e1a;
+    }
 
     @media (min-width: 860px) {
       .nav-links { display: inline-flex; }
+      .nav-signin, .nav-join-desktop { display: inline-flex; }
       .site-theme-switcher { display: inline-flex; }
       .menu-toggle, .mobile-drawer { display: none !important; }
       .founder-hero { grid-template-columns: 1.15fr 0.85fr; gap: 56px; }
@@ -389,7 +411,7 @@ export function renderFounderPage(options: FounderPageOptions = {}): string {
     <section class="hero-stage" aria-label="Meet Dum Victor">
       <div class="hero-grid-bg" aria-hidden="true"></div>
       <header class="topbar">
-        <a href="${escapeHtml(homeUrl)}" class="brand" aria-label="Ping by DOT">
+        <a href="/" class="brand" aria-label="Ping by DOT">
           <span class="brand-mark">
             <img src="/brand/ping-icon.svg" alt="Ping" onerror="this.style.display='none'" />
           </span>
@@ -397,9 +419,9 @@ export function renderFounderPage(options: FounderPageOptions = {}): string {
           <span class="brand-sub">BY DOT</span>
         </a>
         <nav class="nav-links" aria-label="Primary navigation">
-          <a href="${escapeHtml(homeUrl)}">Home</a>
-          <a href="${escapeHtml(homeUrl)}#story">Why Ping</a>
-          <a href="${escapeHtml(canonicalUrl)}" aria-current="page">The Founder</a>
+          <a href="/">Home</a>
+          <a href="/#story">Why Ping</a>
+          <a href="/founder" aria-current="page">The Founder</a>
           <a href="${escapeHtml(exploreHref)}">Explore</a>
           <a href="${escapeHtml(downloadHref)}">Download</a>
         </nav>
@@ -413,8 +435,8 @@ export function renderFounderPage(options: FounderPageOptions = {}): string {
                 : ""
             }
           </div>
-          <a href="${escapeHtml(loginHref)}" class="btn btn-outline-light" style="padding:9px 16px;font-size:0.86rem;">Sign in</a>
-          <a href="${escapeHtml(signupHref)}" class="btn btn-lime" style="padding:9px 18px;font-size:0.86rem;">Join Ping</a>
+          <a href="${escapeHtml(loginHref)}" class="nav-signin">Sign in</a>
+          <a href="${escapeHtml(signupHref)}" class="btn btn-lime nav-join-desktop" style="padding:9px 18px;font-size:0.86rem;">Join Ping</a>
           <button
             type="button"
             class="menu-toggle"
@@ -433,9 +455,9 @@ export function renderFounderPage(options: FounderPageOptions = {}): string {
       </header>
 
       <nav id="mobile-drawer" class="mobile-drawer" aria-label="Mobile navigation">
-        <a href="${escapeHtml(homeUrl)}">Home</a>
-        <a href="${escapeHtml(homeUrl)}#story">Why Ping</a>
-        <a href="${escapeHtml(canonicalUrl)}" aria-current="page">The Founder</a>
+        <a href="/">Home</a>
+        <a href="/#story">Why Ping</a>
+        <a href="/founder" aria-current="page">The Founder</a>
         <a href="${escapeHtml(exploreHref)}">Explore</a>
         <a href="${escapeHtml(downloadHref)}">Download</a>
         <a href="${escapeHtml(loginHref)}">Sign in</a>

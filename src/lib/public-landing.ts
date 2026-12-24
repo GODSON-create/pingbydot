@@ -1835,7 +1835,17 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
           <p class="belongs-closing">Come as you are. Discover what you can become.</p>
           <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:12px;">
             <a href="${escapeHtml(signupHref)}" class="btn btn-dark">Join the Ping community.</a>
+            <a href="/ping" class="btn btn-outline-dark">Explore the Ping Platform</a>
             <a href="/founder" class="btn btn-outline-dark">Meet Dum Victor →</a>
+          </div>
+          <div style="margin-top:28px;padding-top:22px;border-top:1px solid var(--line);max-width:760px;margin-left:auto;margin-right:auto;text-align:left;">
+            <p class="story-eyebrow" style="margin-bottom:6px;">What&apos;s Your Dream Africa Challenge · Dec 2026 – Feb 2027</p>
+            <p style="font-size:0.95rem;line-height:1.6;margin:0 0 8px;">
+              <strong>Phase One:</strong> 10 million people sharing their dreams and 1 million free Builders Hub members unlocking Leapfrog access, The Founder Sessions, Founder Knowledge, private live events, conditional DOT DEMO invitations and consideration for <strong>DOT BUILD V1 (Phase Two, Mar–Apr 2027; DOT DEMO Apr 2027)</strong>.
+            </p>
+            <p style="font-size:0.82rem;line-height:1.5;color:var(--muted);margin:0;">
+              Programme disclosure: The $10,000 per member ($10 billion aggregate) figure represents estimated programme value, not a cash grant, guaranteed payout or guaranteed investment. Builders Hub membership is free and completely separate from optional paid Builder Plus and Builder Pro plans.
+            </p>
           </div>
         </section>
 
@@ -2166,7 +2176,15 @@ export function renderPublicLandingPage(options: PublicLandingOptions = {}): str
         dreamForm.addEventListener("submit", function (e) {
           e.preventDefault();
           var val = dreamInput ? dreamInput.value.trim() : "";
-          if (val && dreamEcho && dreamEchoText) {
+          if (!val) {
+            if (dreamInput) dreamInput.focus();
+            if (dreamEcho && dreamEchoText) {
+              dreamEchoText.textContent = "Share what you\u2019re dreaming about \u2014 even a few words is enough to begin.";
+              dreamEcho.hidden = false;
+            }
+            return;
+          }
+          if (dreamEcho && dreamEchoText) {
             dreamEchoText.textContent = "\u201C" + val + "\u201D";
             dreamEcho.hidden = false;
           }
