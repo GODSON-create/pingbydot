@@ -63,6 +63,8 @@ import { Route as AuthenticatedEditIdRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedSpotlightEditorialRouteImport } from './routes/_authenticated/spotlight.editorial'
 import { Route as ApiAccountDeleteRouteImport } from './routes/api/account/delete'
 import { Route as ApiCronChatRetentionRouteImport } from './routes/api/cron/chat-retention'
+import { Route as ApiEngagementEventsRouteImport } from './routes/api/engagement/events'
+import { Route as ApiFeedbackIndexRouteImport } from './routes/api/feedback/index'
 import { Route as ApiGriotAssistRouteImport } from './routes/api/griot/assist'
 import { Route as ApiLiveStatusRouteImport } from './routes/api/live/status'
 import { Route as ApiLiveStreamsRouteImport } from './routes/api/live/streams'
@@ -356,6 +358,16 @@ const ApiCronChatRetentionRoute = ApiCronChatRetentionRouteImport.update({
   path: '/api/cron/chat-retention',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiEngagementEventsRoute = ApiEngagementEventsRouteImport.update({
+  id: '/api/engagement/events',
+  path: '/api/engagement/events',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFeedbackIndexRoute = ApiFeedbackIndexRouteImport.update({
+  id: '/api/feedback/',
+  path: '/api/feedback/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiGriotAssistRoute = ApiGriotAssistRouteImport.update({
   id: '/api/griot/assist',
   path: '/api/griot/assist',
@@ -520,6 +532,7 @@ export interface FileRoutesByFullPath {
   '/spotlight/editorial': typeof AuthenticatedSpotlightEditorialRoute
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/cron/chat-retention': typeof ApiCronChatRetentionRoute
+  '/api/engagement/events': typeof ApiEngagementEventsRoute
   '/api/griot/assist': typeof ApiGriotAssistRoute
   '/api/live/status': typeof ApiLiveStatusRoute
   '/api/live/streams': typeof ApiLiveStreamsRouteWithChildren
@@ -534,6 +547,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/pings': typeof ApiV1PingsRoute
   '/api/webhooks/paystack': typeof ApiWebhooksPaystackRoute
   '/r/$creatorCode/$campaignCode': typeof RCreatorCodeCampaignCodeRoute
+  '/api/feedback/': typeof ApiFeedbackIndexRoute
   '/api/live/streams/$id': typeof ApiLiveStreamsIdRouteWithChildren
   '/api/public/ping-card/$id': typeof ApiPublicPingCardIdRoute
   '/api/v1/business/messages': typeof ApiV1BusinessMessagesRoute
@@ -596,6 +610,7 @@ export interface FileRoutesByTo {
   '/spotlight/editorial': typeof AuthenticatedSpotlightEditorialRoute
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/cron/chat-retention': typeof ApiCronChatRetentionRoute
+  '/api/engagement/events': typeof ApiEngagementEventsRoute
   '/api/griot/assist': typeof ApiGriotAssistRoute
   '/api/live/status': typeof ApiLiveStatusRoute
   '/api/live/streams': typeof ApiLiveStreamsRouteWithChildren
@@ -610,6 +625,7 @@ export interface FileRoutesByTo {
   '/api/v1/pings': typeof ApiV1PingsRoute
   '/api/webhooks/paystack': typeof ApiWebhooksPaystackRoute
   '/r/$creatorCode/$campaignCode': typeof RCreatorCodeCampaignCodeRoute
+  '/api/feedback': typeof ApiFeedbackIndexRoute
   '/api/live/streams/$id': typeof ApiLiveStreamsIdRouteWithChildren
   '/api/public/ping-card/$id': typeof ApiPublicPingCardIdRoute
   '/api/v1/business/messages': typeof ApiV1BusinessMessagesRoute
@@ -674,6 +690,7 @@ export interface FileRoutesById {
   '/_authenticated/spotlight/editorial': typeof AuthenticatedSpotlightEditorialRoute
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/cron/chat-retention': typeof ApiCronChatRetentionRoute
+  '/api/engagement/events': typeof ApiEngagementEventsRoute
   '/api/griot/assist': typeof ApiGriotAssistRoute
   '/api/live/status': typeof ApiLiveStatusRoute
   '/api/live/streams': typeof ApiLiveStreamsRouteWithChildren
@@ -688,6 +705,7 @@ export interface FileRoutesById {
   '/api/v1/pings': typeof ApiV1PingsRoute
   '/api/webhooks/paystack': typeof ApiWebhooksPaystackRoute
   '/r/$creatorCode/$campaignCode': typeof RCreatorCodeCampaignCodeRoute
+  '/api/feedback/': typeof ApiFeedbackIndexRoute
   '/api/live/streams/$id': typeof ApiLiveStreamsIdRouteWithChildren
   '/api/public/ping-card/$id': typeof ApiPublicPingCardIdRoute
   '/api/v1/business/messages': typeof ApiV1BusinessMessagesRoute
@@ -752,6 +770,7 @@ export interface FileRouteTypes {
     | '/spotlight/editorial'
     | '/api/account/delete'
     | '/api/cron/chat-retention'
+    | '/api/engagement/events'
     | '/api/griot/assist'
     | '/api/live/status'
     | '/api/live/streams'
@@ -766,6 +785,7 @@ export interface FileRouteTypes {
     | '/api/v1/pings'
     | '/api/webhooks/paystack'
     | '/r/$creatorCode/$campaignCode'
+    | '/api/feedback/'
     | '/api/live/streams/$id'
     | '/api/public/ping-card/$id'
     | '/api/v1/business/messages'
@@ -828,6 +848,7 @@ export interface FileRouteTypes {
     | '/spotlight/editorial'
     | '/api/account/delete'
     | '/api/cron/chat-retention'
+    | '/api/engagement/events'
     | '/api/griot/assist'
     | '/api/live/status'
     | '/api/live/streams'
@@ -842,6 +863,7 @@ export interface FileRouteTypes {
     | '/api/v1/pings'
     | '/api/webhooks/paystack'
     | '/r/$creatorCode/$campaignCode'
+    | '/api/feedback'
     | '/api/live/streams/$id'
     | '/api/public/ping-card/$id'
     | '/api/v1/business/messages'
@@ -905,6 +927,7 @@ export interface FileRouteTypes {
     | '/_authenticated/spotlight/editorial'
     | '/api/account/delete'
     | '/api/cron/chat-retention'
+    | '/api/engagement/events'
     | '/api/griot/assist'
     | '/api/live/status'
     | '/api/live/streams'
@@ -919,6 +942,7 @@ export interface FileRouteTypes {
     | '/api/v1/pings'
     | '/api/webhooks/paystack'
     | '/r/$creatorCode/$campaignCode'
+    | '/api/feedback/'
     | '/api/live/streams/$id'
     | '/api/public/ping-card/$id'
     | '/api/v1/business/messages'
@@ -964,6 +988,7 @@ export interface RootRouteChildren {
   LiveIndexRoute: typeof LiveIndexRoute
   ApiAccountDeleteRoute: typeof ApiAccountDeleteRoute
   ApiCronChatRetentionRoute: typeof ApiCronChatRetentionRoute
+  ApiEngagementEventsRoute: typeof ApiEngagementEventsRoute
   ApiGriotAssistRoute: typeof ApiGriotAssistRoute
   ApiLiveStatusRoute: typeof ApiLiveStatusRoute
   ApiLiveStreamsRoute: typeof ApiLiveStreamsRouteWithChildren
@@ -978,6 +1003,7 @@ export interface RootRouteChildren {
   ApiV1PingsRoute: typeof ApiV1PingsRoute
   ApiWebhooksPaystackRoute: typeof ApiWebhooksPaystackRoute
   RCreatorCodeCampaignCodeRoute: typeof RCreatorCodeCampaignCodeRoute
+  ApiFeedbackIndexRoute: typeof ApiFeedbackIndexRoute
   ApiPublicPingCardIdRoute: typeof ApiPublicPingCardIdRoute
   ApiV1BusinessMessagesRoute: typeof ApiV1BusinessMessagesRoute
 }
@@ -1362,6 +1388,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronChatRetentionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/engagement/events': {
+      id: '/api/engagement/events'
+      path: '/api/engagement/events'
+      fullPath: '/api/engagement/events'
+      preLoaderRoute: typeof ApiEngagementEventsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/feedback/': {
+      id: '/api/feedback/'
+      path: '/api/feedback'
+      fullPath: '/api/feedback/'
+      preLoaderRoute: typeof ApiFeedbackIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/griot/assist': {
       id: '/api/griot/assist'
       path: '/api/griot/assist'
@@ -1651,6 +1691,7 @@ const rootRouteChildren: RootRouteChildren = {
   LiveIndexRoute: LiveIndexRoute,
   ApiAccountDeleteRoute: ApiAccountDeleteRoute,
   ApiCronChatRetentionRoute: ApiCronChatRetentionRoute,
+  ApiEngagementEventsRoute: ApiEngagementEventsRoute,
   ApiGriotAssistRoute: ApiGriotAssistRoute,
   ApiLiveStatusRoute: ApiLiveStatusRoute,
   ApiLiveStreamsRoute: ApiLiveStreamsRouteWithChildren,
@@ -1665,6 +1706,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1PingsRoute: ApiV1PingsRoute,
   ApiWebhooksPaystackRoute: ApiWebhooksPaystackRoute,
   RCreatorCodeCampaignCodeRoute: RCreatorCodeCampaignCodeRoute,
+  ApiFeedbackIndexRoute: ApiFeedbackIndexRoute,
   ApiPublicPingCardIdRoute: ApiPublicPingCardIdRoute,
   ApiV1BusinessMessagesRoute: ApiV1BusinessMessagesRoute,
 }
