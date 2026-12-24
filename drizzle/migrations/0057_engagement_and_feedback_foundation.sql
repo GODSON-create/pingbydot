@@ -1,7 +1,7 @@
 -- 0057_engagement_and_feedback_foundation.sql
--- Narrowly scoped migration for Ping Intelligent Engagement Engine & Private Feedback Intelligence.
+-- Narrowly scoped, hardened migration for Ping Intelligent Engagement Engine & Private Feedback Intelligence.
 -- Target: Ping staging project (xyytlamiqsyrbvrjsloz) only when explicitly approved.
--- Does NOT modify wallet, affiliate, Diamond, Paystack, or Live V1 (0056) tables.
+-- Does NOT modify wallet, affiliate, Diamond, Paystack (0055), or Live V1 (0056) tables.
 
 CREATE TABLE IF NOT EXISTS public.engagement_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -17,6 +17,9 @@ CREATE INDEX IF NOT EXISTS idx_engagement_events_user_type
   ON public.engagement_events (user_id, event_type, occurred_at DESC);
 
 ALTER TABLE public.engagement_events ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.engagement_events FROM anon;
+REVOKE ALL ON public.engagement_events FROM authenticated;
+GRANT SELECT, INSERT ON public.engagement_events TO authenticated;
 
 DROP POLICY IF EXISTS engagement_events_owner_insert ON public.engagement_events;
 CREATE POLICY engagement_events_owner_insert
@@ -44,6 +47,9 @@ CREATE TABLE IF NOT EXISTS public.user_communication_preferences (
 );
 
 ALTER TABLE public.user_communication_preferences ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.user_communication_preferences FROM anon;
+REVOKE ALL ON public.user_communication_preferences FROM authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.user_communication_preferences TO authenticated;
 
 DROP POLICY IF EXISTS comm_prefs_owner_all ON public.user_communication_preferences;
 CREATE POLICY comm_prefs_owner_all
@@ -71,6 +77,9 @@ CREATE INDEX IF NOT EXISTS idx_engagement_deliveries_user_recent
   ON public.engagement_deliveries (user_id, created_at DESC);
 
 ALTER TABLE public.engagement_deliveries ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.engagement_deliveries FROM anon;
+REVOKE ALL ON public.engagement_deliveries FROM authenticated;
+GRANT SELECT ON public.engagement_deliveries TO authenticated;
 
 DROP POLICY IF EXISTS engagement_deliveries_owner_select ON public.engagement_deliveries;
 CREATE POLICY engagement_deliveries_owner_select
@@ -95,8 +104,11 @@ CREATE INDEX IF NOT EXISTS idx_user_feedback_user_context
   ON public.user_feedback (user_id, context, created_at DESC);
 
 ALTER TABLE public.user_feedback ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.user_feedback FROM anon;
+REVOKE ALL ON public.user_feedback FROM authenticated;
+GRANT SELECT, INSERT ON public.user_feedback TO authenticated;
 
--- Users may submit their own feedback, but cannot read other users' private feedback.
+-- Users may submit and read only their own feedback; admin review requires service_role.
 DROP POLICY IF EXISTS user_feedback_owner_insert ON public.user_feedback;
 CREATE POLICY user_feedback_owner_insert
   ON public.user_feedback
